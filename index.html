@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Epoch</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="labels"></div>
+
+    <div id="hud" class="hidden">
+      <div id="clock"></div>
+      <div id="objectives"></div>
+      <div id="stats"></div>
+      <div id="prompt"></div>
+      <div id="holdbar" class="hidden"><div id="holdfill"></div></div>
+      <div id="inventory"></div>
+      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> run <kbd>E</kbd> interact <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Esc</kbd> stop a lesson <kbd>Mouse</kbd> look <kbd>Scroll</kbd> zoom</div>
+      <div id="toasts"></div>
+      <div id="coach" class="hidden">
+        <h2 id="coach-title"></h2>
+        <p id="coach-cue"></p>
+        <div id="coach-track"><i id="coach-zone"></i><b id="coach-mark"></b></div>
+        <p id="coach-hint"></p>
+        <div id="coach-steps"></div>
+      </div>
+      <div id="dialogue" class="hidden">
+        <h2 id="dlg-title"></h2>
+        <p id="dlg-text"></p>
+        <div id="dlg-opts"></div>
+      </div>
+    </div>
+
+    <div id="title" class="screen">
+      <div class="panel story">
+        <h1>EPOCH</h1>
+        <p class="tag">Year 2879. Humanity is losing.</p>
+        <p class="tag" style="color:var(--dim)">One traveler. The whole of history.</p>
+        <button id="begin">Begin</button>
+      </div>
+    </div>
+
+    <div id="paths" class="screen hidden">
+      <h2>How will you walk through history?</h2>
+      <div class="cards">
+        <button class="card" data-path="wanderer">
+          <h3>The Wanderer</h3>
+          <p>Live among humanity as one of them. Earn their trust, teach by example, and when they notice you never age, vanish and return as someone new.</p>
+          <ul>
+            <li>Teaching requires <b>Trust</b></li>
+            <li>Low <b>Divergence</b>: your foresight stays sharp</li>
+            <li>Humanity learns to stand on its own</li>
+          </ul>
+        </button>
+        <button class="card asc" data-path="ascendant">
+          <h3>The Ascendant</h3>
+          <p>You know the future, you never die, and you wield technology from 2879. To them, you are a god. Rule as one.</p>
+          <ul>
+            <li>Instant reverence and <b>miracles</b></li>
+            <li>High <b>Divergence</b>: history drifts from what you know</li>
+            <li>Builds <b>Dependence</b>: they may never stand without you</li>
+          </ul>
+        </button>
+      </div>
+    </div>
+
+    <div id="timeskip" class="hidden">
+      <div id="ts-year"></div>
+      <p id="ts-line"></p>
+      <div class="ts-hint"><kbd>Space</kbd> skip</div>
+    </div>
+
+    <div id="summary" class="screen hidden">
+      <div class="panel">
+        <p class="kicker" id="sum-kicker">Epoch I complete</p>
+        <h1 id="sum-title">Spark</h1>
+        <div id="summary-body"></div>
+        <div class="row">
+          <button id="next-epoch">Continue: Epoch II — The First Harvest</button>
+          <button id="again">Play again</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="fade"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
