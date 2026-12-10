@@ -32,11 +32,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tag { text-align: center; color: var(--cyan); letter-spacing: 0.12em; text-transform: uppercase; font-size: 13px; margin-top: 0; }
 .story p { color: #e6dcc8; }
 .story b, .card b { color: var(--ink); }
-#begin, .row button {
+#begin, #continue, .row button {
   display: block; margin: 24px auto 0; padding: 12px 40px; border-radius: 999px; border: 1px solid var(--cyan);
   background: rgba(95, 243, 255, 0.1); color: var(--cyan); letter-spacing: 0.2em; text-transform: uppercase; font-size: 14px;
 }
-#begin:hover, .row button:not(:disabled):hover { background: rgba(95, 243, 255, 0.25); }
+#continue { margin-top: 12px; font-size: 12px; padding: 9px 28px; border-color: var(--amber); color: var(--amber); background: rgba(224, 176, 74, 0.08); }
+#begin:hover, #continue:hover, .row button:not(:disabled):hover { background: rgba(95, 243, 255, 0.25); }
 .cards { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; }
 .card {
   width: 330px; text-align: left; padding: 26px 28px; border-radius: 14px; background: var(--glass);

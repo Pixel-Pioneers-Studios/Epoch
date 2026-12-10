@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { heightAt, mulberry32, smoothstep, vnoise, MEADOW, FLINT_AREA } from './noise';
+import { heightAt, mulberry32, smoothstep, vnoise, MEADOW, FLINT_AREA, ORE_AREA } from './noise';
 import * as M from './models';
 
 export interface Collider { x: number; z: number; r: number }
-export type PickKind = 'stick' | 'grass' | 'flint' | 'grain' | 'clay';
+export type PickKind = 'stick' | 'grass' | 'flint' | 'grain' | 'clay' | 'ore';
 
 export interface Pickup {
   kind: PickKind;
@@ -16,7 +16,7 @@ export interface Pickup {
   maxUses: number;
 }
 
-const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70 };
+const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70, ore: 90 };
 
 export class World {
   colliders: Collider[] = [];
@@ -31,11 +31,12 @@ export class World {
   readonly cavePos = new THREE.Vector3(0, 0, -11);
   readonly meadow = new THREE.Vector3(MEADOW.x, 0, MEADOW.z);
   readonly flintArea = new THREE.Vector3(FLINT_AREA.x, 0, FLINT_AREA.z);
+  readonly oreArea = new THREE.Vector3(ORE_AREA.x, 0, ORE_AREA.z);
 
   private rng = mulberry32(2879);
 
   constructor(private scene: THREE.Object3D) {
-    for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea]) v.y = heightAt(v.x, v.z);
+    for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea, this.oreArea]) v.y = heightAt(v.x, v.z);
     this.buildTerrain();
     this.buildCave();
     this.scatter();
@@ -170,6 +171,22 @@ export class World {
       const x = FLINT_AREA.x + Math.cos(a) * r, z = FLINT_AREA.z + Math.sin(a) * r;
       if (!this.isClear(x, z, 0.8)) continue;
       this.addPickup('clay', M.makeClayLump(rng), x, z, 2);
+      n++;
+    }
+  }
+
+  /** Epoch III: green-streaked copper ore in the rocks north-west of the cave hill. */
+  addOrePickups(): void {
+    if (this.pickups.some((p) => p.kind === 'ore')) return;
+    const rng = this.rng;
+    let n = 0;
+    for (let i = 0; i < 80 && n < 6; i++) {
+      const a = rng() * Math.PI * 2, r = 2 + rng() * 6;
+      const x = ORE_AREA.x + Math.cos(a) * r, z = ORE_AREA.z + Math.sin(a) * r;
+      if (!this.isClear(x, z, 1.1)) continue;
+      const o = M.makeOreRock(rng);
+      this.addPickup('ore', o.root, x, z, 2, o.shards);
+      this.colliders.push({ x, z, r: 0.75 });
       n++;
     }
   }

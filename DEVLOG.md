@@ -138,3 +138,39 @@
 1. Playtest by hand: look at the walk cycle on the new bodies (arm swing may clip sleeves at the extremes).
 2. Hands are mittens; add fingers if close-ups matter. Upper-arm/armpit weights are distance-based and stretch a bit.
 3. Possible: wolf model, children/elders for the timelapse, per-epoch clothing variants (woven cloth for Epoch II+).
+
+## 2026-12-10: Epoch III, saves, Pages
+
+### Done
+- **GitHub Pages was serving the raw source.** The live site loaded `/src/style.css` and `main.ts` straight from the repo
+  (the Pages source is still "Deploy from a branch"), so the Vite build from `deploy.yml` never showed. The workflow itself
+  builds and uploads `dist` fine. **Fix needed in repo settings:** Settings → Pages → Build and deployment → Source:
+  **GitHub Actions**, then re-run "Deploy to GitHub Pages".
+- **Epoch III — Marks in Clay** (c. 3,500 → 1,200 BCE) is playable. Same valley, now a town; 9 new people (`TRIBE3`)
+  inherit up to 3 farmers, a baker, potter, builder, firekeeper and one hunter.
+  - The hook: without records, 3 grain vanishes from the store every 45s (`THEFT_TIME`) and people accuse each other.
+  - New: storehouse with steps (`M.makeStorehouse`) by the fire, the potter's kiln beside it (`M.makeFurnace`),
+    copper ore outcrop north-west of the cave hill (`ORE_AREA`, `World.addOrePickups`). New items: stylus (C with 1 stick),
+    clay tablet, copper ore, copper.
+  - Core: press the first tablet at the storehouse → teach **keeping records** (Scribe, Trust 30) → the scribe counts the
+    store (`recorded`, theft stops) → read the record aloud at the hearth (`readRecord`, the Epoch III "feast").
+  - Optional: 2nd scribe, **smelting copper** (Smith, Trust 50; harvest yield 5 → 8), **making wheels** (Wheelwright, Trust 40;
+    builds carts, farmers act every 8s), 12 records, storehouse 25, food 70.
+  - Timelapse: roads (instanced tiles, revealed in order), the palisade comes down and a brick city wall with merlons goes up,
+    a ziggurat (Ascendant) or house of tablets (Wanderer), forges, ~23 more fields, crowds. Its own summary.
+  - New cave paintings: tablets, copper.
+- **Saves / Continue**: reaching Epoch II or III saves (`SAVE_KEY`); the title shows "Continue: Epoch N". `Game.resume`
+  fakes earlier epochs from the saved roles (`fakeEpoch1/2`, `runTimelapse`) and restores Divergence/Dependence/Progress.
+  Dev shortcuts are now `?epoch=2` and `?epoch=3` (they don't overwrite a real save).
+- Refactors: `newGeneration`, `beginEpoch`, `arrive` shared by the epoch setups; `gather` shared by feasts and the reading;
+  `progressHist` replaces `progress1`.
+- Tested in headless Chrome over CDP (SwiftShader): Epoch III start, theft, stylus, first tablet, teaching options, scribe count,
+  reading, kiln, smith/wheelwright effects, paintings, time skip and summary on both paths; II → III through the button (save written);
+  Continue from a saved Epoch III. Not played by hand.
+
+### Next steps
+1. Flip the Pages source to GitHub Actions (above).
+2. Playtest Epoch III by hand: theft every 45s may be too harsh before you can reach Trust 30; check Smith/Wheel trust costs.
+3. Ziggurat stair is a single tilted slab; give it real steps. Mud-brick houses from Epoch II are still entered as hide huts.
+4. Epoch IV (iron / the first kingdom, c. 1,200 BCE): this is where the larger map and chunk streaming should start.
+5. Main bundle is now > 500 kB; code-split the cutscene or lazy-load per-epoch content.

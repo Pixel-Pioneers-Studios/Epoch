@@ -7,14 +7,18 @@ import { Input } from './input';
 import { Interior, InteriorKind, Painting, buildCave, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
-type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter';
+type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright';
 type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm';
-type Skill = 'fire' | 'spear' | 'hide' | 'shelter' | 'sow' | 'grind' | 'pottery';
+type Skill = 'fire' | 'spear' | 'hide' | 'shelter' | 'sow' | 'grind' | 'pottery' | 'write' | 'smelt' | 'wheel';
 type Inv = {
   stick: number; grass: number; flint: number; spear: number; raw: number; cooked: number; hide: number;
   grain: number; clay: number; digstick: number; bread: number;
+  stylus: number; tablet: number; ore: number; copper: number;
 };
-const EMPTY_INV: Inv = { stick: 0, grass: 0, flint: 0, spear: 0, raw: 0, cooked: 0, hide: 0, grain: 0, clay: 0, digstick: 0, bread: 0 };
+const EMPTY_INV: Inv = {
+  stick: 0, grass: 0, flint: 0, spear: 0, raw: 0, cooked: 0, hide: 0, grain: 0, clay: 0, digstick: 0, bread: 0,
+  stylus: 0, tablet: 0, ore: 0, copper: 0,
+};
 
 interface Interaction {
   id: string;
@@ -47,18 +51,39 @@ const TRUST_GRIND = 35;
 const TRUST_POT = 45;
 const GROW_TIME = 90;  // seconds for a sown field to ripen
 const MAX_FIELDS = 10; // fields the farmers keep during play
-type EpochNo = 1 | 2;
+const TRUST_WRITE = 30;
+const TRUST_WHEEL = 40;
+const TRUST_SMELT = 50;
+const THEFT_TIME = 45;  // seconds between grain going missing while nobody keeps records
+const SCRIBE_TIME = 30; // seconds for one scribe to fill a tablet
+const MAX_ARCHIVE = 24;
+const MAX_CARTS = 4;
+export type EpochNo = 1 | 2 | 3;
 const ERAS: Record<EpochNo, { title: string; year: string; from: number; to: number }> = {
   1: { title: 'Epoch I — Spark', year: 'c. 800,000 BCE', from: 800_000, to: 10_000 },
   2: { title: 'Epoch II — The First Harvest', year: 'c. 10,000 BCE', from: 10_000, to: 3_500 },
+  3: { title: 'Epoch III — Marks in Clay', year: 'c. 3,500 BCE', from: 3_500, to: 1_200 },
 };
 const ROLE_NAME: Record<Role, string> = {
   none: '', firekeeper: 'Firekeeper', hunter: 'Hunter', hideworker: 'Hide-worker', builder: 'Builder',
-  farmer: 'Farmer', baker: 'Baker', potter: 'Potter',
+  farmer: 'Farmer', baker: 'Baker', potter: 'Potter', scribe: 'Scribe', smith: 'Smith', wheelwright: 'Wheelwright',
 };
 const ROLE_ICON: Record<Role, string> = {
   none: '', firekeeper: '🔥 ', hunter: '🗡 ', hideworker: '🧵 ', builder: '🛖 ', farmer: '🌾 ', baker: '🍞 ', potter: '🏺 ',
+  scribe: '📜 ', smith: '⚒ ', wheelwright: '☸ ',
 };
+
+/** What a save remembers: enough to rebuild the valley at the start of an epoch. */
+export interface SaveData {
+  epoch: EpochNo;
+  path: Path;
+  divergence: number;
+  dependence: number;
+  progress: number[];
+  /** Roles held at the end of the previous epoch. */
+  roles: string[];
+}
+export const SAVE_KEY = 'epoch.save';
 
 interface CoachStep { cue: string; hint: string; ok: string; miss: string }
 interface SkillDef {
@@ -136,6 +161,33 @@ const SKILLS: Record<Skill, SkillDef> = {
       { cue: '%n shoves the wet pot straight into the flames.', hint: 'Tell them: <b>dry it in the sun first</b>, then fire it slowly.', ok: 'It comes out of the embers red and ringing when tapped. A real pot!', miss: 'It bursts with a crack, spraying shards.' },
     ],
   },
+  write: {
+    name: 'keeping records', trust: TRUST_WRITE, needs: { clay: 1 }, needText: '1 clay (and your stylus)',
+    demo: 'Demonstrate: press marks for jars of grain into a wet clay tablet', demoHold: 3,
+    steps: [
+      { cue: '%n scratches a long wobbly picture of a jar. It takes ages.', hint: 'Show them: <b>one quick wedge</b> stands for one jar.', ok: '%n presses the reed in: tik, tik, tik. Three jars.', miss: 'The picture of the jar is lovely, and uses up the whole tablet.' },
+      { cue: '%n makes forty wedges for forty jars, in one long row.', hint: 'Show them: a <b>round mark is ten</b>.', ok: 'Four round marks. Forty jars, in a moment.', miss: '%n loses count at twenty-six and starts again.' },
+      { cue: 'The tablet is full of numbers. Whose grain is it?', hint: 'Tell them: <b>add a sign for the name</b>.', ok: '%n adds a little sign for each family. Nobody can argue with that.', miss: '%n draws a face. It looks like everyone.' },
+    ],
+  },
+  smelt: {
+    name: 'smelting copper', trust: TRUST_SMELT, needs: { ore: 2, stick: 2 }, needText: '2 copper ore + 2 sticks for charcoal',
+    demo: 'Demonstrate: pack ore and charcoal into the kiln and pump the fire white-hot', demoHold: 3.5,
+    steps: [
+      { cue: '%n piles the green rocks on an ordinary cooking fire.', hint: 'Show them: it needs the <b>closed kiln</b> and charcoal.', ok: 'Ore and charcoal go in layers, and the kiln door is sealed with clay.', miss: 'The rocks just get warm. %n burns a finger.' },
+      { cue: 'The kiln glows orange, but nothing melts.', hint: 'Show them: <b>blow air in</b> through a reed pipe, steady and long.', ok: 'The fire roars white. Something inside begins to drip.', miss: '%n blows so hard they get dizzy and sit down.' },
+      { cue: 'Bright beads of metal shine in the ash. %n reaches for them.', hint: 'Tell them: <b>let it cool</b>, then pour it into a mould next time.', ok: 'A lump of red metal, heavy and cold. %n bites it, and grins.', miss: '%n grabs it bare-handed. A blister, and a lesson.' },
+    ],
+  },
+  wheel: {
+    name: 'making wheels', trust: TRUST_WHEEL, needs: { stick: 4 }, needText: '4 sticks',
+    demo: 'Demonstrate: peg planks into a disc and set it on an axle', demoHold: 3,
+    steps: [
+      { cue: '%n tries to roll a square plank. It flops over.', hint: 'Show them: <b>pin three planks together</b> and cut a circle.', ok: 'A rough disc, almost round. %n rolls it across the square and laughs.', miss: 'The planks split along the grain.' },
+      { cue: '%n nails the wheel straight to the cart. It cannot turn.', hint: 'Show them: a <b>hole in the middle</b>, around a smooth axle.', ok: 'The wheel spins freely around the axle.', miss: 'The wheel sticks, squeals and stops.' },
+      { cue: 'The cart is loaded with grain. %n gets in front to push.', hint: 'Tell them: <b>an ox pulls</b>, you steer.', ok: 'The cart creaks off toward the storehouse with ten sacks on it. Ten!', miss: '%n pushes until their face goes purple.' },
+    ],
+  },
 };
 
 /** Epoch II: the tribe's great-great-(...)-grandchildren. */
@@ -148,6 +200,19 @@ const TRIBE2: [string, number, number, number, boolean][] = [
   ['Oren', 0xc79568, 0x664530, 0x1e1712, true],
   ['Lal', 0xb07a52, 0x7b5a3a, 0x3a2618, false],
   ['Juno', 0x9c6a45, 0x8a6a48, 0x2a1e16, true],
+];
+
+/** Epoch III: the town's people, generations after the first farmers. */
+const TRIBE3: [string, number, number, number, boolean][] = [
+  ['Abi', 0xb07a52, 0x9a8466, 0x1e1712, false],
+  ['Sabu', 0x9c6a45, 0xc9b08a, 0x2a1e16, true],
+  ['Ninsi', 0xc48a5e, 0xa8784e, 0x3a2618, false],
+  ['Lugi', 0xa67248, 0x8a6a48, 0x1e1712, true],
+  ['Mesha', 0xb98557, 0xb59a5a, 0x2a1e16, false],
+  ['Tiru', 0xc79568, 0x7a5a3c, 0x3a2618, true],
+  ['Gemi', 0xb07a52, 0xc0a07a, 0x2a1e16, false],
+  ['Kalu', 0x9c6a45, 0x9c7a56, 0x1e1712, true],
+  ['Ishi', 0xc48a5e, 0x8c5034, 0x4a3020, false],
 ];
 
 interface Lesson {
@@ -261,8 +326,23 @@ export class Game {
   private bakeT = 0;
   private potT = 0;
   private eatT = 0;
-  private quiet = { harvest: 0, bake: 0 };
-  private progress1 = 0;
+  private quiet = { harvest: 0, bake: 0, theft: 0, scribe: 0 };
+  /** Progress score of every finished epoch, in order. */
+  private progressHist: number[] = [];
+  /** Epoch III: the town. */
+  private store: { obj: THREE.Group; pos: THREE.Vector3; door: THREE.Vector3 } | null = null;
+  private kiln: { obj: THREE.Group; pos: THREE.Vector3 } | null = null;
+  wrote = false;
+  recorded = false;
+  smelted = false;
+  archive = 0;
+  stolen = 0;
+  carts: THREE.Group[] = [];
+  private thiefT = 0;
+  private scribeT = 0;
+  private cartT = 0;
+  private cityWall: { meshes: THREE.InstancedMesh[]; total: number; from: number } | null = null;
+  private roads: { mesh: THREE.InstancedMesh; total: number; from: number } | null = null;
   food = 50;
   campHides = 0;
   lesson: Lesson | null = null;
@@ -418,11 +498,11 @@ export class Game {
     this.updateFire(dt);
     this.updateParticles(dt);
     this.updateSettlement(dt);
-    const end = this.mode === 'end', town = this.huts.length > 4, e2 = end && this.epoch === 2;
-    const c = e2 ? this.world.firePos.clone().lerp(this.world.meadow, 0.3) : end ? this.world.firePos : this.world.camp;
-    const r = e2 ? 52 : end ? (town ? 30 : 14) : 34;
+    const end = this.mode === 'end', town = this.huts.length > 4, e2 = end && this.epoch >= 2, e3 = end && this.epoch === 3;
+    const c = e2 ? this.world.firePos.clone().lerp(this.world.meadow, e3 ? 0.15 : 0.3) : end ? this.world.firePos : this.world.camp;
+    const r = e3 ? 72 : e2 ? 52 : end ? (town ? 30 : 14) : 34;
     this.setFov(40);
-    this.camera.position.set(c.x + Math.cos(this.orbit) * r, c.y + (e2 ? 34 : end ? (town ? 19 : 8) : 20), c.z + Math.sin(this.orbit) * r);
+    this.camera.position.set(c.x + Math.cos(this.orbit) * r, c.y + (e3 ? 46 : e2 ? 34 : end ? (town ? 19 : 8) : 20), c.z + Math.sin(this.orbit) * r);
     this.camera.lookAt(c.x, c.y + 1, c.z);
     this.player.root.visible = this.mode === 'end';
     for (const n of this.npcs) n.label.style.display = 'none';
@@ -450,7 +530,8 @@ export class Game {
     this.updateHides(dt);
     this.updateAutoHunt(dt);
     this.updateBuilder(dt);
-    if (this.epoch === 2) this.updateFarming(dt);
+    if (this.epoch >= 2) this.updateFarming(dt);
+    if (this.epoch === 3) this.updateTown(dt);
     this.updateSettlement(dt);
     if (this.interior) animateInterior(this.interior, this.elapsed);
     this.updateHud();
@@ -554,8 +635,11 @@ export class Game {
 
   private refreshHeld(): void {
     const i = this.inv;
-    M.setHeld(this.player, i.digstick && this.epoch === 2 ? 'digstick' : i.spear ? 'spear' : i.bread ? 'bread' : i.cooked ? 'cooked'
-      : i.raw ? 'meat' : i.grain ? 'sheaf' : i.stick ? 'stick' : null);
+    const e3 = this.epoch === 3;
+    M.setHeld(this.player, i.digstick && this.epoch === 2 ? 'digstick'
+      : e3 && i.tablet ? 'tablet' : e3 && i.copper ? 'copper' : e3 && i.ore ? 'ore' : e3 && i.stylus ? 'stylus'
+        : i.spear ? 'spear' : i.bread ? 'bread' : i.cooked ? 'cooked'
+          : i.raw ? 'meat' : i.grain ? 'sheaf' : i.stick ? 'stick' : null);
   }
 
   /* ============================================================ keys */
@@ -573,7 +657,11 @@ export class Game {
       return;
     }
     if (inp.wasPressed('escape') && this.lesson) this.cancelLesson();
-    if (inp.wasPressed('c')) this.epoch === 2 && !this.inv.digstick ? this.craftDigStick() : this.craftSpear();
+    if (inp.wasPressed('c')) {
+      if (this.epoch === 3 && !this.inv.stylus) this.craftStylus();
+      else if (this.epoch >= 2 && !this.inv.digstick) this.craftDigStick();
+      else this.craftSpear();
+    }
     if (inp.wasPressed('h')) this.sendHunt();
   }
 
@@ -605,6 +693,19 @@ export class Game {
     this.refreshHeld();
   }
 
+  private craftStylus(): void {
+    if (this.inv.stick < 1) {
+      this.ui.toast('A stylus needs <b>1 stick</b> (a reed would do) to cut a wedge-shaped tip.');
+      return;
+    }
+    this.inv.stick--;
+    this.inv.stylus = 1;
+    this.pwork = 0.01;
+    setTimeout(() => (this.pwork = 0), 700);
+    this.ui.toast('You trim a stick to a sharp, wedge-shaped tip. <b>Stylus made.</b> It presses neat marks into wet clay. (Press C again for a digging stick.)');
+    this.refreshHeld();
+  }
+
   /* ============================================================ interactions */
 
   private findInteraction(): Interaction | null {
@@ -630,6 +731,10 @@ export class Game {
         cand(0.5, 1, () => ({ id: 'demo', label: SKILLS.shelter.demo, disabled: 'no room left around camp', action: () => {} }), 'demo');
       } else if (L.skill === 'sow' && !this.inv.digstick) {
         cand(0.5, 1, () => ({ id: 'demo', label: SKILLS.sow.demo, disabled: 'you need your digging stick (C)', action: () => {} }), 'demo');
+      } else if (L.skill === 'write' && !this.inv.stylus) {
+        cand(0.5, 1, () => ({ id: 'demo', label: SKILLS.write.demo, disabled: 'you need your stylus (C)', action: () => {} }), 'demo');
+      } else if (L.skill === 'smelt' && (!this.kiln || this.kiln.pos.distanceTo(this.ppos) > 4.5)) {
+        cand(0.5, 1, () => ({ id: 'demo', label: SKILLS.smelt.demo, disabled: 'go to the kiln by the storehouse', action: () => {} }), 'demo');
       } else {
       const near = L.student.pos.distanceTo(this.ppos) < 4.5;
       cand(near ? -1 : 0.5, 1, () => ({
@@ -642,13 +747,21 @@ export class Game {
     const mouth = this.world.cavePos.clone().setZ(this.world.cavePos.z + 2.5);
     cand(mouth.distanceTo(this.ppos), 3.2, () => ({ id: 'cave', label: 'Enter the cave', action: () => this.enter('cave') }), 'cave');
     this.huts.forEach((h, i) => {
-      cand(h.door.distanceTo(this.ppos), 1.8, () => ({ id: 'hut' + i, label: 'Enter the hut', action: () => this.enter('hut', h) }), 'hut' + i);
+      cand(h.door.distanceTo(this.ppos), 1.8, () => ({ id: 'hut' + i, label: h.obj.visible ? 'Enter the hut' : 'Enter the house', action: () => this.enter('hut', h) }), 'hut' + i);
     });
+    if (this.store) {
+      const d = this.store.door.distanceTo(this.ppos);
+      cand(d - 0.5, 3.2, () => this.storeInteraction(), 'store');
+    }
+    if (this.kiln) {
+      const d = this.kiln.pos.distanceTo(this.ppos);
+      cand(d - 1.6, 2.6, () => this.kilnInteraction(), 'kiln'); // outranks a field or passer-by beside it
+    }
     this.fields.forEach((f, i) => {
       const d = f.pos.distanceTo(this.ppos);
       if (d < 2.6) cand(d + (f.sown && f.growth < 1 ? 1 : 0), 3.6, () => this.fieldInteraction(f, i), 'f' + i);
     });
-    if (this.epoch === 2 && this.ppos.distanceTo(this.world.meadow) < 15) {
+    if (this.epoch >= 2 && this.ppos.distanceTo(this.world.meadow) < 15) {
       const spot = this.front(2.2);
       if (this.world.fieldOk(spot.x, spot.z, 1.9)) cand(2.0, 3, () => this.newGroundInteraction(spot), 'ground');
     }
@@ -706,12 +819,81 @@ export class Game {
     };
   }
 
+  /** Epoch III: the storehouse, where the first records are kept. */
+  private storeInteraction(): Interaction {
+    const inv = this.inv;
+    if (inv.tablet > 0 && this.wrote) {
+      return {
+        id: 'store', label: `Shelve your tablet${inv.tablet > 1 ? `s (${inv.tablet})` : ''} in the storehouse`,
+        disabled: this.archive >= MAX_ARCHIVE ? 'the shelves are full' : undefined,
+        action: () => {
+          const put = Math.min(inv.tablet, MAX_ARCHIVE - this.archive);
+          this.archive += put;
+          inv.tablet -= put;
+          this.ui.toast(`The tablet goes on the shelf beside the jars. <b>(${this.archive} records kept)</b>`);
+          this.refreshHeld();
+        },
+      };
+    }
+    if (inv.grain > 0) {
+      return {
+        id: 'store', label: `Pour your grain (${inv.grain}) into the storehouse jars`,
+        disabled: this.granary >= this.grainCap() ? 'the jars are full' : undefined,
+        action: () => {
+          const put = Math.min(inv.grain, this.grainCap() - this.granary);
+          this.granary += put;
+          inv.grain -= put;
+          this.ui.toast(`<b>+${put} grain</b> in the store (${this.granary}/${this.grainCap()}).`);
+          this.refreshHeld();
+        },
+      };
+    }
+    const ok = inv.stylus > 0 && inv.clay >= 1;
+    return {
+      id: 'store', label: this.wrote ? 'Press another tablet: count the jars' : 'Press marks into wet clay: count the jars in the store', hold: 2.4,
+      disabled: ok ? undefined : `needs a stylus (C with 1 stick) and 1 clay (${Math.min(inv.clay, 1)}/1)`,
+      action: () => {
+        inv.clay--;
+        inv.tablet++;
+        if (!this.wrote) {
+          this.wrote = true;
+          this.ui.toast(`You count the jars and press a mark for each into the clay: ${this.granary || 'no'} jars, and a sign for the storehouse. <b>The first written record.</b> The clay remembers, even when people argue.`, 'big');
+          if (this.path === 'wanderer') { this.divergence += 6; this.trust = Math.min(100, this.trust + 10); }
+          else { this.divergence += 10; this.dependence += 6; }
+        }
+        this.refreshHeld();
+      },
+    };
+  }
+
+  /** Epoch III: the potter's kiln, hot enough (with charcoal and air) to melt copper out of its ore. */
+  private kilnInteraction(): Interaction {
+    const inv = this.inv;
+    const ok = inv.ore >= 2 && inv.stick >= 2;
+    return {
+      id: 'kiln', label: this.smelted ? 'Smelt more copper in the kiln' : 'Pack the kiln with ore and charcoal, and smelt it', hold: 3,
+      disabled: ok ? undefined : `needs 2 copper ore (hills, NW) + 2 sticks (${Math.min(inv.ore, 2)}/2, ${Math.min(inv.stick, 2)}/2)`,
+      action: () => {
+        inv.ore -= 2;
+        inv.stick -= 2;
+        inv.copper++;
+        for (let i = 0; i < 24; i++) this.spark(this.kiln!.pos, i % 2 ? 0xff7a2a : 0x7affc0, 1);
+        if (!this.smelted) {
+          this.ui.toast('The kiln roars. When it cools, there is a red-gold lump in the ash where the green stone was. <b>Copper.</b> It bends instead of shattering, and it takes an edge.', 'big');
+          this.divergence += this.path === 'wanderer' ? 5 : 8;
+        } else this.ui.toast('<b>+1 copper</b>');
+        this.smelted = true;
+        this.refreshHeld();
+      },
+    };
+  }
+
   private pickupInteraction(p: Pickup, i: number): Interaction {
-    const names = { stick: 'sticks', grass: 'dry grass', flint: 'flint', grain: 'wild grain', clay: 'clay' };
+    const names = { stick: 'sticks', grass: 'dry grass', flint: 'flint', grain: 'wild grain', clay: 'clay', ore: 'copper ore' };
     return {
       id: 'p' + i,
-      label: p.kind === 'flint' ? 'Chip off flint' : p.kind === 'clay' ? 'Dig up clay' : `Gather ${names[p.kind]}`,
-      hold: p.kind === 'flint' || p.kind === 'clay' ? 0.8 : undefined,
+      label: p.kind === 'flint' ? 'Chip off flint' : p.kind === 'clay' ? 'Dig up clay' : p.kind === 'ore' ? 'Prise out the green copper ore' : `Gather ${names[p.kind]}`,
+      hold: p.kind === 'flint' || p.kind === 'clay' ? 0.8 : p.kind === 'ore' ? 1.2 : undefined,
       action: () => {
         this.world.take(p);
         this.inv[p.kind]++;
@@ -763,12 +945,19 @@ export class Game {
         },
       };
     }
+    if (this.epoch === 3 && this.recorded && !this.feasted) {
+      return {
+        id: 'feast', label: 'Call the town to the hearth and read the record aloud', hold: 1.5,
+        disabled: this.npcs.some((n) => n.role === 'scribe') ? undefined : 'you need the scribe here',
+        action: () => this.readRecord(),
+      };
+    }
     const food = inv.cooked + inv.bread;
     if (food > 0) {
       const what = inv.bread && inv.cooked ? 'food' : inv.bread ? 'flatbread' : 'cooked meat';
       return { id: 'feast', label: this.feasted ? `Share ${what} (${food}) with the village` : this.epoch === 2 ? 'Share the first bread with the village' : 'Share the feast with the tribe', action: () => this.feast() };
     }
-    if (this.epoch === 2 && inv.grain > 0) {
+    if (this.epoch >= 2 && inv.grain > 0) {
       return {
         id: 'bake', label: 'Grind grain and bake flatbread on the hearth stones', hold: 2.2,
         disabled: inv.grain < 2 ? 'needs 2 grain' : undefined,
@@ -973,7 +1162,7 @@ export class Game {
         if (!n.target) n.face = lerpAngle(n.face, Math.atan2(this.world.firePos.x - n.pos.x, this.world.firePos.z - n.pos.z), 6 * dt);
         if (this.mode === 'play' && this.feastT <= 0) {
           n.task = 'wander'; n.wait = 1 + Math.random() * 3;
-          this.setNpcHeld(n, n.role === 'hunter' ? 'spear' : n.role === 'farmer' ? 'digstick' : null);
+          this.setNpcHeld(n, this.roleItem(n.role));
         }
         break;
       }
@@ -1026,6 +1215,10 @@ export class Game {
     this.updateLabel(n);
   }
 
+  private roleItem(r: Role): M.ItemKind | null {
+    return r === 'hunter' ? 'spear' : r === 'farmer' ? 'digstick' : r === 'scribe' ? 'tablet' : r === 'smith' ? 'copper' : null;
+  }
+
   private setNpcHeld(n: Npc, k: M.ItemKind | null): void {
     n.held = k;
     M.setHeld(n.rig, k);
@@ -1050,6 +1243,7 @@ export class Game {
     const asc = this.path === 'ascendant';
     const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     if (n.task === 'watch') return pick([`${n.name} watches your hands closely, waiting.`, '"Show me. I watch."']);
+    if (this.epoch === 3) return this.line3(n, pick);
     if (this.epoch === 2) return this.line2(n, pick);
     if (n.role === 'builder') return pick(['"Wind cannot find us inside. I build more."', `${n.name} is lashing poles together, tongue between their teeth.`]);
     if (n.role === 'hideworker') return pick(['"Bring skins. I make them warm."', `${n.name} is chewing a strip of hide soft.`]);
@@ -1082,6 +1276,26 @@ export class Game {
     return asc
       ? pick([`${n.name} drops to their knees. "The stories said the Fire-Giver would return."`, '"The old songs speak of you. You have not changed at all."', '"What gift have you brought us this time, Sky-one?"'])
       : pick([`${n.name} squints at you. "A stranger. We have not had one in years."`, '"You walk like the people in the old stories. Strange."', '"The wild grain by the meadow? We pick it when we pass. Why?"', `${n.name} offers you a strip of dried meat, then watches you eat it.`]);
+  }
+
+  /** Epoch III: a town that has grown too big to remember who owes what. */
+  private line3(n: Npc, pick: (a: string[]) => string): string {
+    const asc = this.path === 'ascendant';
+    const scribe = this.npcs.some((o) => o.role === 'scribe');
+    if (n.role === 'scribe') return pick(['"Wedge, wedge, circle. Ten and two. The clay never forgets."', '"People bring me arguments now. I bring them the tablet."', `${n.name} has clay under every fingernail and looks very serious about it.`]);
+    if (n.role === 'smith') return pick(['"Green stone in, red metal out. I still don\'t know why."', '"A copper blade stays sharp a whole season. Flint? A week."']);
+    if (n.role === 'wheelwright') return pick(['"Round. Everything should be round. I\'m thinking about the pots next."', '"One ox, one cart, ten sacks. My grandfather carried one."']);
+    if (!scribe && this.stolen > 0) {
+      return pick(['"Grain went missing again. I know it was the family by the wall."', '"I gave nine jars to the store. They say I gave six. Who can prove it?"', `${n.name} is shouting at a neighbour about grain.`, '"The storekeeper swears the jars were full. Then where did it go?"']);
+    }
+    if (n.role === 'farmer') return pick(['"The fields go all the way to the old palisade now."', '"Good harvest. Too good. Nobody can keep track of it."']);
+    if (n.role === 'potter') return pick(['"I make jars faster than they can fill them. Then they argue about the jars."', `${n.name} is pressing a pattern into a wet pot with a thumbnail.`]);
+    if (n.role === 'baker') return pick(['"Bread for the whole town, every morning. Ask me how many loaves. I couldn\'t tell you."']);
+    if (n.role === 'builder') return pick(['"Mud bricks, three hundred a day. The town needs a wall, a big one."']);
+    if (this.food < 15) return pick(['"The store is full but nobody will share until they know whose grain it is."']);
+    return asc
+      ? pick([`${n.name} bows low. "The priests said you would walk among us again."`, '"Are you the one in the old songs? The one who gave fire, and then grain?"', '"Tell us what the gods want. The priests keep changing their minds."'])
+      : pick([`${n.name} looks you over. "Trader? We have grain. Too much grain, and too many arguments."`, '"You count well, stranger? We could use someone who counts."', '"There is green stone in the north-west hills. Pretty. Useless."', `${n.name} is drawing marks in the dirt with a stick, then rubbing them out.`]);
   }
 
   private openNpc(n: Npc): void {
@@ -1139,13 +1353,33 @@ export class Game {
       const busyRole = n.role !== 'none' ? `already has a role` : undefined;
       teach('hide', this.inv.hide > 0 && !this.npcs.some((o) => o.role === 'hideworker'), busyRole);
       teach('shelter', this.inv.hide > 0 && !this.npcs.some((o) => o.role === 'builder'), busyRole);
-      if (this.epoch === 2) {
+      if (this.epoch === 3) {
+        const free = n.role === 'none' || n.role === 'hunter' ? undefined : 'already has a role';
+        const count = (r: Role) => this.npcs.filter((o) => o.role === r).length;
+        teach('write', this.wrote && count('scribe') < 2, free);
+        teach('smelt', this.smelted && count('smith') < 1, free);
+        teach('wheel', this.wrote && this.inv.stick > 0 && count('wheelwright') < 1, free);
+      }
+      if (this.epoch >= 2) {
         // Hunters may put down the spear for a field: that is how it happened.
         const free = n.role === 'none' || n.role === 'hunter' ? undefined : 'already has a role';
         teach('sow', this.inv.digstick > 0 && this.npcs.filter((o) => o.role === 'farmer').length < 3, free);
         teach('grind', this.harvested && !this.npcs.some((o) => o.role === 'baker'), free);
         teach('pottery', this.inv.clay > 0 && !this.npcs.some((o) => o.role === 'potter'), free);
       }
+    }
+    if (n.role === 'scribe' && this.inv.tablet > 0) {
+      opts.push({
+        label: `Give your tablets (${this.inv.tablet}) to the scribe`,
+        disabled: this.archive >= MAX_ARCHIVE ? 'the shelves are full' : undefined,
+        fn: () => {
+          const put = Math.min(this.inv.tablet, MAX_ARCHIVE - this.archive);
+          this.archive += put;
+          this.inv.tablet -= put;
+          this.refreshHeld();
+          this.renderDialogue(n, `${n.name} reads your marks under their breath, nods, and shelves them. "Neat. Your tens are good."`);
+        },
+      });
     }
     if ((n.role === 'farmer' || n.role === 'baker') && this.inv.grain > 0) {
       opts.push({
@@ -1239,6 +1473,9 @@ export class Game {
       sow: 'You break a strip of soil and press the seeds in, one by one. Then you hand them the grain.',
       grind: 'You rub the husks off, grind the grain to flour, and bake a flatbread on the hearth. Then you hand them grain of their own.',
       pottery: 'You roll coils, stack them into a pot and smooth the joins. Then you squash it flat and hand them the clay.',
+      write: 'You smooth the clay flat and press a row of wedges into it: one for each jar. Then you hand them the stylus and fresh clay.',
+      smelt: 'You pack ore and charcoal into the kiln and blow until it roars. Then you rake it out and hand them more ore.',
+      wheel: 'You peg three planks together and carve them round. Then you knock it apart and hand them the wood.',
     };
     this.ui.toast(`${flavor[L.skill]} <b>Now ${n.name} tries. Coach them.</b>`);
     L.stage = 'walk';
@@ -1341,6 +1578,24 @@ export class Game {
       if (spot) this.sowField(this.addField(spot.x, spot.z));
       const count = this.npcs.filter((o) => o.role === 'farmer').length;
       return `${n.name} sows a field of their own! <b>${n.name} is now a Farmer</b>${count > 1 ? ` (${count} farmers)` : ''} and will tend, harvest and resow the fields.`;
+    }
+    if (skill === 'write') {
+      n.role = 'scribe';
+      this.setNpcHeld(n, 'tablet');
+      this.scribeT = SCRIBE_TIME * 0.5; // the first count comes quickly
+      const count = this.npcs.filter((o) => o.role === 'scribe').length;
+      return `${n.name} presses a whole tablet without help! <b>${n.name} is now a Scribe</b>${count > 1 ? ` (${count} scribes)` : ''} and will keep the storehouse records.`;
+    }
+    if (skill === 'smelt') {
+      n.role = 'smith';
+      this.setNpcHeld(n, 'copper');
+      return `${n.name} pulls copper from the kiln on their own. <b>${n.name} is now the Smith</b> and will make copper sickles: every harvest brings in more.`;
+    }
+    if (skill === 'wheel') {
+      n.role = 'wheelwright';
+      this.setNpcHeld(n, null);
+      this.addCart();
+      return `${n.name} rolls the town's first cart up to the storehouse. <b>${n.name} is now the Wheelwright.</b> Carts let the farmers bring in the harvest much faster.`;
     }
     if (skill === 'grind') {
       n.role = 'baker';
@@ -1475,11 +1730,12 @@ export class Game {
   private finishFarmJob(n: Npc, job: FarmJob): void {
     const f = job.field;
     if (job.kind === 'harvest' && f && f.sown && f.growth >= 1) {
-      const got = Math.min(5, this.grainCap() - this.granary);
+      const yieldN = this.harvestYield();
+      const got = Math.min(yieldN, this.grainCap() - this.granary);
       this.granary += got;
       this.sowField(f); // part of the harvest goes straight back in
       if (this.quiet.harvest++ % 3 === 0) {
-        this.ui.toast(got < 5 ? `${n.name} brings in the harvest, but the stores are full and grain rots on the ground. <b>Pots would help.</b>` : `${n.name} harvests a field and resows it. <b>(Grain store ${this.granary}/${this.grainCap()})</b>`);
+        this.ui.toast(got < yieldN ? `${n.name} brings in the harvest, but the stores are full and grain rots on the ground. <b>Pots would help.</b>` : `${n.name} harvests a field and resows it. <b>(Grain store ${this.granary}/${this.grainCap()})</b>`);
       }
     } else if (job.kind === 'sow' && f && !f.sown && this.granary >= 1) {
       this.granary--;
@@ -1501,7 +1757,7 @@ export class Game {
     }
     const farmers = this.npcs.filter((n) => n.role === 'farmer');
     for (const n of farmers) {
-      if (n.task !== 'wander' || this.dialogueNpc === n || (n.farmT += dt) < 14) continue;
+      if (n.task !== 'wander' || this.dialogueNpc === n || (n.farmT += dt) < this.farmEvery()) continue;
       n.farmT = 0;
       const taken = new Set(this.npcs.map((o) => o.job?.field));
       const ripe = this.fields.find((f) => f.sown && f.growth >= 1 && !taken.has(f));
@@ -1537,9 +1793,105 @@ export class Game {
     }
   }
 
+  /* ---------------------------------------------------------- the town (Epoch III) */
+
+  private has(r: Role): boolean { return this.npcs.some((n) => n.role === r); }
+
+  /** Copper sickles cut more grain per field. */
+  private harvestYield(): number { return this.has('smith') ? 8 : 5; }
+
+  /** Carts bring the harvest in faster, so farmers get through more fields. */
+  private farmEvery(): number { return this.has('wheelwright') ? 8 : 14; }
+
+  private updateTown(dt: number): void {
+    if (this.kiln) {
+      const mouth = this.kiln.obj.userData.mouth as THREE.Mesh;
+      const hot = this.has('smith') || (this.holdId === 'kiln' && this.holdT > 0);
+      mouth.visible = hot;
+      if (hot && !this.interior && Math.random() < dt * 6) this.spark(this.kiln.pos.clone().setY(this.kiln.pos.y + 1.4), 0x77706a, 0);
+    }
+    if (!this.met) return;
+    const scribes = this.npcs.filter((n) => n.role === 'scribe');
+    // Without records, nobody can prove what they gave, and grain walks out of the store.
+    if (!scribes.length && this.granary >= 4) {
+      if ((this.thiefT += dt) >= THEFT_TIME) {
+        this.thiefT = 0;
+        const lost = Math.min(this.granary, 3);
+        this.granary -= lost;
+        this.stolen += lost;
+        const a = this.npcs[Math.floor(Math.random() * this.npcs.length)];
+        const b = this.npcs.find((n) => n !== a && Math.random() < 0.5) ?? this.npcs.find((n) => n !== a)!;
+        if (this.path === 'wanderer') this.trust = Math.max(0, this.trust - 1);
+        this.ui.toast(this.quiet.theft++ === 0
+          ? `<b>${lost} grain has vanished from the storehouse.</b> ${a.name} blames ${b.name}. ${b.name} blames the storekeeper. Nobody can prove anything. <i>If only someone had counted.</i>`
+          : `Grain is missing from the store again (−${lost}). ${a.name} and ${b.name} are shouting about it.`);
+      }
+    } else this.thiefT = 0;
+    if (scribes.length) {
+      if ((this.scribeT += dt * scribes.length) >= SCRIBE_TIME) {
+        this.scribeT = 0;
+        const s = scribes[Math.floor(Math.random() * scribes.length)];
+        if (this.archive < MAX_ARCHIVE) this.archive++;
+        if (!this.recorded) {
+          this.recorded = true;
+          this.ui.toast(`${s.name} has counted every jar in the storehouse and written down who gave what. <b>The grain has stopped disappearing.</b> Now the town should hear it.`, 'big');
+        } else if (this.quiet.scribe++ % 3 === 0 && this.archive < MAX_ARCHIVE) {
+          this.ui.toast(`${s.name} files another tablet. <b>(${this.archive} records)</b>`);
+        }
+      }
+    }
+    const ww = this.npcs.find((n) => n.role === 'wheelwright' && n.task === 'wander');
+    if (ww && this.carts.length < MAX_CARTS) {
+      if ((this.cartT += dt) >= 40) {
+        this.cartT = 0;
+        this.addCart();
+        this.ui.toast(`${ww.name} has finished another cart. (${this.carts.length} carts)`);
+      }
+    }
+  }
+
+  private addCart(): void {
+    const base = this.store ? this.store.pos : this.world.firePos;
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * TAU, r = 5 + Math.random() * 3;
+      const x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r;
+      if (!this.world.isClear(x, z, 1.2)) continue;
+      const c = M.makeCart(this.rng);
+      c.position.set(x, heightAt(x, z), z);
+      c.rotation.y = Math.random() * TAU;
+      this.outdoor.add(c);
+      this.world.block(x, z, 1.0);
+      this.carts.push(c);
+      this.grow(c);
+      return;
+    }
+  }
+
+  /** Epoch III's "feast": the scribe reads the town's first record aloud, and the arguments stop. */
+  private readRecord(): void {
+    this.feasted = true;
+    const scribe = this.npcs.find((n) => n.role === 'scribe')!;
+    if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 20);
+    else this.dependence += 4;
+    this.ui.toast(`${scribe.name} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then ${this.npcs.find((n) => n !== scribe)!.name} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>`, 'big');
+    setTimeout(() => this.ui.toast('Keep teaching: copper from the green stone in the north-west hills, wheels, more scribes. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+    this.gather(scribe, 'tablet');
+  }
+
   /* ---------------------------------------------------------- time skip */
 
   private legacy(): { id: string; text: string; done: boolean }[] {
+    if (this.epoch === 3) {
+      const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
+      return [
+        { id: 'scribes2', text: `Train a second scribe (${Math.min(scribes, 2)}/2)`, done: scribes >= 2 },
+        { id: 'smith', text: this.smelted || this.has('smith') ? `Teach someone to smelt copper (Trust ${TRUST_SMELT})` : 'Dig copper ore in the north-west hills and smelt it in the kiln by the storehouse', done: this.has('smith') },
+        { id: 'wheel', text: `Teach someone to make wheels (Trust ${TRUST_WHEEL}; 4 sticks)`, done: this.has('wheelwright') },
+        { id: 'archive', text: `Keep a dozen records (${Math.min(this.archive, 12)}/12)`, done: this.archive >= 12 },
+        { id: 'store3', text: `Fill the storehouse (${Math.min(this.granary, 25)}/25)`, done: this.granary >= 25 },
+        { id: 'fed3', text: `Keep the town fed (${Math.round(this.food)}/70)`, done: this.food >= 70 },
+      ];
+    }
     if (this.epoch === 2) {
       const farmers = this.npcs.filter((n) => n.role === 'farmer').length;
       const has = (r: Role) => this.npcs.some((n) => n.role === r);
@@ -1568,7 +1920,10 @@ export class Game {
   private askTimeSkip(): void {
     this.modal = true;
     const todo = this.legacy().filter((o) => !o.done).map((o) => `◇ ${o.text}`);
-    const text = (this.epoch === 2
+    const text = (this.epoch === 3
+      ? 'More than two thousand years lie between this town and the age of iron. You will live through every one. '
+        + 'What the town can write, smelt and carry when you rest is what its cities will be built from.'
+      : this.epoch === 2
       ? 'Six and a half thousand years lie between this village and the first cities. You will live through all of them. '
         + 'Whatever farming this village knows when you rest is what it carries into them.'
       : 'You could stay with them for decades, but not forever: sooner or later they will notice you never age. '
@@ -1601,7 +1956,8 @@ export class Game {
       const keeper = (this.npcs.find((n) => n.role === 'firekeeper') ?? this.npcs[0]).name;
       const wand = this.path === 'wanderer';
       const shelter = this.npcs.some((n) => n.role === 'builder');
-      if (this.epoch === 2) this.skipLines = this.skipLines2(wand);
+      if (this.epoch === 3) this.skipLines = this.skipLines3(wand);
+      else if (this.epoch === 2) this.skipLines = this.skipLines2(wand);
       else this.skipLines = [
         [0, 'Days become seasons. Seasons become years.'],
         [3.5, wand ? `${keeper} grows grey beside the fire. You do not.` : `${keeper} grows grey. You do not. To them, that proves everything.`],
@@ -1610,7 +1966,9 @@ export class Game {
         [14, 'There is no machine to carry you forward. You live through every one of those years.'],
         [17, 'The ice is retreating. Something new is beginning.'],
       ];
-      if (this.epoch === 2) this.planTimelapse2(); else this.planTimelapse();
+      if (this.epoch === 3) this.planTimelapse3();
+      else if (this.epoch === 2) this.planTimelapse2();
+      else this.planTimelapse();
       this.orbit = 0;
       this.updateSkip(0);
     });
@@ -1627,6 +1985,11 @@ export class Game {
       const p = this.palisade, n = Math.floor(p.total * smoothstep(p.from, p.from + 5, this.skipT));
       p.shafts.count = p.tips.count = n;
     }
+    if (this.cityWall) {
+      const w = this.cityWall, n = Math.floor(w.total * smoothstep(w.from, w.from + 6, this.skipT));
+      for (const m of w.meshes) m.count = n;
+    }
+    if (this.roads) this.roads.mesh.count = Math.floor(this.roads.total * smoothstep(this.roads.from, this.roads.from + 5, this.skipT));
     // Seasons roll over the fields: sown, green, gold, cut.
     this.fields.forEach((f, i) => {
       f.growth = Math.max(0, Math.min(1, 0.55 + 0.6 * Math.sin(this.skipT * 1.4 - i * 0.35)));
@@ -1642,10 +2005,10 @@ export class Game {
     this.elapsed += dt;
     this.orbit += dt * 0.07;
     // Pull back as the village grows so the whole thing stays in frame.
-    const e2 = this.epoch === 2;
+    const e2 = this.epoch >= 2, e3 = this.epoch === 3;
     const town = e2 ? 1 : this.huts.length > 4 ? smoothstep(0.1, 0.85, k) : 0;
-    const grow = e2 ? smoothstep(0.05, 0.9, k) : 0;
-    const c = e2 ? this.world.firePos.clone().lerp(this.world.meadow, 0.3) : this.world.firePos, r = 17 + town * 20 + grow * 18;
+    const grow = e2 ? smoothstep(0.05, 0.9, k) * (e3 ? 1.9 : 1) : 0;
+    const c = e2 ? this.world.firePos.clone().lerp(this.world.meadow, e3 ? 0.15 : 0.3) : this.world.firePos, r = 17 + town * 20 + grow * 18;
     this.setFov(40);
     this.camera.position.set(c.x + Math.cos(this.orbit) * r, c.y + 9 + town * 15 + grow * 12, c.z + Math.sin(this.orbit) * r);
     this.camera.lookAt(c.x, c.y + 1, c.z);
@@ -1661,6 +2024,8 @@ export class Game {
     for (const [, fn] of this.skipEvents) fn();
     this.skipEvents = [];
     if (this.palisade) this.palisade.shafts.count = this.palisade.tips.count = this.palisade.total;
+    if (this.cityWall) for (const m of this.cityWall.meshes) m.count = this.cityWall.total;
+    if (this.roads) this.roads.mesh.count = this.roads.total;
     for (const f of this.fields) { f.sown = true; f.growth = 1; M.setFieldGrowth(f.rig, 1); }
     this.endEpoch();
   }
@@ -1893,6 +2258,8 @@ export class Game {
     const p: Painting[] = ['hands'];
     if (this.epoch === 2 && this.harvested) p.push('fields');
     if (this.epoch === 2 && this.pots) p.push('pots');
+    if (this.epoch === 3 && this.wrote) p.push('tablets');
+    if (this.epoch === 3 && this.smelted) p.push('copper');
     if (this.everLit) p.push('fire');
     if (this.meatDelivered || this.npcs.some((n) => n.role === 'hunter')) p.push('hunt');
     if (this.path === 'ascendant') p.push('god');
@@ -1927,6 +2294,8 @@ export class Game {
       huts: 'Three pointed huts in a row.',
       cloaks: 'People wrapped in hides, standing in the snow.',
       fields: 'Fresh paint: rows of grain under a red sun, and someone bending to cut them.',
+      tablets: 'Someone has painted a clay tablet here, wedge marks and all, as if the cave itself should keep a record.',
+      copper: 'A kiln with a red heart, and a figure holding up something that shines.',
       pots: 'A row of fat round pots, painted by someone very proud of them.',
     };
     const p = this.paintings();
@@ -1940,16 +2309,16 @@ export class Game {
     return this.hutSpot(9, 16);
   }
 
-  /** A random open spot for a hut between two distances from the fire. */
-  private hutSpot(minR: number, maxR: number): [number, number] | null {
+  /** A random open spot for a hut (or anything of radius `r`) between two distances from the fire. */
+  private hutSpot(minR: number, maxR: number, r = 2.4): [number, number] | null {
     const f = this.world.firePos;
     for (let i = 0; i < 60; i++) {
-      const a = Math.random() * TAU, r = minR + Math.random() * (maxR - minR);
-      const x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+      const a = Math.random() * TAU, d = minR + Math.random() * (maxR - minR);
+      const x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d;
       if (Math.hypot(x - this.world.meadow.x, z - this.world.meadow.z) < 16) continue;
       if (Math.hypot(x - this.world.flintArea.x, z - this.world.flintArea.z) < 9) continue;
       if (Math.abs(heightAt(x, z) - f.y) > 1.6) continue; // stay on the valley floor, off the hills
-      if (this.world.isClear(x, z, 2.4)) return [x, z];
+      if (this.world.isClear(x, z, r)) return [x, z];
     }
     return null;
   }
@@ -2199,6 +2568,147 @@ export class Game {
     this.skipEvents = ev.sort((a, b) => a[0] - b[0]);
   }
 
+  private skipLines3(wand: boolean): [number, string][] {
+    const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
+    return [
+      [0, 'Tablet by tablet, the storehouse becomes a memory.'],
+      [3.5, scribes ? 'Scribes teach their children, and the children teach the next. Marks for grain become marks for words.' : 'Without scribes, the arguments never end. The town splits, and splits again.'],
+      [7, this.has('builder') ? 'The old palisade comes down. A wall of brick goes up, three times as thick.' : 'The town sprawls past the old palisade with nothing to hold it together.'],
+      [10.5, this.has('smith') ? 'Copper, then bronze. Every farmer carries a blade that does not chip.' : 'Flint still does the work. It always has.'],
+      [14, wand ? 'You copy tablets in the archive for one lifetime, and drive carts for the next. Nobody looks twice.' : 'They build you a mountain of brick, and the priests climb it to speak in your name.'],
+      [17, 'Horses, ships, and iron. The world beyond the valley is starting to arrive.'],
+    ];
+  }
+
+  /** Epoch III timelapse: the town becomes a walled city, built from what it learned. */
+  private planTimelapse3(): void {
+    const ev: [number, () => void][] = [];
+    const farmers = this.npcs.filter((n) => n.role === 'farmer').length;
+    const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
+    // The monument goes up first, while there is still room for it.
+    if (scribes) ev.push([1, () => this.addMonument()]);
+    if (this.has('wheelwright')) {
+      ev.push([2, () => this.buildRoads()]);
+      for (let i = 0; i < 6; i++) ev.push([8 + i * 0.9, () => this.addCart()]);
+    }
+    const fieldCount = farmers ? 8 + farmers * 5 : 2;
+    for (let i = 0; i < fieldCount; i++) {
+      ev.push([3 + (i * 10) / fieldCount, () => {
+        const sp = this.fieldSpot(false, 40 + (i / fieldCount) * 22);
+        if (sp) this.addField(sp.x, sp.z);
+      }]);
+    }
+    if (this.has('builder')) {
+      for (let i = 0; i < 14; i++) {
+        ev.push([4 + i * 0.6, () => {
+          const sp = this.hutSpot(16, 48);
+          if (!sp) return;
+          const house = M.makeHouse(this.rng);
+          house.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.05, sp[1]);
+          house.rotation.y = Math.atan2(this.world.firePos.x - sp[0], this.world.firePos.z - sp[1]);
+          this.outdoor.add(house);
+          this.world.block(sp[0], sp[1], 2.3);
+          this.grow(house);
+        }]);
+      }
+      ev.push([6.5, () => {
+        if (this.palisade) this.palisade.shafts.visible = this.palisade.tips.visible = false;
+      }]);
+      ev.push([7, () => this.buildCityWall(58)]);
+    }
+    if (this.has('smith')) {
+      for (let i = 0; i < 3; i++) {
+        ev.push([10 + i, () => {
+          const sp = this.hutSpot(10, 34, 1.3);
+          if (!sp) return;
+          const k = M.makeFurnace(this.rng);
+          k.position.set(sp[0], heightAt(sp[0], sp[1]), sp[1]);
+          k.rotation.y = Math.random() * TAU;
+          this.outdoor.add(k);
+          this.world.block(sp[0], sp[1], 1.0);
+          this.grow(k);
+        }]);
+      }
+    }
+    const people = 6 + farmers * 3 + scribes * 3;
+    for (let i = 0; i < people; i++) {
+      ev.push([4 + i * (12 / people), () => {
+        const f = this.fields.length && Math.random() < 0.4 ? this.fields[Math.floor(Math.random() * this.fields.length)].pos : null;
+        const h = f ?? (this.store && Math.random() < 0.3 ? this.store.door : this.huts.length ? this.huts[Math.floor(Math.random() * this.huts.length)].door : this.world.camp);
+        this.addVillager(h);
+      }]);
+    }
+    this.skipEvents = ev.sort((a, b) => a[0] - b[0]);
+  }
+
+  /** Scribes leave a monument: a temple to you on the Ascendant path, a house of tablets on the Wanderer's. */
+  private addMonument(): void {
+    const asc = this.path === 'ascendant';
+    for (const [r, s] of [[8, 1], [6.5, 0.8], [5, 0.62]]) {
+      const sp = this.hutSpot(14, 44, r);
+      if (!sp) continue;
+      // grow() animates the wrapper's scale up to 1, so the size lives on the model inside it.
+      const m = asc ? M.makeZiggurat(this.rng) : M.makeArchive(this.rng);
+      m.scale.setScalar(s);
+      const wrap = new THREE.Group();
+      wrap.add(m);
+      wrap.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.1, sp[1]);
+      wrap.rotation.y = Math.atan2(this.world.firePos.x - sp[0], this.world.firePos.z - sp[1]);
+      this.outdoor.add(wrap);
+      this.world.block(sp[0], sp[1], r * 0.9);
+      this.grow(wrap);
+      return;
+    }
+  }
+
+  /** Dirt roads out of town toward the meadow, the clay bank, the copper hills and the south. */
+  private buildRoads(): void {
+    const f = this.world.firePos;
+    const dirs = [this.world.meadow, this.world.flintArea, this.world.oreArea, new THREE.Vector3(f.x, 0, f.z + 60)]
+      .map((t) => Math.atan2(t.z - f.z, t.x - f.x));
+    const mats: THREE.Matrix4[] = [];
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    for (const a of dirs) {
+      for (let d = 5; d < 62; d += 1.2) {
+        const x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d;
+        if (!this.world.isClear(x, z, 0.4) && d > 6) continue;
+        q.setFromAxisAngle(up, -a);
+        mats.push(new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + 0.03, z), q, one));
+      }
+    }
+    // Keep later houses and fields off the road (added after, so tiles don't block each other).
+    const p = new THREE.Vector3();
+    for (const m of mats) { p.setFromMatrixPosition(m); this.world.soft.push({ x: p.x, z: p.z, r: 1.1 }); }
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 0.08, 2.3), M.mat(0x8b7150), mats.length);
+    mats.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    this.outdoor.add(mesh);
+    this.roads = { mesh, total: mats.length, from: this.skipT };
+  }
+
+  /** A mud-brick city wall with merlons, revealed segment by segment like the palisade. */
+  private buildCityWall(radius: number): void {
+    const f = this.world.firePos;
+    const gate = Math.atan2(this.world.meadow.z - f.z, this.world.meadow.x - f.x);
+    const body: THREE.Matrix4[] = [], tops: THREE.Matrix4[] = [];
+    const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const step = 1.4 / radius;
+    for (let a = gate + 0.1; a < gate + TAU - 0.1; a += step) {
+      const x = f.x + Math.cos(a) * radius, z = f.z + Math.sin(a) * radius;
+      if (!this.world.isClear(x, z, 0.5)) continue;
+      const y = heightAt(x, z), h = 3.4;
+      q.setFromAxisAngle(up, -a - Math.PI / 2);
+      body.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + h / 2 - 0.4, z), q, new THREE.Vector3(1, h, 1)));
+      tops.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y + h - 0.4 + 0.25, z), q, one));
+    }
+    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1.45, 1, 1.2), M.mat(0xb08a62), body.length);
+    const merlons = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.5, 1.2), M.mat(0xa47e58), tops.length);
+    body.forEach((m, i) => { walls.setMatrixAt(i, m); merlons.setMatrixAt(i, tops[i]); });
+    for (const im of [walls, merlons]) { im.castShadow = true; im.receiveShadow = true; im.count = 0; this.outdoor.add(im); }
+    this.cityWall = { meshes: [walls, merlons], total: body.length, from: this.skipT };
+  }
+
   /* ---------------------------------------------------------- deer */
 
   private meadowPoint(r: number): THREE.Vector3 {
@@ -2272,7 +2782,7 @@ export class Game {
     this.feasted = true;
     if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + (first ? 20 : 4));
     this.refreshHeld();
-    if (first && this.epoch === 2) {
+    if (first && this.epoch >= 2) {
       this.ui.toast('The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>', 'big');
       setTimeout(() => this.ui.toast('Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
     } else if (first) {
@@ -2281,18 +2791,29 @@ export class Game {
     } else {
       this.ui.toast(`The tribe eats well tonight. <b>(Food +${22 * portions})</b>`);
     }
+    this.gather(null, this.epoch >= 2 ? 'bread' : 'cooked');
+    if (this.fireLit) this.fuel = 100;
+  }
+
+  /** Everyone free gathers in a ring around the fire for a while. */
+  private gather(speaker: Npc | null, held: M.ItemKind | null): void {
     this.feastT = 12;
     const eaters = this.npcs.filter((n) => n.task === 'wander' || n.task === 'feast');
     eaters.forEach((n, i) => {
       n.task = 'feast';
       const a = (i / eaters.length) * TAU;
       n.target = new THREE.Vector3(this.world.firePos.x + Math.cos(a) * 2.6, 0, this.world.firePos.z + Math.sin(a) * 2.6);
-      this.setNpcHeld(n, this.epoch === 2 ? 'bread' : 'cooked');
+      this.setNpcHeld(n, n === speaker || !speaker ? held : null);
     });
-    if (this.fireLit) this.fuel = 100;
   }
 
   private progress(): number {
+    if (this.epoch === 3) {
+      const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
+      return Math.min(100, (this.wrote ? 12 : 0) + Math.min(scribes, 2) * 10 + (this.recorded ? 8 : 0) + (this.feasted ? 8 : 0)
+        + (this.smelted ? 6 : 0) + (this.has('smith') ? 10 : 0) + (this.has('wheelwright') ? 10 : 0) + this.carts.length * 2
+        + Math.min(this.archive, 12) + Math.min(this.granary, 25) * 0.2 + (this.food >= 50 ? 5 : 0));
+    }
     if (this.epoch === 2) {
       const farmers = this.npcs.filter((n) => n.role === 'farmer').length;
       const has = (r: Role) => this.npcs.some((n) => n.role === r);
@@ -2322,8 +2843,9 @@ export class Game {
     const wand = this.path === 'wanderer';
     const row = (k: string, v: string) => `<div class="sum-row"><span>${k}</span><b>${v}</b></div>`;
     const next = document.getElementById('next-epoch') as HTMLButtonElement;
+    this.progressHist[this.epoch - 1] = this.progress();
+    if (this.epoch === 3) { this.endEpoch3(row, next); return; }
     if (this.epoch === 2) { this.endEpoch2(row, next); return; }
-    this.progress1 = this.progress();
     next.disabled = false;
     next.textContent = 'Continue: Epoch II — The First Harvest';
     const YEAR_FROM = ERAS[1].from, YEAR_TO = ERAS[1].to;
@@ -2355,8 +2877,8 @@ export class Game {
     const span = (ERAS[2].from - ERAS[2].to).toLocaleString('en-US');
     document.getElementById('sum-kicker')!.textContent = 'Epoch II complete';
     document.getElementById('sum-title')!.textContent = 'The First Harvest';
-    next.disabled = true;
-    next.textContent = 'Epoch III (coming soon)';
+    next.disabled = false;
+    next.textContent = 'Continue: Epoch III — Marks in Clay';
     const epilogue = wand
       ? `You lived through another ${span} years, a different stranger in every lifetime. <b>The village became a town, and the town has started counting its grain on clay tablets.</b>`
       : `You lived through another ${span} years as the god of the harvest. <b>Priests now speak for you, and they keep the granary keys.</b>`;
@@ -2371,7 +2893,7 @@ export class Game {
       ${wand ? row('Trust', String(Math.round(this.trust))) : row('Dependence', String(Math.round(this.dependence)))}
       ${row('Divergence', String(Math.round(this.divergence)))}
       ${row('Progress this epoch', `${Math.round(this.progress())}`)}
-      ${row('Humanity progress (both epochs)', `${Math.round((this.progress1 + this.progress()) / 2)}`)}
+      ${row('Humanity progress (both epochs)', `${this.overallProgress()}`)}
       <p class="sum-epilogue">${epilogue}</p>
       <p class="sum-note">${this.divergence > 60
         ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
@@ -2379,40 +2901,140 @@ export class Game {
     this.ui.show('summary');
   }
 
-  /* ---------------------------------------------------------- Epoch II setup */
-
-  /** From the Epoch I summary: walk back into the valley 790,000 years later. */
-  nextEpoch(): void {
-    if (this.epoch !== 1 || this.mode !== 'end') return;
-    this.ui.hide('summary');
-    this.transition(() => this.setupEpoch2());
+  private overallProgress(): number {
+    const h = this.progressHist.filter((p) => p !== undefined);
+    return h.length ? Math.round(h.reduce((a, b) => a + b, 0) / h.length) : 0;
   }
 
-  /** Dev shortcut (?epoch=2): fake a solid Epoch I, build its village instantly, then start Epoch II. */
-  skipToEpoch2(path: Path): void {
-    this.start(path, true);
-    const roles: Role[] = ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder', 'none'];
-    this.npcs.forEach((n, i) => { n.role = roles[i]; n.knowsFire = true; });
+  private endEpoch3(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
+    const wand = this.path === 'wanderer';
+    const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
+    const span = (ERAS[3].from - ERAS[3].to).toLocaleString('en-US');
+    document.getElementById('sum-kicker')!.textContent = 'Epoch III complete';
+    document.getElementById('sum-title')!.textContent = 'Marks in Clay';
+    next.disabled = true;
+    next.textContent = 'Epoch IV (coming soon)';
+    const epilogue = wand
+      ? `You lived through another ${span} years: a trader, a copyist, a stranger at the gate. <b>The town became a city, and the city keeps its own memory now, in rooms full of clay.</b>`
+      : `You lived through another ${span} years at the top of the temple steps. <b>Every tablet in the city begins with your name. The priests who write them decide what you said.</b>`;
+    document.getElementById('summary-body')!.innerHTML = `
+      <p class="sum-lead">Writing began in <b>c. 3,500 BCE</b>, as a way to stop arguing about grain. It never stopped being useful.</p>
+      ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('Days taken', String(this.day))}
+      ${row('Scribes trained', String(scribes))}
+      ${row('Records kept', String(this.archive))}
+      ${row('Smith', this.has('smith') ? 'Yes' : 'No')}
+      ${row('Wheelwright', this.has('wheelwright') ? `Yes, ${this.carts.length} carts` : 'No')}
+      ${row('Grain lost before anyone counted', String(this.stolen))}
+      ${wand ? row('Trust', String(Math.round(this.trust))) : row('Dependence', String(Math.round(this.dependence)))}
+      ${row('Divergence', String(Math.round(this.divergence)))}
+      ${row('Progress this epoch', `${Math.round(this.progress())}`)}
+      ${row('Humanity progress (all epochs)', `${this.overallProgress()}`)}
+      <p class="sum-epilogue">${epilogue}</p>
+      <p class="sum-note">${this.divergence > 80
+        ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
+        : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
+    this.ui.show('summary');
+  }
+
+  /* ---------------------------------------------------------- next epochs, saves, dev shortcuts */
+
+  /** From an epoch summary: walk back into the valley thousands of years later. */
+  nextEpoch(): void {
+    if (this.mode !== 'end' || this.epoch === 3 || this.busy) return;
+    this.ui.hide('summary');
+    this.transition(() => {
+      if (this.epoch === 1) this.setupEpoch2(); else this.setupEpoch3();
+      this.save();
+    });
+  }
+
+  private save(): void {
+    const data: SaveData = {
+      epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
+      progress: this.progressHist, roles: this.inherited,
+    };
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode: no saves */ }
+  }
+
+  /** Roles the previous generation handed down at the start of this epoch (saved so a reload can rebuild it). */
+  private inherited: string[] = [];
+
+  /** Pretend the tribe finished Epoch I with these roles, and build the village its timelapse would have. */
+  private fakeEpoch1(roles: Role[]): void {
+    this.npcs.forEach((n, i) => { n.role = roles[i] ?? 'none'; n.knowsFire = true; });
+    if (roles.includes('hideworker')) for (const n of this.npcs) this.giveCloak(n);
     this.fireBuilt = this.fireLit = this.everLit = this.feasted = this.met = true;
     this.fire.logs.visible = true;
     this.world.fireCollider = { x: this.world.firePos.x, z: this.world.firePos.z, r: 0.9 };
     this.fuel = 100;
-    for (let i = 0; i < 4; i++) { const p = this.hutPlot(); if (p) this.placeHut(p[0], p[1]); }
-    this.skipT = 0;
-    this.planTimelapse();
-    for (const [, fn] of this.skipEvents) fn();
-    this.skipEvents = [];
+    if (roles.includes('builder')) for (let i = 0; i < 4; i++) { const p = this.hutPlot(); if (p) this.placeHut(p[0], p[1]); }
+    this.runTimelapse(() => this.planTimelapse());
     if (this.palisade) this.palisade.shafts.count = this.palisade.tips.count = this.palisade.total;
-    this.progress1 = this.progress();
-    this.setupEpoch2();
+    this.progressHist[0] ??= this.progress();
   }
 
-  private setupEpoch2(): void {
+  /** Same for Epoch II: plant its fields and build its farming village. */
+  private fakeEpoch2(roles: Role[]): void {
+    this.npcs.forEach((n, i) => { n.role = roles[i] ?? 'none'; });
+    this.planted = this.harvested = this.baked = this.feasted = this.met = true;
+    for (let i = 0; i < 6; i++) { const s = this.fieldSpot(true); if (s) this.sowField(this.addField(s.x, s.z)); }
+    if (roles.includes('potter')) for (let i = 0; i < 3; i++) this.addPot();
+    this.granary = 12;
+    this.runTimelapse(() => this.planTimelapse2());
+    for (const f of this.fields) { f.sown = true; f.growth = 1; M.setFieldGrowth(f.rig, 1); }
+    this.progressHist[1] ??= this.progress();
+  }
+
+  private runTimelapse(plan: () => void): void {
+    this.skipT = 0;
+    plan();
+    for (const [, fn] of this.skipEvents) fn();
+    this.skipEvents = [];
+    for (const g of this.growing) g.o.scale.setScalar(1);
+    this.growing = [];
+  }
+
+  /**
+   * Rebuild the valley as it would stand at the start of `epoch`, then start it. Used by Continue (with a save)
+   * and by the ?epoch= dev shortcut (without one, a typical run is faked).
+   */
+  resume(epoch: 2 | 3, path: Path, save?: SaveData): void {
+    this.start(path, true);
+    const typical1: Role[] = ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder', 'none'];
+    const typical2: Role[] = ['farmer', 'farmer', 'baker', 'potter', 'builder', 'firekeeper', 'hunter', 'none'];
+    if (save) this.progressHist = [...save.progress];
+    this.fakeEpoch1(epoch === 2 && save ? save.roles as Role[] : typical1);
+    this.setupEpoch2(epoch === 3);
+    if (epoch === 3) {
+      this.fakeEpoch2(save ? save.roles as Role[] : typical2);
+      this.setupEpoch3();
+    }
+    if (save) {
+      this.divergence = save.divergence;
+      this.dependence = save.dependence;
+      this.progressHist = [...save.progress];
+      this.save();
+    }
+  }
+
+  static loadSave(): SaveData | null {
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as SaveData | null;
+      return s && (s.epoch === 2 || s.epoch === 3) && (s.path === 'wanderer' || s.path === 'ascendant') ? s : null;
+    } catch { return null; }
+  }
+
+  /**
+   * The previous generation is long gone. Their descendants inherit the roles listed in `order`
+   * (each entry is one slot, so a role listed twice can be inherited twice).
+   */
+  private newGeneration(people: [string, number, number, number, boolean][], order: Role[], fireForAll: boolean): void {
     const old = this.npcs;
+    this.inherited = old.map((n) => n.role);
     const roles: Role[] = old.map((n) => n.role).filter((r) => r !== 'none');
     const firesKnown = old.filter((n) => n.knowsFire).length;
-    const cloaks = old.some((n) => n.role === 'hideworker');
-    // The first tribe is long gone. Their descendants inherit the roles (one of each, two hunters at most).
+    const cloaks = old.some((n) => n.role === 'hideworker' || n.cloaked);
     const labels = document.getElementById('labels')!;
     for (const n of old) {
       n.rig.root.removeFromParent();
@@ -2421,13 +3043,13 @@ export class Game {
     }
     this.npcs = [];
     const keep: Role[] = [];
-    for (const r of ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder'] as Role[]) {
+    for (const r of order) {
       const i = roles.indexOf(r);
       if (i >= 0) { keep.push(r); roles.splice(i, 1); }
     }
-    TRIBE2.forEach(([name, skin, fur, hair, beard], i) => {
+    people.forEach(([name, skin, fur, hair, beard], i) => {
       const rig = M.makeHuman({ skin, fur, hair, beard, female: !beard, scale: (beard ? 0.97 : 0.92) + (i % 3) * 0.03 });
-      const a = (i / TRIBE2.length) * TAU;
+      const a = (i / people.length) * TAU;
       const pos = new THREE.Vector3(Math.cos(a) * 6, 0, 1 + Math.sin(a) * 5);
       this.outdoor.add(rig.root);
       const label = document.createElement('div');
@@ -2435,19 +3057,22 @@ export class Game {
       labels.appendChild(label);
       const n = new Npc(name, rig, pos, label);
       n.role = keep[i] ?? 'none';
-      n.knowsFire = firesKnown >= 3 || n.role === 'firekeeper';
-      if (n.role === 'hunter') this.setNpcHeld(n, 'spear');
+      n.knowsFire = fireForAll || firesKnown >= 3 || n.role === 'firekeeper';
+      this.setNpcHeld(n, this.roleItem(n.role));
       if (cloaks) this.giveCloak(n);
       this.npcs.push(n);
     });
+  }
 
-    this.epoch = 2;
+  /** Everything every epoch resets when you walk back into the valley. */
+  private beginEpoch(epoch: EpochNo, food: number): void {
+    this.epoch = epoch;
     this.mode = 'play';
     this.ui.hide('summary');
     this.ui.show('hud');
     this.day = 1;
     this.phase = 0.12;
-    this.food = 45;
+    this.food = food;
     this.inv = { ...EMPTY_INV };
     this.done.clear();
     this.feasted = this.met = false;
@@ -2461,11 +3086,12 @@ export class Game {
     if (this.path === 'wanderer') this.trust = 15;
     else this.dependence += 5;
     for (const d of this.deer) d.alive = true;
-    this.world.addHarvestPickups();
     for (const v of this.villagers) v.rig.root.scale.setScalar(1);
-    document.getElementById('craft-help')!.textContent = 'craft digging stick / spear';
-    // Arrive on the path in from the meadow, looking toward the village.
-    this.ppos.set(12, 0, 22);
+  }
+
+  /** Arrive at (x, z), looking toward the fire. */
+  private arrive(x: number, z: number): void {
+    this.ppos.set(x, 0, z);
     this.world.resolve(this.ppos, 0.45);
     this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
     this.pface = Math.atan2(this.world.firePos.x - this.ppos.x, this.world.firePos.z - this.ppos.z);
@@ -2473,6 +3099,16 @@ export class Game {
     this.snapCamera();
     this.refreshHeld();
     this.tryLock();
+  }
+
+  private setupEpoch2(quiet = false): void {
+    this.newGeneration(TRIBE2, ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder'], false);
+    this.beginEpoch(2, 45);
+    this.world.addHarvestPickups();
+    document.getElementById('craft-help')!.textContent = 'craft digging stick / spear';
+    // Arrive on the path in from the meadow, looking toward the village.
+    this.arrive(12, 22);
+    if (quiet) return;
     const wand = this.path === 'wanderer';
     setTimeout(() => this.ui.toast('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone. The camp you knew is a village now, and nobody in it has ever seen you.', 'big'), 300);
     setTimeout(() => this.ui.toast(wand
@@ -2480,9 +3116,55 @@ export class Game {
       : 'They have kept the story of the Fire-Giver for thirty thousand generations. When they see you, they drop to their knees.'), 3400);
   }
 
+  private setupEpoch3(): void {
+    this.newGeneration(TRIBE3, ['farmer', 'farmer', 'farmer', 'baker', 'potter', 'builder', 'firekeeper', 'hunter'], true);
+    this.beginEpoch(3, 55);
+    this.wrote = this.recorded = this.smelted = false;
+    this.archive = this.stolen = 0;
+    this.thiefT = THEFT_TIME * 0.6; // the first theft comes soon after you arrive
+    this.granary = Math.max(this.granary, 9);
+    this.world.addOrePickups();
+    // The storehouse sits on the open ground by the fire; the potter's kiln is beside it.
+    const f = this.world.firePos;
+    let spot: [number, number] | null = null;
+    for (const [x, z] of [[-8, 9], [8, 9], [-10, 0], [10, 0], [0, 12]] as [number, number][]) {
+      if (this.world.isClear(f.x + x, f.z + z, 3.4)) { spot = [f.x + x, f.z + z]; break; }
+    }
+    spot ??= this.hutSpot(8, 22, 3.4) ?? [f.x - 8, f.z + 9];
+    const [sx, sz] = spot;
+    const obj = M.makeStorehouse(this.rng);
+    obj.position.set(sx, heightAt(sx, sz) - 0.05, sz);
+    const face = Math.atan2(f.x - sx, f.z - sz);
+    obj.rotation.y = face;
+    this.outdoor.add(obj);
+    this.world.block(sx, sz, 3.0);
+    this.world.clearPickups(sx, sz, 4);
+    const door = new THREE.Vector3(sx + Math.sin(face) * 3.6, 0, sz + Math.cos(face) * 3.6);
+    door.y = heightAt(door.x, door.z);
+    this.store = { obj, pos: new THREE.Vector3(sx, heightAt(sx, sz), sz), door };
+    // Kiln: to the store's side.
+    const side = face + Math.PI / 2;
+    let kx = sx + Math.sin(side) * 5, kz = sz + Math.cos(side) * 5;
+    if (!this.world.isClear(kx, kz, 2.4)) { kx = sx - Math.sin(side) * 5; kz = sz - Math.cos(side) * 5; }
+    const kiln = M.makeFurnace(this.rng);
+    kiln.position.set(kx, heightAt(kx, kz), kz);
+    kiln.rotation.y = Math.atan2(f.x - kx, f.z - kz);
+    this.outdoor.add(kiln);
+    this.world.block(kx, kz, 1.0);
+    this.kiln = { obj: kiln, pos: new THREE.Vector3(kx, heightAt(kx, kz), kz) };
+    document.getElementById('craft-help')!.textContent = 'craft stylus / digging stick / spear';
+    this.arrive(-5, 21);
+    const wand = this.path === 'wanderer';
+    setTimeout(() => this.ui.toast('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.', 'big'), 300);
+    setTimeout(() => this.ui.toast(wand
+      ? 'Everyone says they gave more to the storehouse than they did. Nobody can prove it. The town is starting to turn on itself.'
+      : 'Priests keep the storehouse in your name. They say the gods are angry that grain keeps disappearing. They are looking at you.'), 3400);
+  }
+
   /* ============================================================ objectives & HUD */
 
   private objectives(): { id: string; text: string; done: boolean }[] {
+    if (this.epoch === 3) return this.objectives3();
     if (this.epoch === 2) return this.objectives2();
     const i = this.inv;
     const wand = this.path === 'wanderer';
@@ -2522,6 +3204,24 @@ export class Game {
       { id: 'harvest', text: 'Wait for a field to turn gold, then harvest it', done: this.harvested },
       { id: 'bake', text: 'Bake flatbread at the village fire (2 grain)', done: this.baked },
       { id: 'feast', text: 'Share the bread with the village at the fire', done: this.feasted },
+    ];
+  }
+
+  private objectives3(): { id: string; text: string; done: boolean }[] {
+    const i = this.inv;
+    const wand = this.path === 'wanderer';
+    const stylus = i.stylus > 0 || this.wrote;
+    return [
+      { id: 'meet', text: wand ? 'Walk into the town and speak with someone' : 'Walk into the town and let them see you', done: this.met },
+      {
+        id: 'gather3', text: `Dig clay by the western rocks (${Math.min(i.clay, 1)}/1)${stylus ? '' : ` · find a stick (${Math.min(i.stick, 1)}/1)`}`,
+        done: this.wrote || (i.clay >= 1 && (stylus || i.stick >= 1)),
+      },
+      { id: 'stylus', text: 'Cut a stylus: press C with 1 stick', done: stylus },
+      { id: 'write', text: 'At the storehouse by the fire, press the first record into the clay (hold E)', done: this.wrote },
+      { id: 'scribe', text: wand ? `Teach someone to keep records (Trust ${TRUST_WRITE}; 1 more clay)` : 'Teach someone to keep records (1 more clay)', done: this.has('scribe') },
+      { id: 'count', text: 'Let the new scribe count the storehouse', done: this.recorded },
+      { id: 'feast', text: 'Call the town to the hearth and read the record aloud', done: this.feasted },
     ];
   }
 
@@ -2577,9 +3277,13 @@ export class Game {
       { label: 'Progress', value: this.progress(), color: '#7ad36b', hint: 'How far humanity has advanced this epoch.' },
       ...(this.met ? [{ label: this.food < 15 ? 'Food (hungry!)' : 'Food', value: this.food, color: '#d9a35b', hint: 'Tribe food stores. Hunt and cook to fill them; trained hunters hunt on their own when it runs low.' }] : []),
       ...(this.fireBuilt ? [{ label: this.fireLit ? 'Fire' : 'Fire (out)', value: this.fuel, color: '#ff8a3d', hint: 'Fuel left in the fire.' }] : []),
-      ...(this.epoch === 2 && this.npcs.some((n) => n.role === 'farmer') ? [{
+      ...((this.epoch === 2 && this.npcs.some((n) => n.role === 'farmer')) || this.epoch === 3 ? [{
         label: 'Grain store', value: (this.granary / this.grainCap()) * 100, display: `${this.granary}/${this.grainCap()}`, color: '#e2bd55',
         hint: 'Grain the farmers have stored. The baker turns it into bread; pots raise the limit.',
+      }] : []),
+      ...(this.epoch === 3 && this.wrote ? [{
+        label: 'Records', value: (this.archive / MAX_ARCHIVE) * 100, display: `${this.archive}`, color: '#c9a27a',
+        hint: 'Tablets kept in the storehouse. Scribes add one every so often; you can shelve your own.',
       }] : []),
     ]);
     const i = this.inv;
@@ -2595,6 +3299,10 @@ export class Game {
       ['🌾', 'Grain', i.grain],
       ['🟤', 'Clay', i.clay],
       ['🫓', 'Flatbread', i.bread],
+      ['✒', 'Stylus', i.stylus],
+      ['📜', 'Clay tablet', i.tablet],
+      ['🟢', 'Copper ore', i.ore],
+      ['🟠', 'Copper', i.copper],
     ]);
   }
 

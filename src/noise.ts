@@ -20,6 +20,8 @@ export function vnoise(x: number, z: number): number {
 
 export const MEADOW = { x: 28, z: 36 };
 export const FLINT_AREA = { x: -36, z: 12 };
+/** Copper ore outcrop, north-west of the cave hill (Epoch III). */
+export const ORE_AREA = { x: -34, z: -30 };
 export const CAVE_HILL = { x: 0, z: -24 };
 
 /** Terrain height. Used both to build the mesh and to place everything on it. */

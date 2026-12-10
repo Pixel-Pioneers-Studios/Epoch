@@ -39,7 +39,21 @@ and prevent disasters, so that humanity is ready when 2879 arrives. The traveler
    2nd farmer, Baker (grain store → bread), Potter (pots raise grain cap), 6 fields, 20 stored grain, food 70.
    Hunters can be retrained as farmers. Timelapse to 3,500 BCE: fields spread with seasons cycling, huts become
    mud-brick houses (builder), granaries (potter/baker), ovens (baker). *Built.*
-3. ... onward to 2879
+3. **Marks in Clay** (c. 3,500 BCE): the village is a mud-brick town with more grain than anyone can keep track of,
+   and grain keeps vanishing from the new storehouse while everyone blames everyone. Cut a stylus, press the first
+   tally into a clay tablet at the storehouse, teach record-keeping (Scribe), let the scribe count the store (theft
+   stops), then read the record aloud to the town at the hearth. Optional: 2nd scribe, copper ore from the north-west
+   hills smelted in the potter's kiln and taught (Smith: copper sickles, harvests 5 → 8), the wheel (Wheelwright:
+   carts, farmers act every 8s instead of 14s), 12 records, storehouse 25, food 70. Timelapse to 1,200 BCE: roads
+   (wheelwright), a brick city wall replaces the palisade (builder), a ziggurat to you (Ascendant) or a house of
+   tablets (Wanderer) if there were scribes, forges (smith), far more fields and people. *Built.*
+4. ... onward to 2879
+
+## Saves
+- Reaching a new epoch saves to `localStorage['epoch.save']`: epoch, path, Divergence, Dependence, per-epoch
+  Progress, and the roles the previous generation handed down. The title screen then offers **Continue**, which
+  rebuilds the valley (fast-forwarding the earlier timelapses with those roles) and starts that epoch.
+- The world itself (exact hut and field positions) is not saved; it is regrown from the roles, so it can differ a little.
 
 ## Places and loading
 - Buildings with interiors (cave, huts; later shops, forges, halls) are separate places. Entering one fades to black,

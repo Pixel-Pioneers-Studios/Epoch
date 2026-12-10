@@ -25,11 +25,24 @@ document.querySelectorAll<HTMLButtonElement>('.card').forEach((card) => {
 document.getElementById('again')!.onclick = () => location.reload();
 document.getElementById('next-epoch')!.onclick = () => game.nextEpoch();
 
-// ?epoch=2 (optionally &path=ascendant) skips straight to Epoch II with a typical Epoch I outcome.
+// Continue: rebuild the valley at the start of the last epoch you reached.
+const save = Game.loadSave();
+const cont = document.getElementById('continue') as HTMLButtonElement;
+if (save) {
+  cont.textContent = `Continue: Epoch ${save.epoch === 2 ? 'II' : 'III'} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'})`;
+  cont.classList.remove('hidden');
+  cont.onclick = () => {
+    document.getElementById('title')!.classList.add('hidden');
+    game.resume(save.epoch as 2 | 3, save.path, save);
+  };
+}
+
+// ?epoch=2 or ?epoch=3 (optionally &path=ascendant) skips straight there with a typical earlier run.
 const q = new URLSearchParams(location.search);
-if (q.get('epoch') === '2') {
+const jump = q.get('epoch');
+if (jump === '2' || jump === '3') {
   document.getElementById('title')!.classList.add('hidden');
-  game.skipToEpoch2(q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
+  game.resume(jump === '2' ? 2 : 3, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
 }
 
 if (import.meta.env.DEV) (window as unknown as { epoch: Game }).epoch = game;

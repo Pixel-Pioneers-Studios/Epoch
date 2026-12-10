@@ -257,7 +257,7 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
 
 /* ---------------------------------------------------------------- items */
 
-export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot';
+export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot' | 'stylus' | 'tablet' | 'copper' | 'ore';
 
 export function makeItem(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
@@ -301,6 +301,22 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
     const p = makePot(Math.random, 0.6);
     p.position.set(0, -0.15, 0.12);
     g.add(p);
+  } else if (kind === 'stylus') {
+    const s = mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.4, 4), 0xb59a5a);
+    s.rotation.x = Math.PI / 2;
+    s.position.z = 0.15;
+    g.add(s);
+  } else if (kind === 'tablet') {
+    const t = mesh(new THREE.BoxGeometry(0.26, 0.05, 0.34), 0xa8784e);
+    t.rotation.x = -0.9;
+    t.position.set(0, 0.05, 0.14);
+    g.add(t);
+  } else if (kind === 'copper' || kind === 'ore') {
+    const c = kind === 'copper'
+      ? mesh(new THREE.BoxGeometry(0.12, 0.08, 0.28), 0xc8743a)
+      : mesh(new THREE.DodecahedronGeometry(0.13, 0), 0x3f8a6a);
+    c.position.z = 0.13;
+    g.add(c);
   } else {
     const m = mesh(new THREE.IcosahedronGeometry(0.17, 0), kind === 'meat' ? 0xa8363b : 0x6b3a1e);
     m.scale.set(1, 0.8, 1.3);
@@ -747,6 +763,153 @@ export function makeHouse(rng: () => number): THREE.Group {
   }
   const door = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.6), mat(0x120d0a));
   door.position.set(0, 0.8, d / 2 + 0.03);
+  g.add(door);
+  return g;
+}
+
+/* ---------------------------------------------------------------- town (Epoch III) */
+
+/** A rock streaked with green malachite: copper ore. The streaks are the part you dig out. */
+export function makeOreRock(rng: () => number): { root: THREE.Group; shards: THREE.Group } {
+  const root = new THREE.Group();
+  root.add(makeRock(rng, 0.85, 0x6e6458));
+  const shards = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const s = mesh(new THREE.DodecahedronGeometry(0.16 + rng() * 0.1, 0), [0x2f8a62, 0x3fa577, 0x246e4e][i % 3]);
+    s.position.set((rng() - 0.5) * 1.0, 0.4 + rng() * 0.25, (rng() - 0.5) * 1.0);
+    s.rotation.set(rng(), rng(), rng());
+    shards.add(s);
+  }
+  root.add(shards);
+  return { root, shards };
+}
+
+/** The town storehouse: a long mud-brick hall on a raised platform, with steps up to the door (+z). */
+export function makeStorehouse(rng: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const base = mesh(lumpy(new THREE.BoxGeometry(6.4, 0.5, 4.8, 3, 1, 3), 0.03, rng() * 9), 0x9c7a56);
+  base.position.y = 0.25;
+  g.add(base);
+  const wall = mesh(lumpy(new THREE.BoxGeometry(5.6, 2.8, 4.0, 4, 2, 3), 0.04, rng() * 9), 0xb89268);
+  wall.position.y = 0.5 + 1.4;
+  g.add(wall);
+  const roof = mesh(new THREE.BoxGeometry(6.0, 0.3, 4.4), 0x7a5a3c);
+  roof.position.y = 3.45;
+  g.add(roof);
+  for (let i = 0; i < 3; i++) {
+    const step = mesh(new THREE.BoxGeometry(1.6, 0.17, 0.4), 0x9c7a56);
+    step.position.set(0, 0.08 + i * 0.17, 2.4 + 0.75 - i * 0.35);
+    g.add(step);
+  }
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.9), mat(0x120d0a));
+  door.position.set(0, 0.5 + 0.95, 2.02);
+  g.add(door);
+  // Sacks and jars stacked against the front wall.
+  for (let i = 0; i < 4; i++) {
+    const side = i < 2 ? -1 : 1;
+    const p = makePot(rng, 1.1);
+    p.position.set(side * (1.4 + (i % 2) * 0.7), 0.5, 2.15);
+    g.add(p);
+  }
+  return g;
+}
+
+/** A clay furnace: a squat dome with a glowing mouth and a chimney. */
+export function makeFurnace(rng: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const body = mesh(lumpy(new THREE.SphereGeometry(0.9, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.05, rng() * 9), 0x9a5a3a);
+  body.scale.y = 1.25;
+  g.add(body);
+  const chimney = mesh(lumpy(cyl(0.22, 0.32, 0.8, 6, true), 0.02, rng() * 9), 0x8c5034);
+  chimney.position.y = 1.35;
+  g.add(chimney);
+  const mouth = glow(new THREE.CircleGeometry(0.3, 8), 0xff7a2a);
+  mouth.position.set(0, 0.32, 0.84);
+  g.add(mouth);
+  g.userData.mouth = mouth;
+  return g;
+}
+
+/** Two-wheeled cart with solid plank wheels. */
+export function makeCart(rng: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const bed = mesh(new THREE.BoxGeometry(1.2, 0.12, 1.8), 0x7a5434);
+  bed.position.y = 0.7;
+  g.add(bed);
+  for (const x of [-0.62, 0.62]) {
+    const rail = mesh(new THREE.BoxGeometry(0.06, 0.3, 1.8), 0x6b4a2f);
+    rail.position.set(x, 0.9, 0);
+    g.add(rail);
+    const wheel = mesh(cyl(0.48, 0.48, 0.1, 10), 0x5a3b22);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x * 1.12, 0.48, 0);
+    g.add(wheel);
+  }
+  const pole = mesh(cyl(0.04, 0.04, 1.6, 4), 0x6b4a2f);
+  pole.rotation.x = Math.PI / 2 - 0.25;
+  pole.position.set(0, 0.5, 1.55);
+  g.add(pole);
+  if (rng() < 0.6) {
+    for (let i = 0; i < 3; i++) {
+      const sack = mesh(lumpy(new THREE.IcosahedronGeometry(0.28, 0), 0.04, rng() * 9), 0xc9b08a);
+      sack.position.set((rng() - 0.5) * 0.6, 0.95, -0.5 + i * 0.5);
+      g.add(sack);
+    }
+  }
+  return g;
+}
+
+/** A stepped mud-brick temple with a shrine on top. */
+export function makeZiggurat(rng: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const tiers = [[13, 2.2], [9.5, 2.0], [6.5, 1.8], [3.6, 1.8]];
+  let y = 0;
+  tiers.forEach(([w, h], i) => {
+    const t = mesh(lumpy(new THREE.BoxGeometry(w, h, w * 0.85, 4, 1, 4), 0.05, rng() * 9), [0xb08a62, 0xa47e58, 0xbc9670, 0xc9a27a][i]);
+    t.position.y = y + h / 2;
+    g.add(t);
+    y += h;
+  });
+  const stair = mesh(new THREE.BoxGeometry(1.8, 0.4, 7.5), 0x9c7a56);
+  stair.position.set(0, y * 0.45, 13 * 0.85 / 2 + 0.6);
+  stair.rotation.x = Math.atan2(y * 0.9, 7.5); // low end at the front
+  g.add(stair);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.4), mat(0x120d0a));
+  door.position.set(0, y - 1.8 + 0.7, 3.6 * 0.85 / 2 + 0.02);
+  g.add(door);
+  g.userData.height = y;
+  return g;
+}
+
+/** A house of tablets: a long low hall with a colonnade of wooden posts and shelves of tablets under the eaves. */
+export function makeArchive(rng: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const wall = mesh(lumpy(new THREE.BoxGeometry(9, 3, 5, 4, 2, 3), 0.04, rng() * 9), 0xc0a07a);
+  wall.position.y = 1.5;
+  g.add(wall);
+  const roof = mesh(new THREE.BoxGeometry(10.4, 0.35, 7.2), 0x7a5a3c);
+  roof.position.set(0, 3.2, 0.9);
+  g.add(roof);
+  for (let i = 0; i < 6; i++) {
+    const post = mesh(cyl(0.12, 0.14, 3.0, 6), 0x6b4a2f);
+    post.position.set(-4.6 + i * 1.84, 1.5, 4.2);
+    g.add(post);
+  }
+  // Shelves either side of the door.
+  for (let i = 0; i < 4; i++) {
+    const sx = i < 2 ? -2.4 : 2.4, row = i % 2;
+    const shelf = mesh(new THREE.BoxGeometry(3.2, 0.08, 0.5), 0x5a3b22);
+    shelf.position.set(sx, 0.9 + row * 0.8, 2.75);
+    g.add(shelf);
+    for (let k = 0; k < 6; k++) {
+      const t = mesh(new THREE.BoxGeometry(0.28, 0.36, 0.08), 0xa8784e, false);
+      t.position.set(sx - 1.3 + k * 0.52, 1.13 + row * 0.8, 2.75);
+      t.rotation.z = (rng() - 0.5) * 0.2;
+      g.add(t);
+    }
+  }
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.0), mat(0x120d0a));
+  door.position.set(0, 1.0, 2.52);
   g.add(door);
   return g;
 }

@@ -10,7 +10,7 @@ import type { Collider } from './world';
 export const INTERIOR_ORIGIN = new THREE.Vector3(600, 0, 600);
 
 export type InteriorKind = 'cave' | 'hut';
-export type Painting = 'hands' | 'fire' | 'hunt' | 'god' | 'huts' | 'cloaks' | 'fields' | 'pots';
+export type Painting = 'hands' | 'fire' | 'hunt' | 'god' | 'huts' | 'cloaks' | 'fields' | 'pots' | 'tablets' | 'copper';
 
 export interface Spot { id: 'exit' | 'rest' | 'paintings'; pos: THREE.Vector3; r: number }
 
@@ -344,6 +344,26 @@ function paint(kind: Painting, rng: () => number): HTMLCanvasElement {
         c.beginPath(); c.ellipse(x, 290 - 20 * s, 42 * s, 55 * s, 0, 0, Math.PI * 2); c.fill();
         c.fillRect(x - 22 * s, 210 - 30 * s, 44 * s, 30 * s);
       }
+      break;
+    case 'tablets':
+      for (let i = 0; i < 3; i++) {
+        const x = 70 + i * 135, y = 90 + (i % 2) * 30;
+        c.fillStyle = ochre; c.fillRect(x, y, 110, 150);
+        c.fillStyle = dark;
+        for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) {
+          if (rng() < 0.25) continue;
+          const wx = x + 14 + k * 24, wy = y + 18 + r * 26;
+          if (rng() < 0.3) { c.beginPath(); c.arc(wx + 6, wy + 6, 6, 0, Math.PI * 2); c.fill(); }
+          else { c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + 14, wy + 5); c.lineTo(wx, wy + 12); c.fill(); }
+        }
+      }
+      break;
+    case 'copper':
+      c.fillStyle = ochre;
+      c.beginPath(); c.ellipse(170, 300, 95, 110, 0, Math.PI, 0); c.fill();
+      c.fillStyle = yellow; c.beginPath(); c.arc(170, 280, 28, 0, Math.PI * 2); c.fill();
+      person(370, 320, 1.4, dark, 34);
+      c.fillStyle = yellow; c.fillRect(392, 180, 26, 14);
       break;
     case 'cloaks':
       for (let i = 0; i < 4; i++) {
