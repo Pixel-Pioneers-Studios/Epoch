@@ -144,8 +144,8 @@
 ### Done
 - **GitHub Pages was serving the raw source.** The live site loaded `/src/style.css` and `main.ts` straight from the repo
   (the Pages source is still "Deploy from a branch"), so the Vite build from `deploy.yml` never showed. The workflow itself
-  builds and uploads `dist` fine. **Fix needed in repo settings:** Settings → Pages → Build and deployment → Source:
-  **GitHub Actions**, then re-run "Deploy to GitHub Pages".
+  builds and uploads `dist` fine, but the branch build ran on the same push and finished last, overwriting it.
+  **Fixed:** Settings → Pages → Source is now **GitHub Actions**, so only `deploy.yml` publishes.
 - **Epoch III — Marks in Clay** (c. 3,500 → 1,200 BCE) is playable. Same valley, now a town; 9 new people (`TRIBE3`)
   inherit up to 3 farmers, a baker, potter, builder, firekeeper and one hunter.
   - The hook: without records, 3 grain vanishes from the store every 45s (`THEFT_TIME`) and people accuse each other.
@@ -169,8 +169,7 @@
   Continue from a saved Epoch III. Not played by hand.
 
 ### Next steps
-1. Flip the Pages source to GitHub Actions (above).
-2. Playtest Epoch III by hand: theft every 45s may be too harsh before you can reach Trust 30; check Smith/Wheel trust costs.
-3. Ziggurat stair is a single tilted slab; give it real steps. Mud-brick houses from Epoch II are still entered as hide huts.
-4. Epoch IV (iron / the first kingdom, c. 1,200 BCE): this is where the larger map and chunk streaming should start.
-5. Main bundle is now > 500 kB; code-split the cutscene or lazy-load per-epoch content.
+1. Playtest Epoch III by hand: theft every 45s may be too harsh before you can reach Trust 30; check Smith/Wheel trust costs.
+2. Ziggurat stair is a single tilted slab; give it real steps. Mud-brick houses from Epoch II are still entered as hide huts.
+3. Epoch IV (iron / the first kingdom, c. 1,200 BCE): this is where the larger map and chunk streaming should start.
+4. Main bundle is now > 500 kB; code-split the cutscene or lazy-load per-epoch content.
