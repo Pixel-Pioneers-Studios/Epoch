@@ -173,3 +173,51 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ---------- loading fade */
 #fade { position: fixed; inset: 0; z-index: 40; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.5s ease; }
 #fade.on { opacity: 1; pointer-events: auto; }
+
+/* ---------- hunting, danger, navigation */
+.prompt.tech kbd { border-color: var(--cyan); color: var(--cyan); }
+.prompt.tech span { color: #bff8ff; }
+#prompt { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#crosshair {
+  left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  border: 1.5px solid rgba(255, 245, 225, 0.85); box-shadow: 0 0 4px #000;
+}
+#crosshair::after { content: ''; position: absolute; left: 5px; top: 5px; width: 2px; height: 2px; background: #fff; border-radius: 50%; }
+#crouch-tag {
+  left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase;
+  color: var(--dim); text-shadow: 0 1px 4px #000;
+}
+/* Stamina: a thin bar under the middle of the screen, there only while it is being spent or coming back. */
+#stamina {
+  left: 50%; top: calc(50% + 34px); width: 96px; height: 4px; margin-left: -48px; border-radius: 2px;
+  background: rgba(0, 0, 0, 0.45); box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); overflow: hidden;
+  opacity: 1; transition: opacity 0.4s ease 0s;
+}
+#stamina.full { opacity: 0; transition-delay: 0.6s; }
+#stamina i { display: block; height: 100%; width: 100%; background: #e8dcb0; border-radius: 2px; }
+#stamina.winded i { background: #d6694a; animation: winded 0.9s ease-in-out infinite; }
+@keyframes winded { 50% { opacity: 0.45; } }
+#compass {
+  top: 14px; left: 50%; width: 420px; height: 30px; transform: translateX(-50%); overflow: hidden;
+  background: linear-gradient(90deg, transparent, rgba(14, 12, 10, 0.6) 20%, rgba(14, 12, 10, 0.6) 80%, transparent);
+  border-radius: 6px;
+}
+#compass span {
+  position: absolute; top: 4px; transform: translateX(-50%); font-size: 11px; color: var(--ink); white-space: nowrap;
+  text-shadow: 0 1px 3px #000; text-align: center; line-height: 1.05;
+}
+#compass span small { display: block; font-size: 9px; color: var(--dim); }
+#compass span.card { color: var(--amber); font: 600 13px var(--serif); top: 7px; }
+#hurt {
+  position: fixed; inset: 0; pointer-events: none; z-index: 15; opacity: 0; transition: opacity 0.15s;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 10, 10, 0.75));
+}
+#death h1 { color: #e88; }
+#death-text { text-align: center; }
+
+.cs-card {
+  position: absolute; left: 0; right: 0; top: 45%; transform: translateY(-50%); text-align: center; pointer-events: none;
+  font: 300 16vh ui-monospace, Menlo, monospace; color: #5ff3ff; text-shadow: 0 0 30px #5ff3ff; opacity: 0;
+}
+.cs-card.year { font: 400 8.5vh var(--serif); color: #fff; text-shadow: 0 0 25px #9ff8ff; top: 50%; }
+.cs-white { position: absolute; inset: 0; background: #fffaeb; opacity: 0; pointer-events: none; }

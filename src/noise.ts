@@ -23,6 +23,20 @@ export const FLINT_AREA = { x: -36, z: 12 };
 /** Copper ore outcrop, north-west of the cave hill (Epoch III). */
 export const ORE_AREA = { x: -34, z: -30 };
 export const CAVE_HILL = { x: 0, z: -24 };
+/** Where the time gate drops you in Epoch I (kept clear of trees so you can see it happen). */
+export const ARRIVAL = { x: -7, z: 30 };
+/** Open grassland east of the valley, where the big herd grazes. */
+export const STEPPE = { x: 128, z: -6, r: 38 };
+/** A lake in the south-west, past a gap in the valley rim. */
+export const LAKE = { x: -104, z: 92, r: 26 };
+export const WATER_Y = -1.2;
+/** Half the side of the terrain mesh, and how far from the camp anyone can walk. */
+export const WORLD_HALF = 270;
+export const WORLD_R = 188;
+
+/** 1 when the angle from the camp points at `a`, falling to 0 a little to either side. */
+const gap = (ang: number, a: number, width = 6) => Math.max(0, Math.cos(ang - a)) ** width;
+const STEPPE_ANG = Math.atan2(STEPPE.z, STEPPE.x), LAKE_ANG = Math.atan2(LAKE.z, LAKE.x);
 
 /** Terrain height. Used both to build the mesh and to place everything on it. */
 export function heightAt(x: number, z: number): number {
@@ -31,9 +45,21 @@ export function heightAt(x: number, z: number): number {
   h *= smoothstep(12, 30, d); // flat camp
   const md = Math.hypot(x - MEADOW.x, z - MEADOW.z);
   h *= 0.35 + 0.65 * smoothstep(6, 20, md); // gentle meadow
-  h += smoothstep(68, 96, d) * 16; // valley walls
+  // The valley rim, broken by passes toward the grassland and the lake.
+  const ang = Math.atan2(z, x);
+  const pass = Math.min(1, gap(ang, STEPPE_ANG) + gap(ang, LAKE_ANG));
+  h += smoothstep(68, 96, d) * (1 - smoothstep(96, 124, d)) * 12 * (1 - 0.85 * pass);
+  // Rolling hills beyond the rim, then mountains all around the edge.
+  h += smoothstep(100, 130, d) * vnoise(x * 0.02 + 7, z * 0.02 + 3) * 9;
+  h += smoothstep(150, 215, d) * (34 + vnoise(x * 0.03, z * 0.03) * 22);
+  const sd = Math.hypot(x - STEPPE.x, z - STEPPE.z);
+  h = h + (0.5 - h) * (1 - smoothstep(STEPPE.r * 0.5, STEPPE.r + 14, sd)) * 0.8; // flat open grass
   const cd = Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z);
   h += Math.max(0, 1 - cd / 14) ** 2 * 9; // hill the cave is cut into
+  // The lake: a low beach, then a bowl under the water.
+  const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
+  h += (WATER_Y + 0.4 - h) * smoothstep(LAKE.r + 16, LAKE.r + 2, ld);
+  h += (WATER_Y - 3 - h) * smoothstep(LAKE.r + 1, LAKE.r - 7, ld);
   return h;
 }
 

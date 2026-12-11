@@ -40,12 +40,11 @@ export class UI {
     setTimeout(() => el.remove(), kind === 'big' ? 6200 : 4900);
   }
 
-  setPrompt(label: string | null, key = 'E', disabled?: string): void {
+  setPrompt(label: string | null, key = 'E', disabled?: string, alt?: { label: string; disabled?: string }): void {
     if (!label) return this.set('prompt', '');
-    this.set(
-      'prompt',
-      `<div class="prompt ${disabled ? 'off' : ''}"><kbd>${key}</kbd><span>${label}</span>${disabled ? `<em>${disabled}</em>` : ''}</div>`,
-    );
+    const row = (k: string, l: string, off?: string, cls = '') =>
+      `<div class="prompt ${off ? 'off' : ''} ${cls}"><kbd>${k}</kbd><span>${l}</span>${off ? `<em>${off}</em>` : ''}</div>`;
+    this.set('prompt', row(key, label, disabled) + (alt ? row('F', alt.label, alt.disabled, 'tech') : ''));
   }
 
   setHold(p: number | null): void {

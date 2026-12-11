@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { World, Pickup } from './world';
 import * as M from './models';
-import { heightAt, smoothstep, mulberry32 } from './noise';
+import { heightAt, smoothstep, mulberry32, WATER_Y, ARRIVAL as ARRIVAL_XZ } from './noise';
 import { UI, DialogueOption } from './ui';
 import { Input } from './input';
 import { Interior, InteriorKind, Painting, buildCave, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
 type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright';
-type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm';
+type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm' | 'assail' | 'flee';
 type Skill = 'fire' | 'spear' | 'hide' | 'shelter' | 'sow' | 'grind' | 'pottery' | 'write' | 'smelt' | 'wheel';
 type Inv = {
   stick: number; grass: number; flint: number; spear: number; raw: number; cooked: number; hide: number;
@@ -26,9 +26,16 @@ interface Interaction {
   hold?: number;
   disabled?: string;
   action: () => void;
+  /** How you look doing it: held for a hold, played once for a press. */
+  act?: M.Act;
+  /** A second choice on the same thing, on F: usually the 2879 way of doing it, which they will see. */
+  alt?: { label: string; disabled?: string; action: () => void };
 }
 
 const TAU = Math.PI * 2;
+const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
+/** How much of a run an NPC's speed is: walking below 3.4 m/s, a full run by 4.6. */
+const npcRun = (sp: number) => Math.max(0, Math.min(1, (sp - 3.4) / 1.2));
 const DAY_LENGTH = 210; // seconds per in-game day
 const NIGHT_START = 0.7;
 const TRUST_FIRE = 40;
@@ -58,7 +65,28 @@ const THEFT_TIME = 45;  // seconds between grain going missing while nobody keep
 const SCRIBE_TIME = 30; // seconds for one scribe to fill a tablet
 const MAX_ARCHIVE = 24;
 const MAX_CARTS = 4;
-export type EpochNo = 1 | 2 | 3;
+/** Awe at which they stop seeing a stranger and start seeing a god (the Ascendant's path). */
+const AWE_GOD = 50;
+/** ...and the point below which a god can become a person again. */
+const AWE_HUMAN = 30;
+/** Envy at which someone decides you have to go. */
+const ENVY_ATTACK = 60;
+const GRAVITY = 22;
+const JUMP_V = 7.2;
+/* Stamina: about 6 s of flat-out sprint from full; it starts coming back STAMINA_DELAY s after you stop. */
+const RUN_DRAIN = 16;
+const STAMINA_REGEN = 24;
+const STAMINA_REGEN_MOVING = 13;
+const STAMINA_DELAY = 0.7;
+/** Winded until stamina is back to this. */
+const WIND_BACK = 35;
+const JUMP_COST = 6;
+/** How long a click's throw or thrust animation plays. */
+const THROW_T = 0.45;
+const SPEAR_SPEED = 30;
+const SPEAR_GRAVITY = 6;
+/** Where the time gate drops you in Epoch I. */
+const ARRIVAL = new THREE.Vector3(ARRIVAL_XZ.x, 0, ARRIVAL_XZ.z);export type EpochNo = 1 | 2 | 3;
 const ERAS: Record<EpochNo, { title: string; year: string; from: number; to: number }> = {
   1: { title: 'Epoch I — Spark', year: 'c. 800,000 BCE', from: 800_000, to: 10_000 },
   2: { title: 'Epoch II — The First Harvest', year: 'c. 10,000 BCE', from: 10_000, to: 3_500 },
@@ -77,6 +105,8 @@ const ROLE_ICON: Record<Role, string> = {
 export interface SaveData {
   epoch: EpochNo;
   path: Path;
+  awe?: number;
+  dressed?: 'coat' | 'hide';
   divergence: number;
   dependence: number;
   progress: number[];
@@ -108,8 +138,8 @@ const SKILLS: Record<Skill, SkillDef> = {
     ],
   },
   spear: {
-    name: 'hunting with a spear', trust: TRUST_HUNT, needs: { spear: 1 }, needText: 'a spear (press C)',
-    demo: 'Demonstrate: stalk low and thrust the spear', demoHold: 2.2,
+    name: 'hunting with a stone-tipped spear', trust: TRUST_HUNT, needs: { spear: 1 }, needText: 'a stone-tipped spear (press C)',
+    demo: 'Demonstrate: stalk a deer and bring it down with the spear', demoHold: 0,
     steps: [
       { cue: '%n grips the spear by the tip like a club.', hint: 'Show them: hold it at the <b>balance point</b>.', ok: '%n slides their hands to the middle. It sits right.', miss: '%n swings it and nearly hits Bru.' },
       { cue: '%n charges at the stump, shouting.', hint: 'Show them: <b>low and quiet</b>, stay downwind.', ok: '%n creeps forward without a sound.', miss: 'The shout echoes across the meadow. Every deer would be gone.' },
@@ -190,6 +220,12 @@ const SKILLS: Record<Skill, SkillDef> = {
   },
 };
 
+/** What teaching (and practising) each skill looks like. */
+const SKILL_ACT: Record<Skill, M.Act> = {
+  fire: 'flint', spear: 'strike', hide: 'scrape', shelter: 'build', sow: 'sow',
+  grind: 'grind', pottery: 'mold', write: 'write', smelt: 'pump', wheel: 'hammer',
+};
+
 /** Epoch II: the tribe's great-great-(...)-grandchildren. */
 const TRIBE2: [string, number, number, number, boolean][] = [
   ['Ashi', 0xb07a52, 0x7a5a3c, 0x2a1e16, false],
@@ -219,6 +255,8 @@ interface Lesson {
   student: Npc;
   skill: Skill;
   stage: 'demo' | 'walk' | 'practice' | 'result';
+  /** Spear lessons: the deer the student is stalking. */
+  deer?: Deer;
   spot: THREE.Vector3;
   step: number;
   misses: number;
@@ -246,11 +284,19 @@ class Npc {
   phase = 0;
   timer = 0;
   work = 0;
+  /** What `work` looks like (see M.Act). */
+  act: M.Act = 'strike';
+  /** How fast they moved this frame, for walk or run. */
+  gait = 0;
+  /** Recoil from a blow, 1 falling to 0. */
+  flinch = 0;
   speed = 2 + Math.random() * 0.6;
   held: M.ItemKind | null = null;
   cloaked = false;
   job: FarmJob | null = null;
   farmT = Math.random() * 10;
+  crouch = 0;
+  hp = 100;
   constructor(public name: string, public rig: M.HumanRig, public pos: THREE.Vector3, public label: HTMLDivElement) {}
 }
 
@@ -263,7 +309,15 @@ class Deer {
   flee = 0;
   fleeFrom = new THREE.Vector3();
   walkT = 0;
-  constructor(public rig: M.DeerRig, public pos: THREE.Vector3) {}
+  /** 0 walking .. 1 galloping, eased. */
+  gallop = 0;
+  /** Killed by a thrown spear: lies there until someone butchers it. */
+  carcass = false;
+  /** Your spear is stuck in it (comes back when you butcher it). */
+  spearIn = false;
+  /** Being stalked by a student in a lesson: it keeps grazing. */
+  held = false;
+  constructor(public rig: M.DeerRig, public pos: THREE.Vector3, public home: THREE.Vector3, public range: number) {}
 }
 
 interface Field { rig: M.FieldRig; pos: THREE.Vector3; growth: number; sown: boolean }
@@ -273,7 +327,11 @@ interface Villager { rig: M.HumanRig; pos: THREE.Vector3; home: THREE.Vector3; t
 interface Hut { obj: THREE.Group; pos: THREE.Vector3; door: THREE.Vector3; seed: number }
 
 interface Hunt { deer: Deer; party: Npc[]; resolved: boolean; success: boolean; auto: boolean }
-interface Particle { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number }
+interface Particle { pos: THREE.Vector3; v: THREE.Vector3; life: number; max: number; color: THREE.Color }
+interface Spear { obj: THREE.Object3D; pos: THREE.Vector3; vel: THREE.Vector3; by: 'you' | Npc; target?: Deer; lesson?: boolean }
+/** Someone who has decided you are too powerful to live. */
+/** `wind` counts up through a wind-up to the swing, then from -0.7 back to 0 while they recover; `swung` marks that recovery. */
+interface Rival { n: Npc; stage: 'brood' | 'stalk' | 'flee'; t: number; hp: number; wind: number; swung?: boolean }
 
 const TRIBE: [string, number, number, number, boolean][] = [
   ['Ka', 0xb07a52, 0x6e4a2e, 0x2a1e16, true],
@@ -298,13 +356,52 @@ export class Game {
   private sunCol = { day: new THREE.Color(0xfff1d6), night: new THREE.Color(0x8fa6ff) };
 
   mode: 'title' | 'play' | 'skip' | 'end' = 'title';
+  /** True while the intro cutscene runs with its own renderer: skip updating and drawing the valley. */
+  suspended = false;
   path: Path = 'wanderer';
 
   player: M.HumanRig;
+  /** Your two looks: the 2879 coat, and the hide wrap packed to blend in. */
+  private coatRig: M.HumanRig;
+  private hideRig: M.HumanRig;
+  dressed: 'coat' | 'hide' = 'coat';
   ppos = new THREE.Vector3(0, 0, 8);
+  private pvy = 0;
+  private grounded = true;
+  crouching = false;
+  private crouchAmt = 0;
+  private throwT = 0;
+  /** The last click: a throw, or a thrust at something in reach. */
+  private throwKind: 'throw' | 'stab' = 'throw';
+  private attackQueued = false;
+  /** Sprinting drains it; out of it you are winded until it is back to WIND_BACK. */
+  stamina = 100;
+  private winded = false;
+  private sinceRun = 99;
+  private tiredAmt = 0;
+  hp = 100;
+  private hurtT = 99;
+  dead = false;
+  /** How godlike they think you are. Crossing AWE_GOD puts you on the Ascendant's path. */
+  awe = 0;
+  /** How much someone resents that. High enough and they come for you. */
+  envy = 0;
+  private rival: Rival | null = null;
+  private rivalCd = 90;
+  /** First contact in this epoch: a choice about how you present yourself. */
+  private contacted = false;
+  private spears: Spear[] = [];
+  private groundSpears: { obj: THREE.Object3D; pos: THREE.Vector3 }[] = [];
+  private pack: { obj: THREE.Group; pos: THREE.Vector3 } | null = null;
+  private arrival: { t: number; portal: M.PortalRig } | null = null;
+  private hunted = false;
   pface = Math.PI;
   pwalk = 0;
   pwork = 0;
+  /** What you are doing with your hands while pwork > 0. */
+  private pact: M.Act = 'strike';
+  /** A short action that plays out by itself (picking something up, feeding the fire, crafting). */
+  private pshot: { act: M.Act; t: number; dur: number } | null = null;
 
   npcs: Npc[] = [];
   deer: Deer[] = [];
@@ -407,8 +504,9 @@ export class Game {
     container.appendChild(this.renderer.domElement);
 
     this.scene.background = new THREE.Color();
-    this.scene.fog = new THREE.Fog(0x9fd0ea, 55, 150);
-    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 400);
+    this.scene.fog = new THREE.Fog(0x9fd0ea, 70, 290);
+    // Nothing past the fog's far edge can be seen, so the camera doesn't draw it (setFog keeps them together).
+    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 300);
 
     this.hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a3b2a, 1);
     this.scene.add(this.hemi);
@@ -423,7 +521,10 @@ export class Game {
     this.scene.add(this.outdoor);
     this.world = new World(this.outdoor);
 
-    this.player = M.makeHuman({ skin: 0xd9a77c, fur: 0, hair: 0x1c1a18, traveler: true });
+    this.coatRig = M.makeHuman({ skin: 0xd9a77c, fur: 0, hair: 0x1c1a18, traveler: true });
+    this.hideRig = M.makeHuman({ skin: 0xd9a77c, fur: 0x7a5a3c, hair: 0x1c1a18, beard: false });
+    M.addCloak(this.hideRig, 0x8a6a48);
+    this.player = this.coatRig;
     this.scene.add(this.player.root);
 
     this.fire = M.makeFire(this.rng);
@@ -442,11 +543,16 @@ export class Game {
       this.npcs.push(new Npc(name, rig, pos, label));
     });
 
-    for (let i = 0; i < 6; i++) {
-      const rig = M.makeDeer(this.rng);
-      const pos = this.meadowPoint(10);
-      this.outdoor.add(rig.root);
-      this.deer.push(new Deer(rig, pos));
+    // A small herd in the meadow by camp, and the big one out on the eastern grassland.
+    const herds: [THREE.Vector3, number, number][] = [[this.world.meadow, 15, 4], [this.world.steppe, 30, 8]];
+    for (const [home, range, count] of herds) {
+      for (let i = 0; i < count; i++) {
+        const rig = M.makeDeer(this.rng);
+        const d = new Deer(rig, new THREE.Vector3(), home, range);
+        d.pos.copy(this.herdPoint(d, 0.7));
+        this.outdoor.add(rig.root);
+        this.deer.push(d);
+      }
     }
 
     addEventListener('resize', () => {
@@ -455,6 +561,9 @@ export class Game {
       this.renderer.setSize(innerWidth, innerHeight);
     });
     this.setupMouseLook();
+    addEventListener('mousedown', (e) => {
+      if (e.button === 0 && this.mode === 'play' && document.pointerLockElement === this.renderer.domElement) this.attackQueued = true;
+    });
     addEventListener('wheel', (e) => {
       this.zoom = Math.min(1.7, Math.max(0.55, this.zoom * (1 + Math.sign(e.deltaY) * 0.08)));
     }, { passive: true });
@@ -464,28 +573,127 @@ export class Game {
 
   /* ============================================================ lifecycle */
 
-  start(path: Path, quiet = false): void {
+  /**
+   * Nobody picks a path any more: you come through the gate as yourself, and what you do decides whether they
+   * see a stranger (the Wanderer) or a god (the Ascendant). `path` and `awe` are only passed when resuming.
+   */
+  start(quiet = false, path: Path = 'wanderer', awe = 0): void {
     this.path = path;
-    this.trust = path === 'wanderer' ? 10 : 100;
+    this.awe = awe;
+    this.trust = 10;
     this.mode = 'play';
-    this.tryLock(); // start() runs inside the path card's click, so the grab is allowed
+    this.tryLock(); // start() runs inside a click, so the grab is allowed
     this.ui.show('hud');
     if (quiet) return;
-    setTimeout(() => this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. You arrive in a quiet valley. A small tribe shelters in the cave.', 'big'), 400);
-    setTimeout(() => this.ui.toast(path === 'wanderer'
-      ? 'They have never seen anyone like you. Earn their trust.'
-      : 'Light bends around you as you arrive. To them, you are something more than human.'), 3200);
+    this.beginArrival();
+  }
+
+  /* ============================================================ arrival through the gate */
+
+  private beginArrival(): void {
+    const portal = M.makePortal();
+    const at = ARRIVAL.clone();
+    at.y = heightAt(at.x, at.z) + 1.9;
+    portal.root.position.copy(at);
+    portal.root.rotation.y = Math.atan2(this.world.firePos.x - at.x, this.world.firePos.z - at.z);
+    portal.root.scale.setScalar(0.001);
+    this.outdoor.add(portal.root);
+    this.arrival = { t: 0, portal };
+    // The pack lands a few steps from where you do.
+    const pk = M.makePack();
+    const px = ARRIVAL.x + 2.2, pz = ARRIVAL.z - 1.2;
+    pk.position.set(px, heightAt(px, pz), pz);
+    this.outdoor.add(pk);
+    this.pack = { obj: pk, pos: pk.position.clone() };
+    this.ppos.copy(at);
+    this.pface = portal.root.rotation.y;
+    this.yaw = this.pface;
+    this.pitch = 0.2;
+    this.player.root.visible = false;
+  }
+
+  /** Six seconds: the gate tears open, throws you out onto the grass, and closes behind you for good. */
+  private updateArrival(dt: number): void {
+    const A = this.arrival!;
+    A.t += dt;
+    const t = A.t, P = A.portal;
+    const open = smoothstep(0, 1.1, t) * (1 - smoothstep(2.6, 3.3, t));
+    P.root.scale.setScalar(Math.max(0.001, open * (1 + Math.sin(t * 30) * 0.03 * open)));
+    P.arcs.forEach((a, i) => (a.rotation.z = t * (3 + i * 2) * (i % 2 ? 1 : -1)));
+    P.disc.rotation.z = -t * 2;
+    P.light.intensity = open * 40;
+    if (open > 0.2 && Math.random() < dt * 30) this.spark(P.root.position.clone().setY(P.root.position.y - 1.2), Math.random() < 0.5 ? 0x9ff8ff : 0xffffff, 1);
+    if (t > 2.6 && t < 3.3 && Math.random() < dt * 60) this.spark(P.root.position.clone().setY(P.root.position.y - 1.5), 0x9ff8ff, 1);
+    const fwd = new THREE.Vector3(Math.sin(this.pface), 0, Math.cos(this.pface));
+    if (t >= 1.2) {
+      if (!this.player.root.visible) {
+        this.player.root.visible = true;
+        this.pvy = 3;
+        this.grounded = false;
+        for (let i = 0; i < 30; i++) this.spark(this.ppos, 0xffffff, 1);
+      }
+      if (!this.grounded) {
+        this.ppos.addScaledVector(fwd, dt * 5);
+        this.pvy -= GRAVITY * dt;
+        this.ppos.y += this.pvy * dt;
+        const g = heightAt(this.ppos.x, this.ppos.z);
+        if (this.ppos.y <= g) { this.ppos.y = g; this.grounded = true; this.pvy = 0; this.crouchAmt = 1; }
+      }
+      // Landed hard: stay down a moment, then stand up.
+      this.crouchAmt = this.grounded ? Math.max(0, this.crouchAmt - dt * 0.7) : 0;
+      this.player.root.position.copy(this.ppos);
+      this.player.root.position.y -= this.crouchAmt * M.CROUCH_DROP;
+      this.player.root.rotation.y = this.pface;
+      M.animateHuman(this.player, 0, 0, dt, 0, { crouch: this.crouchAmt, air: this.grounded ? 0 : 1 });
+    }
+    // Camera: a fixed shot from the side of the gate, easing into the over-the-shoulder view at the end.
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const base = P.root.position;
+    const cine = base.clone().addScaledVector(fwd, 7.5).addScaledVector(side, 4.5).setY(base.y + 0.6);
+    const look = base.clone().addScaledVector(fwd, 2.4).setY(base.y - 0.6);
+    const blend = smoothstep(4.2, 6, t);
+    this.yaw = this.pface;
+    this.setFov(CAM_FOV);
+    if (blend > 0) {
+      this.placeCamera(dt, false);
+      const pp = this.camera.position.clone(), pq = this.camera.quaternion.clone();
+      this.camera.position.copy(cine);
+      this.camera.lookAt(look);
+      this.camera.position.lerp(pp, blend);
+      this.camera.quaternion.slerp(pq, blend);
+    } else {
+      this.camera.position.copy(cine);
+      this.camera.lookAt(look);
+    }
+    if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. The machine can only send you back. You will not age, and you will live through every year until 2879.', 'big');
+    if (t > 5.6 && t - dt <= 5.6) {
+      this.ui.toast('A small tribe shelters in a cave to the north. <b>Your pack landed beside you.</b> How you walk in there is up to you.');
+      setTimeout(() => this.ui.toast('They see what you do. Act like one of them and they will trust you. Use 2879 in front of them, and they will kneel, and someone will come to hate you for it.'), 4200);
+    }
+    const skip = this.input.wasPressed('enter') || this.input.wasPressed('escape');
+    if (t >= 6 || skip) {
+      P.root.removeFromParent();
+      this.arrival = null;
+      this.player.root.visible = true;
+      this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
+      this.grounded = true;
+      this.crouchAmt = 0;
+      if (skip && t < 5.6) this.ui.toast('A small tribe shelters in a cave to the north. <b>Your pack landed beside you.</b>');
+    }
   }
 
   private loop = (): void => {
     requestAnimationFrame(this.loop);
     this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    if (this.suspended) { this.input.endFrame(); return; } // the intro has the screen
     this.syncPointerLock();
     if (this.mode === 'play') this.update(dt);
     else if (this.mode === 'skip') this.updateSkip(dt);
     else this.idle(dt);
     this.input.endFrame();
+    this.world.statics.update(dt, this.camera.position);
+    M.updateLods(this.camera.position);
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -510,13 +718,20 @@ export class Game {
 
   private update(dt: number): void {
     this.elapsed += dt;
-    this.player.root.visible = true;
     this.updateTime(dt);
     this.updateLighting();
     this.world.update(dt);
-    this.handleKeys();
-    if (!this.talking() && !this.coaching() && !this.busy) this.updatePlayer(dt);
-    else M.animateHuman(this.player, this.pwalk, 0, dt, this.coaching() ? 0 : this.pwork);
+    if (this.arrival) this.updateArrival(dt);
+    else if (this.dead) this.updateDeath(dt);
+    else {
+      this.player.root.visible = true;
+      this.handleKeys();
+      if (!this.talking() && !this.coaching() && !this.busy) this.updatePlayer(dt);
+      else M.animateHuman(this.player, this.pwalk, 0, dt, this.coaching() ? 0 : this.pwork, { crouch: this.crouchAmt, act: this.pact, tired: this.tiredAmt });
+    }
+    this.attackQueued = false;
+    this.updateSpears(dt);
+    this.updateDanger(dt);
     for (const n of this.npcs) this.updateNpc(n, dt);
     for (const d of this.deer) this.updateDeer(d, dt);
     this.updateFire(dt);
@@ -524,7 +739,7 @@ export class Game {
     this.updateInteraction(dt);
     this.updateParticles(dt);
     this.updateObjectives();
-    this.updateCamera(dt);
+    if (!this.arrival && !this.dead) this.updateCamera(dt);
     this.updateFood(dt);
     this.updateLesson(dt);
     this.updateHides(dt);
@@ -601,6 +816,9 @@ export class Game {
 
   /* ============================================================ player */
 
+  private running = false;
+  private pmoving = false;
+
   private updatePlayer(dt: number): void {
     const k = this.input.down;
     // Moves relative to where you're looking; you always face the aim direction.
@@ -612,25 +830,81 @@ export class Game {
     const len = Math.hypot(fwd, side);
     const moving = len > 0;
     this.pface = lerpAngle(this.pface, this.yaw, 18 * dt);
+    const wantRun = moving && k.has('shift') && fwd > 0;
+    this.running = wantRun && !this.winded && this.stamina > 0;
+    this.pmoving = moving;
+    this.updateStamina(dt, wantRun);
+    if (this.running) this.crouching = false; // breaking into a run stands you up
+    this.crouchAmt += ((this.crouching && this.grounded ? 1 : 0) - this.crouchAmt) * Math.min(1, dt * 10);
+    const wading = !this.interior && this.ppos.y < WATER_Y - 0.15;
     if (moving) {
-      const sp = (k.has('shift') && fwd > 0 ? 9 : 5.5) * (fwd < 0 ? 0.65 : fwd > 0 ? 1 : 0.85);
+      const sp = (this.crouching ? 2.4 : this.running ? 9 : 5.5) * (fwd < 0 ? 0.65 : fwd > 0 ? 1 : 0.85) * (wading ? 0.55 : 1);
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
       this.ppos.x += ((fx * fwd + rx * side) / len) * sp * dt;
       this.ppos.z += ((fz * fwd + rz * side) / len) * sp * dt;
-      this.pwalk += dt * sp * 1.6;
+      // Running strides are longer than walking ones, so the legs turn over less per metre.
+      if (this.grounded) this.pwalk += dt * sp * (this.running ? M.RUN_RATE : 1.6);
     }
-    if (this.interior) {
-      clampInterior(this.interior, this.ppos, 0.45);
-      this.ppos.y = 0;
-    } else {
-      this.world.resolve(this.ppos, 0.45);
-      this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
+    if (this.interior) clampInterior(this.interior, this.ppos, 0.45);
+    else this.world.resolve(this.ppos, 0.45);
+    const ground = this.interior ? 0 : heightAt(this.ppos.x, this.ppos.z);
+    if (this.grounded && this.input.wasPressed(' ') && !wading) {
+      this.pvy = JUMP_V;
+      this.grounded = false;
+      this.stamina = Math.max(0, this.stamina - JUMP_COST);
+      this.sinceRun = 0;
+      this.crouching = false;
     }
+    if (!this.grounded) {
+      this.pvy -= GRAVITY * dt;
+      this.ppos.y += this.pvy * dt;
+      if (this.ppos.y <= ground) { this.ppos.y = ground; this.grounded = true; this.pvy = 0; }
+    } else this.ppos.y = ground;
     this.player.root.position.copy(this.ppos);
-    this.player.root.position.y += moving ? Math.abs(Math.sin(this.pwalk)) * 0.06 : 0;
+    this.player.root.position.y -= this.crouchAmt * M.CROUCH_DROP; // the gait's rise and fall is animateHuman's
     this.player.root.rotation.y = this.pface;
     if (this.pwork > 0) this.pwork += dt;
-    M.animateHuman(this.player, this.pwalk, moving ? 1 : 0, dt, this.pwork);
+    this.throwT = Math.max(0, this.throwT - dt);
+    const shot = this.pshot;
+    if (shot && (shot.t += dt) >= shot.dur) this.pshot = null;
+    const oneP = this.throwT > 0 ? 1 - this.throwT / THROW_T : undefined;
+    M.animateHuman(this.player, this.pwalk, moving && this.grounded ? 1 : 0, dt, shot ? shot.t + 0.01 : this.pwork, {
+      crouch: this.crouchAmt, air: this.grounded ? 0 : 1, run: this.running ? 1 : 0, tired: this.tiredAmt,
+      act: shot ? shot.act : this.pact,
+      throwP: this.throwKind === 'throw' ? oneP : undefined, stabP: this.throwKind === 'stab' ? oneP : undefined,
+      hit: Math.max(0, 1 - this.hurtT / 0.35),
+    });
+  }
+
+  /**
+   * Sprinting burns stamina; it comes back once you ease off, faster standing still. Run it dry and you are winded:
+   * no sprinting until it is back to WIND_BACK, and you stand bent over catching your breath.
+   */
+  private updateStamina(dt: number, wantRun: boolean): void {
+    const wading = !this.interior && this.ppos.y < WATER_Y - 0.15;
+    if (this.running) {
+      this.stamina = Math.max(0, this.stamina - RUN_DRAIN * (wading ? 1.5 : 1) * dt);
+      this.sinceRun = 0;
+      if (this.stamina === 0) {
+        this.winded = true;
+        this.running = false;
+        if (!this.done.has('windtip')) {
+          this.done.add('windtip');
+          this.ui.toast('<b>Out of breath.</b> You cannot sprint again until you have caught it.');
+        }
+      }
+    } else if ((this.sinceRun += dt) > STAMINA_DELAY) {
+      this.stamina = Math.min(100, this.stamina + (this.pmoving ? STAMINA_REGEN_MOVING : STAMINA_REGEN) * dt);
+    }
+    if (this.winded && this.stamina >= WIND_BACK) this.winded = false;
+    // Breathing hard follows how empty you are, and lingers a little after.
+    const want = this.winded ? 1 : wantRun ? 0 : Math.max(0, 1 - this.stamina / 45) * 0.6;
+    this.tiredAmt += (want - this.tiredAmt) * Math.min(1, dt * 2);
+  }
+
+  /** Play a short action on the player: `act` for `dur` seconds. */
+  private oneShot(act: M.Act, dur: number): void {
+    this.pshot = { act, t: 0, dur };
   }
 
   private refreshHeld(): void {
@@ -657,6 +931,14 @@ export class Game {
       return;
     }
     if (inp.wasPressed('escape') && this.lesson) this.cancelLesson();
+    if (inp.wasPressed('q') && !this.interior) {
+      this.crouching = !this.crouching;
+      if (this.crouching && !this.done.has('crouchtip')) {
+        this.done.add('crouchtip');
+        this.ui.toast('Crouching. Deer only notice you when you are very close. <b>Q</b> to stand.');
+      }
+    }
+    if (this.attackQueued) this.attack();
     if (inp.wasPressed('c')) {
       if (this.epoch === 3 && !this.inv.stylus) this.craftStylus();
       else if (this.epoch >= 2 && !this.inv.digstick) this.craftDigStick();
@@ -673,8 +955,7 @@ export class Game {
     this.inv.stick--;
     this.inv.flint--;
     this.inv.spear++;
-    this.pwork = 0.01;
-    setTimeout(() => (this.pwork = 0), 700);
+    this.oneShot('knap', 1.1);
     this.ui.toast('You knap the flint to a point and bind it to the stick. <b>Spear crafted.</b>');
     this.refreshHeld();
   }
@@ -687,8 +968,7 @@ export class Game {
     this.inv.stick--;
     this.inv.flint--;
     this.inv.digstick = 1;
-    this.pwork = 0.01;
-    setTimeout(() => (this.pwork = 0), 700);
+    this.oneShot('knap', 1.1);
     this.ui.toast('You lash a flint point to a stout stick. <b>Digging stick crafted.</b> (Press C again for a spear.)');
     this.refreshHeld();
   }
@@ -700,8 +980,7 @@ export class Game {
     }
     this.inv.stick--;
     this.inv.stylus = 1;
-    this.pwork = 0.01;
-    setTimeout(() => (this.pwork = 0), 700);
+    this.oneShot('knap', 1.1);
     this.ui.toast('You trim a stick to a sharp, wedge-shaped tip. <b>Stylus made.</b> It presses neat marks into wet clay. (Press C again for a digging stick.)');
     this.refreshHeld();
   }
@@ -723,10 +1002,10 @@ export class Game {
       if (p.active) cand(p.pos.distanceTo(this.ppos), 2.0, () => this.pickupInteraction(p, i), 'p' + i);
     });
     this.npcs.forEach((n, i) => {
-      if (n.task !== 'hunt' && n.task !== 'practice') cand(n.pos.distanceTo(this.ppos) - 0.2, 2.4, () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }));
+      if (n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee') cand(n.pos.distanceTo(this.ppos) - 0.2, 2.4, () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }));
     });
     const L = this.lesson;
-    if (L && L.stage === 'demo' && this.hasItems(SKILLS[L.skill].needs)) {
+    if (L && L.stage === 'demo' && L.skill !== 'spear' && this.hasItems(SKILLS[L.skill].needs)) {
       if (L.skill === 'shelter' && !this.hutPlot()) {
         cand(0.5, 1, () => ({ id: 'demo', label: SKILLS.shelter.demo, disabled: 'no room left around camp', action: () => {} }), 'demo');
       } else if (L.skill === 'sow' && !this.inv.digstick) {
@@ -738,12 +1017,24 @@ export class Game {
       } else {
       const near = L.student.pos.distanceTo(this.ppos) < 4.5;
       cand(near ? -1 : 0.5, 1, () => ({
-        id: 'demo', label: `${SKILLS[L.skill].demo}`, hold: SKILLS[L.skill].demoHold,
+        id: 'demo', label: `${SKILLS[L.skill].demo}`, hold: SKILLS[L.skill].demoHold, act: SKILL_ACT[L.skill],
         disabled: near ? undefined : `${L.student.name} is too far away to see`,
         action: () => this.finishDemo(),
       }), 'demo');
       }
     }
+    for (const d of this.deer) {
+      if (d.carcass) cand(d.pos.distanceTo(this.ppos) - 0.5, 2.4, () => ({ id: 'deer', label: 'Butcher the deer', hold: 1.6, act: 'carve', action: () => this.butcher(d) }), 'deer');
+    }
+    this.groundSpears.forEach((g, i) => {
+      cand(g.pos.distanceTo(this.ppos) - 0.3, 2.2, () => ({
+        id: 'gs' + i, label: 'Pull your spear out of the ground', act: 'pull',
+        action: () => { g.obj.removeFromParent(); this.groundSpears.splice(this.groundSpears.indexOf(g), 1); this.inv.spear++; this.refreshHeld(); },
+      }), 'gs' + i);
+    });
+    if (this.pack && this.epoch === 1) cand(this.pack.pos.distanceTo(this.ppos) - 0.3, 2.2, () => ({ id: 'pack', label: 'Open your pack from 2879', action: () => this.openPack() }), 'pack');
+    const rv = this.rival;
+    if (rv && rv.stage === 'stalk') cand(rv.n.pos.distanceTo(this.ppos) - 5, 3.2 - 5, () => ({ id: 'calm', label: `Talk ${rv.n.name} down`, action: () => this.talkDown() }), 'calm');
     const mouth = this.world.cavePos.clone().setZ(this.world.cavePos.z + 2.5);
     cand(mouth.distanceTo(this.ppos), 3.2, () => ({ id: 'cave', label: 'Enter the cave', action: () => this.enter('cave') }), 'cave');
     this.huts.forEach((h, i) => {
@@ -776,7 +1067,7 @@ export class Game {
   private fieldInteraction(f: Field, i: number): Interaction {
     if (f.sown && f.growth >= 1) {
       return {
-        id: 'f' + i, label: 'Harvest the ripe grain', hold: 1.6,
+        id: 'f' + i, label: 'Harvest the ripe grain', hold: 1.6, act: 'reap',
         action: () => {
           this.inv.grain += 5;
           f.sown = false;
@@ -792,7 +1083,7 @@ export class Game {
     if (f.sown) return { id: 'f' + i, label: `The grain is growing (${Math.round(f.growth * 100)}%)`, disabled: 'come back when it turns gold', action: () => {} };
     const ok = this.inv.digstick > 0 && this.inv.grain >= 1;
     return {
-      id: 'f' + i, label: 'Sow the empty field', hold: 1.2,
+      id: 'f' + i, label: 'Sow the empty field', hold: 1.2, act: 'sow',
       disabled: ok ? undefined : this.inv.digstick ? 'needs 1 grain' : 'needs a digging stick (C) and 1 grain',
       action: () => { this.inv.grain--; this.sowField(f); this.refreshHeld(); },
     };
@@ -802,7 +1093,7 @@ export class Game {
     const ok = this.inv.digstick > 0 && this.inv.grain >= 3;
     const full = this.fields.length >= MAX_FIELDS;
     return {
-      id: 'ground', label: 'Break new ground and sow a field', hold: 2.5,
+      id: 'ground', label: 'Break new ground and sow a field', hold: 2.5, act: 'sow',
       disabled: full ? 'the farmers have all the fields they can tend' : ok ? undefined : `needs a digging stick (C) and 3 grain (${Math.min(this.inv.grain, 3)}/3)`,
       action: () => {
         this.inv.grain -= 3;
@@ -824,7 +1115,7 @@ export class Game {
     const inv = this.inv;
     if (inv.tablet > 0 && this.wrote) {
       return {
-        id: 'store', label: `Shelve your tablet${inv.tablet > 1 ? `s (${inv.tablet})` : ''} in the storehouse`,
+        id: 'store', label: `Shelve your tablet${inv.tablet > 1 ? `s (${inv.tablet})` : ''} in the storehouse`, act: 'gather',
         disabled: this.archive >= MAX_ARCHIVE ? 'the shelves are full' : undefined,
         action: () => {
           const put = Math.min(inv.tablet, MAX_ARCHIVE - this.archive);
@@ -837,7 +1128,7 @@ export class Game {
     }
     if (inv.grain > 0) {
       return {
-        id: 'store', label: `Pour your grain (${inv.grain}) into the storehouse jars`,
+        id: 'store', label: `Pour your grain (${inv.grain}) into the storehouse jars`, act: 'toss',
         disabled: this.granary >= this.grainCap() ? 'the jars are full' : undefined,
         action: () => {
           const put = Math.min(inv.grain, this.grainCap() - this.granary);
@@ -850,7 +1141,7 @@ export class Game {
     }
     const ok = inv.stylus > 0 && inv.clay >= 1;
     return {
-      id: 'store', label: this.wrote ? 'Press another tablet: count the jars' : 'Press marks into wet clay: count the jars in the store', hold: 2.4,
+      id: 'store', label: this.wrote ? 'Press another tablet: count the jars' : 'Press marks into wet clay: count the jars in the store', hold: 2.4, act: 'write',
       disabled: ok ? undefined : `needs a stylus (C with 1 stick) and 1 clay (${Math.min(inv.clay, 1)}/1)`,
       action: () => {
         inv.clay--;
@@ -871,7 +1162,7 @@ export class Game {
     const inv = this.inv;
     const ok = inv.ore >= 2 && inv.stick >= 2;
     return {
-      id: 'kiln', label: this.smelted ? 'Smelt more copper in the kiln' : 'Pack the kiln with ore and charcoal, and smelt it', hold: 3,
+      id: 'kiln', label: this.smelted ? 'Smelt more copper in the kiln' : 'Pack the kiln with ore and charcoal, and smelt it', hold: 3, act: 'pump',
       disabled: ok ? undefined : `needs 2 copper ore (hills, NW) + 2 sticks (${Math.min(inv.ore, 2)}/2, ${Math.min(inv.stick, 2)}/2)`,
       action: () => {
         inv.ore -= 2;
@@ -894,6 +1185,7 @@ export class Game {
       id: 'p' + i,
       label: p.kind === 'flint' ? 'Chip off flint' : p.kind === 'clay' ? 'Dig up clay' : p.kind === 'ore' ? 'Prise out the green copper ore' : `Gather ${names[p.kind]}`,
       hold: p.kind === 'flint' || p.kind === 'clay' ? 0.8 : p.kind === 'ore' ? 1.2 : undefined,
+      act: p.kind === 'flint' || p.kind === 'ore' ? 'knap' : p.kind === 'clay' ? 'dig' : 'gather',
       action: () => {
         this.world.take(p);
         this.inv[p.kind]++;
@@ -908,7 +1200,7 @@ export class Game {
       const ok = inv.stick >= 3 && inv.grass >= 1;
       return {
         id: 'build',
-        label: 'Build a fire pit',
+        label: 'Build a fire pit', act: 'gather',
         disabled: ok ? undefined : `needs 3 sticks + 1 dry grass (${inv.stick}/3, ${inv.grass}/1)`,
         action: () => {
           inv.stick -= 3;
@@ -922,20 +1214,18 @@ export class Game {
       };
     }
     if (!this.fireLit) {
-      if (this.path === 'ascendant') {
-        return { id: 'light', label: this.everLit ? 'Rekindle the flame' : 'Call down fire from the sky', action: () => this.lightFire('you') };
-      }
       return {
         id: 'light',
         label: this.everLit ? 'Strike flint to rekindle' : 'Strike flint into the grass',
-        hold: 2.5,
+        hold: 2.5, act: 'flint',
         disabled: inv.flint < 1 ? 'needs 1 flint' : undefined,
-        action: () => this.lightFire('you'),
+        action: () => this.lightFire('you', 'flint'),
+        alt: { label: this.everLit ? 'Rekindle it with your 2879 lighter (they will see)' : 'Light it with your 2879 plasma lighter (they will see)', action: () => this.lightFire('you', 'tech') },
       };
     }
     if (inv.raw > 0) {
       return {
-        id: 'cook', label: 'Cook meat over the fire', hold: 1.5,
+        id: 'cook', label: 'Cook meat over the fire', hold: 1.5, act: 'cook',
         action: () => {
           inv.raw--;
           inv.cooked++;
@@ -947,7 +1237,7 @@ export class Game {
     }
     if (this.epoch === 3 && this.recorded && !this.feasted) {
       return {
-        id: 'feast', label: 'Call the town to the hearth and read the record aloud', hold: 1.5,
+        id: 'feast', label: 'Call the town to the hearth and read the record aloud', hold: 1.5, act: 'orate',
         disabled: this.npcs.some((n) => n.role === 'scribe') ? undefined : 'you need the scribe here',
         action: () => this.readRecord(),
       };
@@ -955,11 +1245,11 @@ export class Game {
     const food = inv.cooked + inv.bread;
     if (food > 0) {
       const what = inv.bread && inv.cooked ? 'food' : inv.bread ? 'flatbread' : 'cooked meat';
-      return { id: 'feast', label: this.feasted ? `Share ${what} (${food}) with the village` : this.epoch === 2 ? 'Share the first bread with the village' : 'Share the feast with the tribe', action: () => this.feast() };
+      return { id: 'feast', label: this.feasted ? `Share ${what} (${food}) with the village` : this.epoch === 2 ? 'Share the first bread with the village' : 'Share the feast with the tribe', act: 'toss', action: () => this.feast() };
     }
     if (this.epoch >= 2 && inv.grain > 0) {
       return {
-        id: 'bake', label: 'Grind grain and bake flatbread on the hearth stones', hold: 2.2,
+        id: 'bake', label: 'Grind grain and bake flatbread on the hearth stones', hold: 2.2, act: 'grind',
         disabled: inv.grain < 2 ? 'needs 2 grain' : undefined,
         action: () => {
           inv.grain -= 2;
@@ -972,7 +1262,7 @@ export class Game {
     }
     if (inv.stick > 0) {
       return {
-        id: 'fuel', label: `Feed the fire a stick (fuel ${Math.round(this.fuel)}%)`,
+        id: 'fuel', label: `Feed the fire a stick (fuel ${Math.round(this.fuel)}%)`, act: 'toss',
         action: () => { inv.stick--; this.fuel = Math.min(100, this.fuel + 30); this.refreshHeld(); },
       };
     }
@@ -981,18 +1271,23 @@ export class Game {
 
   private updateInteraction(dt: number): void {
     if (this.talking() || this.coaching() || this.busy) { this.ui.setPrompt(null); this.ui.setHold(null); return; }
-    const it = this.findInteraction();
+    const it = this.dead || this.arrival ? null : this.findInteraction();
     if (!it) { this.ui.setPrompt(null); this.ui.setHold(null); this.holdT = 0; this.pwork = 0; return; }
-    this.ui.setPrompt(it.label, it.hold ? 'Hold E' : 'E', it.disabled);
+    this.ui.setPrompt(it.label, it.hold ? 'Hold E' : 'E', it.disabled, it.alt);
+    if (it.alt && !it.alt.disabled && this.input.wasPressed('f')) { this.holdT = 0; this.pwork = 0; this.ui.setHold(null); it.alt.action(); return; }
     if (it.disabled) { this.ui.setHold(null); return; }
     if (!it.hold) {
       this.ui.setHold(null);
       this.holdT = 0;
-      if (this.input.wasPressed('e')) it.action();
+      if (this.input.wasPressed('e')) {
+        if (it.act) this.oneShot(it.act, it.act === 'gather' ? 1.0 : it.act === 'pull' ? 0.85 : 0.75);
+        it.action();
+      }
       return;
     }
     if (this.input.down.has('e')) {
       if (this.holdId !== it.id) { this.holdId = it.id; this.holdT = 0; }
+      this.pact = it.act ?? 'strike';
       this.holdT += dt;
       if (this.pwork === 0) this.pwork = 0.01;
       this.ui.setHold(this.holdT / it.hold);
@@ -1013,7 +1308,7 @@ export class Game {
 
   /* ============================================================ fire */
 
-  private lightFire(by: 'you' | Npc): void {
+  private lightFire(by: 'you' | Npc, how: 'flint' | 'tech' = 'flint'): void {
     this.fireLit = true;
     this.fuel = Math.max(this.fuel, 70);
     for (let i = 0; i < 40; i++) this.spark(this.world.firePos, i % 2 ? 0xff9a2a : 0xffe27a, 1);
@@ -1023,21 +1318,26 @@ export class Game {
     }
     const first = !this.everLit;
     this.everLit = true;
-    if (this.path === 'wanderer') {
+    if (how === 'flint') {
       this.inv.flint--;
       if (first) {
         this.trust = Math.min(100, this.trust + 30);
         this.divergence += 8;
-        this.ui.toast('Sparks catch the dry grass… <b>FIRE.</b> The tribe cries out and backs away, then slowly creeps closer. (+30 Trust)', 'big');
+        this.addAwe(4);
+        this.ui.toast('Sparks catch the dry grass… <b>FIRE.</b> The tribe cries out and backs away, then slowly creeps closer. They saw you do it with stones they could pick up themselves. (+30 Trust)', 'big');
       }
     } else {
       this.divergence += first ? 18 : 3;
       this.dependence += first ? 15 : 3;
+      this.addAwe(first ? 30 : 4);
+      this.envy = Math.min(100, this.envy + (first ? 12 : 2));
       for (let i = 0; i < 60; i++) this.spark(this.world.firePos, 0x9ffbff, 3);
-      if (first) this.ui.toast('You raise your hand. Light tears down from the sky into the pit. <b>FIRE.</b> The tribe falls to its knees.', 'big');
+      if (first) this.ui.toast('You thumb the lighter. A blue-white tongue of plasma licks the grass and it goes up at once. <b>FIRE.</b> The tribe falls to its knees. Nobody here will ever think they could do that themselves.', 'big');
     }
     this.refreshHeld();
   }
+
+  private fireShadowT = 0;
 
   private updateFire(dt: number): void {
     const f = this.fire;
@@ -1062,6 +1362,15 @@ export class Game {
     const night = 1 - this.daylight();
     const flicker = 0.85 + Math.sin(t * 17) * 0.08 + Math.sin(t * 29) * 0.07;
     f.light.intensity = this.fireLit ? (12 + night * 38) * size * flicker : 0;
+    // The fire's shadow is six more renders of everything near it. In daylight the sun's shadow does the work, so it
+    // fades in at dusk (shadow.intensity, no shader recompile) and is only redrawn while it shows and you are near;
+    // from further off it refreshes twice a second.
+    const sh = f.light.shadow, dusk = this.fireLit ? smoothstep(0.5, 0.85, night) : 0;
+    sh.intensity = dusk;
+    const near = this.camera.position.distanceTo(this.world.firePos) < 60;
+    this.fireShadowT += dt;
+    sh.autoUpdate = dusk > 0.01 && near;
+    if (dusk > 0.01 && !near && this.fireShadowT > 0.5) { sh.needsUpdate = true; this.fireShadowT = 0; }
     (f.glow.material as THREE.MeshBasicMaterial).opacity = this.fireLit ? (0.03 + night * 0.28) * flicker : 0;
   }
 
@@ -1098,11 +1407,15 @@ export class Game {
       n.pos.x += (dx / d) * s;
       n.pos.z += (dz / d) * s;
       n.face = lerpAngle(n.face, Math.atan2(dx, dz), 8 * dt);
-      n.walkT += dt * sp * 1.8;
+      // Past a jog they run, with longer strides (see npcRun).
+      n.walkT += dt * sp * lerp(1.8, M.RUN_RATE, npcRun(sp));
+      n.gait = sp;
       moving = true;
       return false;
     };
     n.work = 0;
+    n.gait = 0;
+    n.flinch = Math.max(0, n.flinch - dt * 3);
 
     switch (n.task) {
       case 'wander':
@@ -1126,6 +1439,7 @@ export class Game {
           if (go(n.target!)) { n.phase = 1; n.timer = 2; }
         } else if (n.phase === 1) {
           n.work = 1 + n.timer;
+          n.act = 'gather';
           if ((n.timer -= dt) <= 0) { n.phase = 2; this.setNpcHeld(n, 'stick'); }
         } else if (go(this.world.firePos, n.speed, 1.7)) {
           if (this.fireLit) this.fuel = Math.min(100, this.fuel + 35);
@@ -1138,6 +1452,7 @@ export class Game {
           if (go(this.world.firePos, n.speed, 1.7)) { n.phase = 1; n.timer = 3; }
         } else {
           n.work = 1 + n.timer;
+          n.act = 'flint';
           n.face = lerpAngle(n.face, Math.atan2(this.world.firePos.x - n.pos.x, this.world.firePos.z - n.pos.z), 8 * dt);
           if (Math.random() < 0.4) this.spark(this.world.firePos, 0xffe27a, 2);
           if ((n.timer -= dt) <= 0) {
@@ -1159,15 +1474,26 @@ export class Game {
       }
       case 'feast': {
         if (n.target && go(n.target, n.speed * 1.4, 0.3)) n.target = null;
-        if (!n.target) n.face = lerpAngle(n.face, Math.atan2(this.world.firePos.x - n.pos.x, this.world.firePos.z - n.pos.z), 6 * dt);
+        if (!n.target) {
+          n.face = lerpAngle(n.face, Math.atan2(this.world.firePos.x - n.pos.x, this.world.firePos.z - n.pos.z), 6 * dt);
+          n.work = 1;
+          n.act = 'eat';
+        }
         if (this.mode === 'play' && this.feastT <= 0) {
           n.task = 'wander'; n.wait = 1 + Math.random() * 3;
           this.setNpcHeld(n, this.roleItem(n.role));
         }
         break;
       }
+      case 'assail':
+        this.assail(n, dt, go);
+        break;
+      case 'flee':
+        if (n.target && go(n.target, 6.5, 1)) n.target = null;
+        break;
       case 'watch': {
-        // Follow the teacher and keep eyes on them. They wait outside if you go in somewhere.
+        // Follow the teacher and keep eyes on them, crouching when they crouch. They wait outside if you go in somewhere.
+        n.crouch = this.crouchAmt;
         if (this.interior) break;
         const d = n.pos.distanceTo(this.ppos);
         if (d > 2.8) go(this.ppos, d > 7 ? n.speed * 2.2 : n.speed * 1.4, 2.4);
@@ -1181,6 +1507,7 @@ export class Game {
           if (go(n.target!)) { n.phase = 1; n.timer = 2.5; }
         } else {
           n.work = 1 + n.timer;
+          n.act = job.kind === 'harvest' ? 'reap' : 'sow';
           n.face = lerpAngle(n.face, Math.atan2(job.pos.x - n.pos.x, job.pos.z - n.pos.z), 8 * dt);
           if ((n.timer -= dt) <= 0) {
             this.finishFarmJob(n, job);
@@ -1193,10 +1520,27 @@ export class Game {
       case 'practice': {
         const L = this.lesson;
         if (!L) { n.task = 'wander'; break; }
+        if (L.skill === 'spear') {
+          // The student stalks a real deer, and you have to be there to coach them.
+          if (!L.deer || !L.deer.alive) L.deer = this.stalkDeer(n);
+          const d = L.deer;
+          if (!d) break;
+          const toDeer = d.pos.distanceTo(n.pos);
+          n.crouch = toDeer < 18 ? 1 : 0;
+          if (L.stage === 'walk') {
+            const spot = d.pos.clone().add(n.pos.clone().sub(d.pos).setY(0).normalize().multiplyScalar(5));
+            if (go(spot, toDeer < 18 ? 1.8 : n.speed * 1.4, 0.5)) {
+              if (this.ppos.distanceTo(n.pos) < 14) this.beginPractice();
+              else n.face = lerpAngle(n.face, Math.atan2(d.pos.x - n.pos.x, d.pos.z - n.pos.z), 6 * dt);
+            }
+          } else n.face = lerpAngle(n.face, Math.atan2(d.pos.x - n.pos.x, d.pos.z - n.pos.z), 8 * dt);
+          break;
+        }
         if (L.stage === 'walk') {
           if (go(L.spot, n.speed * 1.4, 0.3)) this.beginPractice();
         } else {
           n.work = 1 + this.elapsed;
+          n.act = SKILL_ACT[L.skill];
           n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z) + 0.6, 8 * dt);
         }
         break;
@@ -1208,10 +1552,20 @@ export class Game {
     }
     this.world.resolve(n.pos, 0.35);
     n.pos.y = heightAt(n.pos.x, n.pos.z);
+    if (n.task !== 'watch' && n.task !== 'practice') n.crouch = 0;
     n.rig.root.position.copy(n.pos);
-    if (moving) n.rig.root.position.y += Math.abs(Math.sin(n.walkT)) * 0.05;
+    n.rig.root.position.y -= n.crouch * M.CROUCH_DROP * n.rig.root.scale.y;
     n.rig.root.rotation.y = n.face;
-    M.animateHuman(n.rig, n.walkT, moving ? 1 : 0, dt, n.work);
+    // The rival's swing: wind-up to 0.5 of the motion, then the blow and recovery after it lands.
+    const rv = this.rival;
+    let swingP: number | undefined;
+    if (rv && rv.n === n && n.task === 'assail') {
+      if (rv.wind > 0) swingP = Math.min(0.5, (rv.wind / 0.55) * 0.5);
+      else if (rv.wind < 0 && rv.swung) swingP = 0.5 + ((rv.wind + 0.7) / 0.7) * 0.5;
+    }
+    M.animateHuman(n.rig, n.walkT, moving ? 1 : 0, dt, swingP === undefined ? n.work : 0, {
+      crouch: n.crouch, act: n.act, run: npcRun(n.gait), swingP, hit: n.flinch,
+    });
     this.updateLabel(n);
   }
 
@@ -1232,7 +1586,7 @@ export class Game {
     if (p.z > 1 || far) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.style.transform = `translate(-50%,-100%) translate(${((p.x + 1) / 2) * innerWidth}px,${((1 - p.y) / 2) * innerHeight}px)`;
-    const icon = n.task === 'watch' || n.task === 'practice' ? '👀 ' : ROLE_ICON[n.role] || (n.knowsFire && this.epoch === 1 ? '✦ ' : '');
+    const icon = this.rival?.n === n && this.rival.stage !== 'flee' ? '😠 ' : n.task === 'watch' || n.task === 'practice' ? '👀 ' : ROLE_ICON[n.role] || (n.knowsFire && this.epoch === 1 ? '✦ ' : '');
     const html = `${icon}${n.name}`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
@@ -1304,9 +1658,52 @@ export class Game {
     if (!n.talked) {
       n.talked = true;
       this.met = true;
-      if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 4);
+      // What you wear when they first meet you is what they tell each other about you.
+      if (this.dressed === 'hide') this.trust = Math.min(100, this.trust + 6);
+      else { this.trust = Math.min(100, this.trust + 2); this.addAwe(4); }
     }
+    if (!this.contacted) { this.contacted = true; this.firstContact(n); return; }
     this.renderDialogue(n, this.line(n));
+  }
+
+  /** The first person you meet in each epoch: how do you present yourself? */
+  private firstContact(n: Npc): void {
+    const coat = this.dressed === 'coat';
+    const humble = (text: string, trust: number, awe: number) => () => {
+      this.trust = Math.min(100, this.trust + trust);
+      this.addAwe(awe);
+      this.renderDialogue(n, text);
+    };
+    const flare = (text: string) => () => {
+      this.addAwe(20);
+      this.envy = Math.min(100, this.envy + 5);
+      this.dependence += 3;
+      for (let i = 0; i < 30; i++) this.spark(this.ppos.clone().setY(this.ppos.y + 1), 0x9ffbff, 1);
+      this.renderDialogue(n, text);
+    };
+    let text: string, opts: DialogueOption[];
+    if (this.epoch === 1) {
+      text = coat
+        ? `${n.name} freezes. Their eyes go to your coat, which catches the light in a way nothing in this valley does. They grip a rock.`
+        : `${n.name} squints at you. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. They grip a rock.`;
+      opts = [
+        { label: 'Crouch down and show your empty hands <small>(they will see a stranger)</small>', fn: humble(`${n.name} lowers the rock, slowly. Then they hand you a strip of dried meat and watch you eat it. <b>(+8 Trust)</b>`, 8, -3) },
+        { label: 'Let the link on your wrist flare with light <small>(they will see something more)</small>', fn: flare(`Cyan light spills from your wrist. ${n.name} drops the rock and throws themselves flat on the ground. By nightfall, the whole tribe has heard. <b>(Awe +20)</b>`) },
+      ];
+    } else if (this.path === 'ascendant') {
+      text = `${n.name} sees you and goes pale. "${this.epoch === 2 ? 'The Fire-Giver' : 'The one from the old songs'}…" They drop to their knees, and the people behind them do the same.`;
+      opts = [
+        { label: 'Let them kneel <small>(the old story is true)</small>', fn: () => { this.addAwe(8); this.envy = Math.min(100, this.envy + 10); this.renderDialogue(n, `They stay on their knees until you tell them to rise. <b>(Awe +8)</b>`); } },
+        { label: 'Lift them up: you are only a traveler <small>(let the story fade)</small>', fn: humble(`You pull ${n.name} to their feet. "Just a traveler," you say. They do not quite believe you, but they want to. <b>(Awe −15, +6 Trust)</b>`, 6, -15) },
+      ];
+    } else {
+      text = `${n.name} squints at you. "A stranger. We have not had one in a long time."`;
+      opts = [
+        { label: 'Trade news like any traveler would', fn: humble(`You swap stories of the road. ${n.name} laughs at one of them. <b>(+6 Trust)</b>`, 6, -2) },
+        { label: 'Let the link on your wrist flare with light', fn: flare(`${n.name} stumbles back from the light and falls to their knees. "The old stories…" <b>(Awe +20)</b>`) },
+      ];
+    }
+    this.ui.openDialogue(n.name, text, opts);
   }
 
   private renderDialogue(n: Npc, text: string): void {
@@ -1336,17 +1733,15 @@ export class Game {
         const def = SKILLS[skill];
         const busy = L ? `already teaching ${L.student.name}` : why;
         opts.push({
-          label: `${wand ? 'Teach' : 'Show them'}: ${def.name} <small>(you go first, they copy)</small>`,
+          label: `${wand ? 'Teach' : 'Show them'}: ${def.name} <small>(${skill === 'spear' ? 'take them hunting: you go first, then they try' : 'you go first, they copy'})</small>`,
           disabled: busy ?? (wand && this.trust < def.trust ? `needs Trust ${def.trust}` : undefined),
           fn: () => this.startLesson(n, skill),
         });
-        if (!wand) {
-          opts.push({
-            label: `Bestow ${def.name} in a vision <small>(instant, more Dependence)</small>`,
-            disabled: busy ?? (skill === 'fire' || this.hasItems(def.needs) ? undefined : `needs ${def.needText}`),
-            fn: () => this.bestow(n, skill),
-          });
-        }
+        opts.push({
+          label: `Put ${def.name} straight into their head through the wrist link <small>(instant: they will see a god, and lean on you)</small>`,
+          disabled: busy ?? (skill === 'fire' || this.hasItems(def.needs) ? undefined : `needs ${def.needText}`),
+          fn: () => this.bestow(n, skill),
+        });
       };
       teach('fire', this.everLit && !n.knowsFire);
       teach('spear', this.inv.spear > 0 && n.role !== 'hunter', n.role === 'firekeeper' ? 'busy keeping the fire' : n.role === 'hideworker' ? 'busy working hides' : undefined);
@@ -1451,6 +1846,8 @@ export class Game {
   private cancelLesson(quiet = false): void {
     const L = this.lesson;
     if (!L) return;
+    if (L.deer) L.deer.held = false;
+    L.student.crouch = 0;
     L.student.task = 'wander';
     L.student.wait = 1;
     L.student.target = null;
@@ -1459,15 +1856,17 @@ export class Game {
     if (!quiet) this.ui.toast(`${L.student.name} wanders off. You can start the lesson again any time.`);
   }
 
-  private finishDemo(): void {
+  private finishDemo(kill?: Deer): void {
     const L = this.lesson!;
     const n = L.student;
-    this.takeItems(SKILLS[L.skill].needs);
+    // A spear lesson ends with a real kill: the student pulls your spear out of the deer and keeps it.
+    if (kill?.spearIn) kill.spearIn = false;
+    else this.takeItems(SKILLS[L.skill].needs);
     if (L.skill === 'fire') for (let i = 0; i < 28; i++) this.spark(this.front(0.8), i % 2 ? 0xff9a2a : 0xffe27a, 1);
     if (L.skill === 'spear') this.setNpcHeld(n, 'spear');
     const flavor: Record<Skill, string> = {
       fire: 'Your sparks catch, and a small flame flickers between you.',
-      spear: 'You creep low and thrust. Then you hand them the spear.',
+      spear: `${n.name} saw all of it: the slow creep downwind, the throw. They run to the deer and pull your spear out of it, wide-eyed. Their own sticks never once did that.`,
       hide: 'Fat peels away in long strips under the flint. Then you hand them a fresh hide.',
       shelter: 'You lean three poles together and throw the hide over them. Then you pull it down and hand them the poles.',
       sow: 'You break a strip of soil and press the seeds in, one by one. Then you hand them the grain.',
@@ -1482,6 +1881,10 @@ export class Game {
     L.spot = this.front(1.6, 0.9);
     n.task = 'practice';
     n.target = null;
+    if (L.skill === 'spear') {
+      L.deer = this.stalkDeer(n);
+      this.ui.toast(`${n.name} sets off after another deer, crouching the way you did. <b>Go with them</b> and coach them when they get close.`);
+    }
   }
 
   private beginPractice(): void {
@@ -1537,6 +1940,16 @@ export class Game {
     const L = this.lesson!;
     const n = L.student;
     this.lesson = null;
+    n.crouch = 0;
+    if (L.skill === 'spear' && L.deer?.alive) {
+      // The student's own throw, for real.
+      const d = L.deer;
+      const from = n.pos.clone().setY(n.pos.y + 1.5), to = d.pos.clone().setY(d.pos.y + 0.9);
+      const t = from.distanceTo(to) / 22, vel = to.sub(from).divideScalar(t);
+      vel.y += 0.5 * SPEAR_GRAVITY * t;
+      this.launch(from, vel, n, d, true);
+      d.held = false;
+    }
     this.ui.closeCoach();
     n.task = 'wander';
     n.wait = 2;
@@ -1553,6 +1966,7 @@ export class Game {
       this.dependence += 3;
       bonus = ' They learned it with their own hands, not from a vision.';
     }
+    this.addAwe(-2); // they watched you fumble and try again, like anyone
     this.ui.toast(`${this.learn(n, L.skill)}${bonus}`, 'big');
   }
 
@@ -1569,7 +1983,7 @@ export class Game {
     if (skill === 'spear') {
       n.role = 'hunter';
       this.setNpcHeld(n, 'spear');
-      return `${n.name} has learned to hunt. <b>${n.name} is now a Hunter</b> and will lead hunts when food runs low.`;
+      return `${n.name}'s spear flies true and the deer goes down. <b>${n.name} is now a Hunter</b>, and will lead hunts with stone-tipped spears when food runs low.`;
     }
     if (skill === 'sow') {
       n.role = 'farmer';
@@ -1604,6 +2018,7 @@ export class Game {
       const x = this.world.firePos.x + 2.6, z = this.world.firePos.z + 2.2;
       q.position.set(x, heightAt(x, z), z);
       this.outdoor.add(q);
+      this.world.statics.add(q);
       this.grow(q);
       return `${n.name} bakes their first flatbread. <b>${n.name} is now the Baker</b> and will turn the village's stored grain into bread.`;
     }
@@ -1628,8 +2043,10 @@ export class Game {
     if (skill !== 'fire') this.takeItems(SKILLS[skill].needs);
     this.divergence += 10;
     this.dependence += 12;
+    this.addAwe(12);
+    this.envy = Math.min(100, this.envy + 8);
     const msg = this.learn(n, skill);
-    this.renderDialogue(n, `You touch ${n.name}'s brow. The knowledge pours in as a vision. They will treat it as a sacred gift, and you as its only source. ${msg}`);
+    this.renderDialogue(n, `You touch ${n.name}'s brow and the link hums. The knowledge pours in as a vision. They will treat it as a sacred gift, and you as its only source. ${msg} <b>(Awe +12)</b>`);
   }
 
   /* ---------------------------------------------------------- hides & food */
@@ -1665,12 +2082,19 @@ export class Game {
     }
   }
 
+  /**
+   * They have always hunted: trained hunters go when food dips below 55, everyone else only when they are
+   * getting hungry, with sharpened sticks, and they usually come back with nothing.
+   */
   private updateAutoHunt(dt: number): void {
-    const free = this.npcs.filter((n) => n.role === 'hunter' && n.task === 'wander');
-    if (!free.length || this.hunt || this.food > 55) { this.autoHuntT = 0; return; }
-    if ((this.autoHuntT += dt) < 25) return;
+    const free = this.npcs.filter((n) => n.task === 'wander' && n !== this.dialogueNpc && n !== this.rival?.n);
+    const hunters = free.filter((n) => n.role === 'hunter');
+    const party = hunters.length ? hunters.slice(0, 2) : free.filter((n) => n.role === 'none').slice(0, 2);
+    const hungry = hunters.length ? this.food <= 55 : this.food <= 35;
+    if (!this.met || !party.length || this.hunt || !hungry) { this.autoHuntT = 0; return; }
+    if ((this.autoHuntT += dt) < (hunters.length ? 25 : 50)) return;
     this.autoHuntT = 0;
-    this.startHunt(free.slice(0, 2), true);
+    this.startHunt(party, true);
   }
 
   /* ---------------------------------------------------------- farming (Epoch II) */
@@ -1715,6 +2139,7 @@ export class Game {
     const p = M.makePot(this.rng, 0.9 + Math.random() * 0.3);
     p.position.set(x, heightAt(x, z), z);
     this.outdoor.add(p);
+    this.world.statics.add(p);
     this.grow(p);
   }
 
@@ -1860,6 +2285,7 @@ export class Game {
       c.position.set(x, heightAt(x, z), z);
       c.rotation.y = Math.random() * TAU;
       this.outdoor.add(c);
+      this.world.statics.add(c);
       this.world.block(x, z, 1.0);
       this.carts.push(c);
       this.grow(c);
@@ -2045,7 +2471,7 @@ export class Game {
   }
 
   private startHunt(party: Npc[], auto: boolean): void {
-    const living = this.deer.filter((d) => d.alive);
+    const living = this.deer.filter((d) => d.alive && !d.held);
     if (!living.length) { if (!auto) this.ui.toast('No deer in the meadow. Wait for the herd to return.'); return; }
     const deer = living.sort((a, b) => a.pos.distanceTo(this.world.camp) - b.pos.distanceTo(this.world.camp))[0];
     this.hunt = { deer, party, resolved: false, success: false, auto };
@@ -2053,7 +2479,9 @@ export class Game {
     const names = party.map((n) => n.name).join(' and ');
     const trained = party.some((n) => n.role === 'hunter');
     this.ui.toast(auto
-      ? `Food is running low. ${names} pick up their spears and head for the meadow. <b>Nobody told them to.</b>`
+      ? trained
+        ? `Food is running low. ${names} pick up their spears and head out after the herd. <b>Nobody told them to.</b>`
+        : `Bellies are getting empty. ${names} grab sharpened sticks and go after the deer, the way they always have.`
       : `${names} head for the meadow to hunt.${trained ? '' : ' <i>Without a spear, their odds are poor.</i>'}`);
   }
 
@@ -2156,7 +2584,7 @@ export class Game {
   }
 
   private canLock(): boolean {
-    return this.mode === 'play' && !this.talking() && !this.busy;
+    return this.mode === 'play' && !this.talking() && !this.busy && !this.dead;
   }
 
   private tryLock(): void {
@@ -2170,7 +2598,7 @@ export class Game {
 
   /** Free the cursor while a dialogue or menu needs it; grab it back as soon as play resumes. */
   private syncPointerLock(): void {
-    if (document.pointerLockElement && (this.mode !== 'play' || this.talking())) { document.exitPointerLock(); return; }
+    if (document.pointerLockElement && (this.mode !== 'play' || this.talking() || this.dead)) { document.exitPointerLock(); return; }
     const act = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (!this.userFreed && (act?.isActive ?? false)) this.tryLock();
   }
@@ -2219,6 +2647,8 @@ export class Game {
     const f = this.scene.fog as THREE.Fog;
     f.near = near;
     f.far = far;
+    this.camera.far = far + 10;
+    this.camera.updateProjectionMatrix();
   }
 
   private enter(kind: InteriorKind, hut?: Hut): void {
@@ -2329,6 +2759,7 @@ export class Game {
     const f = this.world.firePos, dx = f.x - x, dz = f.z - z, len = Math.hypot(dx, dz);
     obj.rotation.y = Math.atan2(dx, dz);
     this.outdoor.add(obj);
+    this.world.statics.add(obj);
     this.world.block(x, z, 2.1);
     this.world.clearPickups(x, z, 2.8);
     const door = new THREE.Vector3(x + (dx / len) * 2.8, 0, z + (dz / len) * 2.8);
@@ -2415,6 +2846,7 @@ export class Game {
     f.root.scale.setScalar(0.7);
     f.root.position.set(x, heightAt(x, z), z);
     this.outdoor.add(f.root);
+    this.world.statics.add(f.root);
     this.world.block(x, z, 0.8);
     this.extraFires.push(f);
     this.grow(f.root);
@@ -2425,6 +2857,7 @@ export class Game {
     r.position.set(x, heightAt(x, z), z);
     r.rotation.y = Math.random() * TAU;
     this.outdoor.add(r);
+    this.world.statics.add(r);
     this.world.block(x, z, 0.9);
     this.grow(r);
   }
@@ -2527,6 +2960,7 @@ export class Game {
         house.position.copy(h.obj.position);
         house.rotation.y = h.obj.rotation.y;
         this.outdoor.add(house);
+        this.world.statics.add(house);
         this.grow(house);
       }]));
       for (let i = 0; i < 8; i++) {
@@ -2537,6 +2971,7 @@ export class Game {
           house.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.05, sp[1]);
           house.rotation.y = Math.atan2(this.world.firePos.x - sp[0], this.world.firePos.z - sp[1]);
           this.outdoor.add(house);
+          this.world.statics.add(house);
           this.world.block(sp[0], sp[1], 2.3);
           this.grow(house);
         }]);
@@ -2550,6 +2985,7 @@ export class Game {
           const g = M.makeGranary(this.rng);
           g.position.set(sp[0], heightAt(sp[0], sp[1]), sp[1]);
           this.outdoor.add(g);
+          this.world.statics.add(g);
           this.world.block(sp[0], sp[1], 1.4);
           this.grow(g);
         }]);
@@ -2607,6 +3043,7 @@ export class Game {
           house.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.05, sp[1]);
           house.rotation.y = Math.atan2(this.world.firePos.x - sp[0], this.world.firePos.z - sp[1]);
           this.outdoor.add(house);
+          this.world.statics.add(house);
           this.world.block(sp[0], sp[1], 2.3);
           this.grow(house);
         }]);
@@ -2625,6 +3062,7 @@ export class Game {
           k.position.set(sp[0], heightAt(sp[0], sp[1]), sp[1]);
           k.rotation.y = Math.random() * TAU;
           this.outdoor.add(k);
+          this.world.statics.add(k);
           this.world.block(sp[0], sp[1], 1.0);
           this.grow(k);
         }]);
@@ -2655,6 +3093,7 @@ export class Game {
       wrap.position.set(sp[0], heightAt(sp[0], sp[1]) - 0.1, sp[1]);
       wrap.rotation.y = Math.atan2(this.world.firePos.x - sp[0], this.world.firePos.z - sp[1]);
       this.outdoor.add(wrap);
+      this.world.statics.add(wrap);
       this.world.block(sp[0], sp[1], r * 0.9);
       this.grow(wrap);
       return;
@@ -2711,21 +3150,19 @@ export class Game {
 
   /* ---------------------------------------------------------- deer */
 
-  private meadowPoint(r: number): THREE.Vector3 {
-    const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * r;
-    return new THREE.Vector3(this.world.meadow.x + Math.cos(a) * d, 0, this.world.meadow.z + Math.sin(a) * d);
-  }
-
   private updateDeer(d: Deer, dt: number): void {
     const r = d.rig;
     if (!d.alive) {
       d.deadT += dt;
       r.body.rotation.z += (Math.PI / 2 - r.body.rotation.z) * Math.min(1, dt * 4);
       r.body.position.y += (-0.35 - r.body.position.y) * Math.min(1, dt * 4);
-      if (d.deadT > 20) r.root.visible = false;
-      if (d.deadT > 70) {
+      r.body.rotation.x += (0 - r.body.rotation.x) * Math.min(1, dt * 4);
+      // Nobody came to butcher it: the scavengers do.
+      if (d.carcass && d.deadT > 240) { d.carcass = false; d.spearIn = false; d.deadT = 20; }
+      if (!d.carcass && d.deadT > 20) r.root.visible = false;
+      if (!d.carcass && d.deadT > 70) {
         d.alive = true;
-        d.pos.copy(this.meadowPoint(12));
+        d.pos.copy(this.herdPoint(d, 0.8));
         r.body.rotation.z = 0;
         r.body.position.y = 0;
         r.root.visible = true;
@@ -2735,19 +3172,22 @@ export class Game {
     }
     let sp = 1.1;
     const pd = d.pos.distanceTo(this.ppos);
-    if (this.mode === 'play' && pd < 6.5 && !(this.hunt && this.hunt.deer === d)) {
-      d.flee = 2;
-      d.fleeFrom.copy(this.ppos);
+    if (this.mode === 'play' && !this.interior && !this.arrival && !d.held && pd < this.noticeRange() && !(this.hunt && this.hunt.deer === d)) {
+      this.scare(d, this.ppos);
     }
-    if (d.flee > 0) {
+    if (d.held) {
+      d.flee = 0;
+      d.target = null;
+    } else if (d.flee > 0) {
       d.flee -= dt;
-      sp = 7;
+      sp = 7.5;
       const away = d.pos.clone().sub(d.fleeFrom).setY(0).normalize();
       d.target = d.pos.clone().addScaledVector(away, 5);
-      const m = d.target.clone().sub(this.world.meadow).setY(0);
-      if (m.length() > 26) d.target = this.world.meadow.clone().addScaledVector(m.normalize(), 26).add(new THREE.Vector3(away.z * 6, 0, -away.x * 6));
+      const m = d.target.clone().sub(d.home).setY(0);
+      const lim = d.range * 1.6;
+      if (m.length() > lim) d.target = d.home.clone().addScaledVector(m.normalize(), lim).add(new THREE.Vector3(away.z * 6, 0, -away.x * 6));
     } else if (!d.target && (d.wait -= dt) <= 0) {
-      d.target = this.meadowPoint(15);
+      d.target = this.herdPoint(d);
     }
     let moving = false;
     if (d.target) {
@@ -2758,16 +3198,20 @@ export class Game {
         d.pos.x += (dx / dist) * s;
         d.pos.z += (dz / dist) * s;
         d.face = lerpAngle(d.face, Math.atan2(dx, dz), 6 * dt);
-        d.walkT += dt * sp * 2.2;
+        // Galloping strides cover more ground per beat than a walk.
+        d.walkT += dt * sp * (sp > 3 ? 1.75 : 2.2);
         moving = true;
       }
     }
     this.world.resolve(d.pos, 0.6);
     r.root.position.set(d.pos.x, heightAt(d.pos.x, d.pos.z), d.pos.z);
     r.root.rotation.y = d.face;
-    const sw = moving ? Math.sin(d.walkT) * (sp > 3 ? 0.9 : 0.5) : 0;
-    r.legs.forEach((l, i) => (l.rotation.x = i === 0 || i === 3 ? sw : -sw));
-    const graze = moving ? -0.1 : 1.0 + Math.sin(this.elapsed * 0.7 + d.face) * 0.15;
+    d.gallop += ((moving && sp > 3 ? 1 : 0) - d.gallop) * Math.min(1, dt * 6);
+    M.animateDeer(r, d.walkT, moving, d.gallop);
+    // A deer that half-notices you stops grazing and stands with its head up, watching.
+    const wary = this.mode === 'play' && !d.held && !moving && pd < this.noticeRange() * 1.7;
+    if (wary) d.face = lerpAngle(d.face, Math.atan2(this.ppos.x - d.pos.x, this.ppos.z - d.pos.z), 1.5 * dt);
+    const graze = moving ? -0.1 - 0.15 * d.gallop : wary ? -0.35 : 1.0 + Math.sin(this.elapsed * 0.7 + d.face) * 0.15;
     r.neck.rotation.x += (graze - r.neck.rotation.x) * Math.min(1, dt * 3);
   }
 
@@ -2855,6 +3299,7 @@ export class Game {
     document.getElementById('summary-body')!.innerHTML = `
       <p class="sum-lead">Habitual fire use reached in <b>c. 800,000 BCE</b>, about <b>400,000 years ahead</b> of the original timeline.</p>
       ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('How they saw you', this.dressed === 'coat' ? 'In the 2879 coat' : 'In a hide wrap')}
       ${row('Days taken', String(this.day))}
       ${row('Tribe members who know fire', `${knows} / ${this.npcs.length}`)}
       ${row('Trained hunters', String(hunters))}
@@ -2952,7 +3397,7 @@ export class Game {
   private save(): void {
     const data: SaveData = {
       epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
-      progress: this.progressHist, roles: this.inherited,
+      progress: this.progressHist, roles: this.inherited, awe: this.awe, dressed: this.dressed,
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode: no saves */ }
   }
@@ -3000,7 +3445,8 @@ export class Game {
    * and by the ?epoch= dev shortcut (without one, a typical run is faked).
    */
   resume(epoch: 2 | 3, path: Path, save?: SaveData): void {
-    this.start(path, true);
+    this.start(true, path, save?.awe ?? (path === 'ascendant' ? 65 : 10));
+    if (save?.dressed) this.setDressed(save.dressed);
     const typical1: Role[] = ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder', 'none'];
     const typical2: Role[] = ['farmer', 'farmer', 'baker', 'potter', 'builder', 'firekeeper', 'hunter', 'none'];
     if (save) this.progressHist = [...save.progress];
@@ -3011,6 +3457,8 @@ export class Game {
       this.setupEpoch3();
     }
     if (save) {
+      this.path = save.path;
+      this.awe = save.awe ?? (save.path === 'ascendant' ? 65 : 10);
       this.divergence = save.divergence;
       this.dependence = save.dependence;
       this.progressHist = [...save.progress];
@@ -3085,7 +3533,23 @@ export class Game {
     this.fuel = 100;
     if (this.path === 'wanderer') this.trust = 15;
     else this.dependence += 5;
-    for (const d of this.deer) d.alive = true;
+    // The story of you outlives everyone who saw you, a little faded; the grudges do not.
+    this.addAwe(-this.awe * 0.15);
+    this.envy *= 0.3;
+    this.rival = null;
+    this.rivalCd = 120;
+    this.hp = 100;
+    this.stamina = 100;
+    this.winded = false;
+    this.contacted = false;
+    this.crouching = false;
+    for (const g of this.groundSpears) g.obj.removeFromParent();
+    this.groundSpears = [];
+    if (this.pack) { this.pack.obj.removeFromParent(); this.pack = null; }
+    for (const d of this.deer) {
+      d.alive = true; d.carcass = d.held = d.spearIn = false;
+      d.rig.root.visible = true; d.rig.body.rotation.z = 0; d.rig.body.position.y = 0;
+    }
     for (const v of this.villagers) v.rig.root.scale.setScalar(1);
   }
 
@@ -3137,6 +3601,7 @@ export class Game {
     const face = Math.atan2(f.x - sx, f.z - sz);
     obj.rotation.y = face;
     this.outdoor.add(obj);
+    this.world.statics.add(obj);
     this.world.block(sx, sz, 3.0);
     this.world.clearPickups(sx, sz, 4);
     const door = new THREE.Vector3(sx + Math.sin(face) * 3.6, 0, sz + Math.cos(face) * 3.6);
@@ -3150,6 +3615,7 @@ export class Game {
     kiln.position.set(kx, heightAt(kx, kz), kz);
     kiln.rotation.y = Math.atan2(f.x - kx, f.z - kz);
     this.outdoor.add(kiln);
+    this.world.statics.add(kiln);
     this.world.block(kx, kz, 1.0);
     this.kiln = { obj: kiln, pos: new THREE.Vector3(kx, heightAt(kx, kz), kz) };
     document.getElementById('craft-help')!.textContent = 'craft stylus / digging stick / spear';
@@ -3170,19 +3636,19 @@ export class Game {
     const wand = this.path === 'wanderer';
     const hunters = this.npcs.some((n) => n.role === 'hunter');
     return [
-      { id: 'meet', text: 'Approach the tribe and speak with one of them', done: this.met },
+      { id: 'meet', text: 'Approach the tribe and speak with one of them (the cave, north)', done: this.met },
       {
         id: 'gather',
-        text: this.fireBuilt ? 'Gather materials for a fire' : `Gather materials: sticks ${Math.min(i.stick, 3)}/3 · dry grass ${Math.min(i.grass, 1)}/1 (meadow, SE)${wand ? ` · flint ${Math.min(i.flint, 1)}/1 (rocks, W)` : ''}`,
-        done: this.fireBuilt || (i.stick >= 3 && i.grass >= 1 && (!wand || i.flint >= 1)),
+        text: this.fireBuilt ? 'Gather materials for a fire' : `Gather materials: sticks ${Math.min(i.stick, 3)}/3 · dry grass ${Math.min(i.grass, 1)}/1 (meadow, SE) · flint ${Math.min(i.flint, 1)}/1 (rocks, W) <small>or use your 2879 lighter instead</small>`,
+        done: this.fireBuilt || (i.stick >= 3 && i.grass >= 1),
       },
       { id: 'build', text: 'Build a fire pit in the stone circle at camp', done: this.fireBuilt },
-      { id: 'light', text: wand ? 'Strike flint at the pit to make the first fire' : 'Call down fire upon the pit', done: this.everLit },
+      { id: 'light', text: 'Light the fire: strike flint (hold E), or use your 2879 lighter (F) and let them see it', done: this.everLit },
       { id: 'teach', text: wand ? `Teach a tribe member to make fire (Trust ${TRUST_FIRE})` : 'Pass the secret of fire to a tribe member', done: this.npcs.some((n) => n.role === 'firekeeper') },
-      { id: 'spear', text: 'Craft a spear: press C with 1 stick + 1 flint', done: i.spear > 0 || hunters },
-      { id: 'hunter', text: wand ? `Teach someone to hunt with the spear (Trust ${TRUST_HUNT})` : 'Teach someone to hunt with the spear', done: hunters },
-      { id: 'hunt', text: 'Send out a hunting party (press H) and wait for their return', done: this.meatDelivered },
-      { id: 'cook', text: 'Cook the meat over the fire', done: this.cooked },
+      { id: 'spear', text: 'They hunt with plain sharpened sticks and rarely catch anything. Make a stone-tipped spear: press C with 1 stick + 1 flint', done: i.spear > 0 || this.hunted || hunters },
+      { id: 'hunt', text: 'Hunt a deer yourself: Q to crouch and creep close, click to throw (meadow, SE; a bigger herd grazes on the grassland, E)', done: this.hunted || hunters },
+      { id: 'hunter', text: wand ? `Take someone hunting and teach them the spear (Trust ${TRUST_HUNT})` : 'Take someone hunting and teach them the spear', done: hunters },
+      { id: 'cook', text: 'Butcher a kill (hold E) and cook the meat over the fire', done: this.cooked },
       { id: 'feast', text: 'Share the feast with the tribe at the fire', done: this.feasted },
     ];
   }
@@ -3229,6 +3695,12 @@ export class Game {
     const L = this.lesson;
     if (!L) return null;
     const def = SKILLS[L.skill], n = L.student.name;
+    if (L.skill === 'spear') {
+      if (L.stage === 'demo') return this.inv.spear || this.groundSpears.length
+        ? `Lesson: with ${n} close behind, stalk a deer (Q to crouch) and bring it down with your spear (click)`
+        : `Lesson: make a spear (C) and hunt a deer with ${n} watching`;
+      if (L.stage === 'walk') return `Lesson: go with ${n}; they are stalking a deer, and need you there to coach them`;
+    }
     if (L.stage === 'demo') {
       return this.hasItems(def.needs)
         ? `Lesson: with ${n} watching, ${def.demo.split(': ')[1]} (hold E)`
@@ -3267,12 +3739,23 @@ export class Game {
   }
 
   private updateHud(): void {
+    this.updateCompass();
+    const aim = !!this.inv.spear && !this.interior && !this.talking() && !this.coaching() && !this.arrival && !this.dead;
+    document.getElementById('crosshair')!.classList.toggle('hidden', !aim);
+    document.getElementById('crouch-tag')!.classList.toggle('hidden', !this.crouching);
+    const stam = document.getElementById('stamina')!;
+    stam.classList.toggle('full', this.stamina >= 99.9 || this.interior !== null || this.talking() || this.dead);
+    stam.classList.toggle('winded', this.winded);
+    (stam.firstElementChild as HTMLElement).style.width = `${this.stamina.toFixed(1)}%`;
     this.ui.setClock(ERAS[this.epoch].title, ERAS[this.epoch].year, this.day, this.isNight());
     const wand = this.path === 'wanderer';
     this.ui.setStats([
+      { label: this.hp < 35 ? 'Health (badly hurt)' : 'Health', value: this.hp, color: '#d65a5a', hint: 'You will not age, but you can be killed. Wounds heal slowly if you stay out of trouble.' },
       wand
         ? { label: 'Trust', value: this.trust, color: '#e0b04a', hint: 'How much the tribe trusts you. Needed to teach.' }
         : { label: 'Dependence', value: this.dependence, color: '#c06cff', hint: 'How much the tribe relies on you instead of themselves.' },
+      { label: wand ? 'Awe' : 'Awe (a god to them)', value: this.awe, color: '#d39bff', hint: `How godlike they think you are. At ${AWE_GOD} they start to worship you (the Ascendant's path); it falls when you live as one of them. Your coat, your 2879 tools and visions all raise it.` },
+      ...(this.envy > 5 ? [{ label: this.rival ? 'Envy (someone wants you gone)' : 'Envy', value: this.envy, color: '#ff6a4a', hint: `Resentment of your power. Worship feeds it. At ${ENVY_ATTACK}, someone will try to kill you.` }] : []),
       { label: 'Divergence', value: this.divergence, color: '#5ff3ff', hint: 'How far history has drifted from what you remember.' },
       { label: 'Progress', value: this.progress(), color: '#7ad36b', hint: 'How far humanity has advanced this epoch.' },
       ...(this.met ? [{ label: this.food < 15 ? 'Food (hungry!)' : 'Food', value: this.food, color: '#d9a35b', hint: 'Tribe food stores. Hunt and cook to fill them; trained hunters hunt on their own when it runs low.' }] : []),
@@ -3306,35 +3789,471 @@ export class Game {
     ]);
   }
 
+  /* ============================================================ hunting */
+
+  /** Left click: strike whoever is attacking you, stab a deer at arm's length, or throw the spear. */
+  private attack(): void {
+    if (this.interior || this.throwT > 0 || this.talking() || this.coaching() || this.busy) return;
+    const fwd = new THREE.Vector3(Math.sin(this.pface), 0, Math.cos(this.pface));
+    const inFront = (p: THREE.Vector3, reach: number) => {
+      const d = p.clone().sub(this.ppos).setY(0);
+      return d.length() < reach && d.normalize().dot(fwd) > 0.35;
+    };
+    const r = this.rival;
+    if (r && r.stage === 'stalk' && inFront(r.n.pos, 2.6)) {
+      this.throwT = THROW_T;
+      this.throwKind = 'stab';
+      this.strikeRival(this.inv.spear ? 45 : 22);
+      return;
+    }
+    if (!this.inv.spear) {
+      if (!this.done.has('nospear')) { this.done.add('nospear'); this.ui.toast('You need a spear to hunt: press <b>C</b> with 1 stick + 1 flint.'); }
+      return;
+    }
+    const close = this.deer.find((d) => d.alive && inFront(d.pos, 2.8));
+    this.throwT = THROW_T;
+    this.throwKind = close ? 'stab' : 'throw';
+    if (close) { this.killDeer(close, 'you'); return; } // a thrust: the spear stays in your hands
+    this.throwSpear();
+  }
+
+  /** Throw along the crosshair, with just enough lift to land where it points. */
+  private throwSpear(): void {
+    const cam = this.camera, dir = cam.getWorldDirection(new THREE.Vector3());
+    const p = new THREE.Vector3();
+    let aim: THREE.Vector3 | null = null;
+    for (let t = 2; t < 80 && !aim; t += 0.4) {
+      p.copy(cam.position).addScaledVector(dir, t);
+      if (p.y < heightAt(p.x, p.z)) aim = p.clone();
+      for (const d of this.deer) if (d.alive && d.pos.clone().setY(d.pos.y + 0.9).distanceTo(p) < 0.9) { aim = d.pos.clone().setY(d.pos.y + 0.9); break; }
+    }
+    aim ??= cam.position.clone().addScaledVector(dir, 80);
+    const right = new THREE.Vector3(-Math.cos(this.pface), 0, Math.sin(this.pface));
+    const from = this.ppos.clone().addScaledVector(right, -0.25).setY(this.ppos.y + 1.6);
+    const to = aim.sub(from), t = Math.max(0.05, to.length() / SPEAR_SPEED);
+    const vel = to.divideScalar(t);
+    vel.y += 0.5 * SPEAR_GRAVITY * t;
+    this.inv.spear--;
+    this.refreshHeld();
+    this.launch(from, vel, 'you');
+  }
+
+  private launch(from: THREE.Vector3, vel: THREE.Vector3, by: 'you' | Npc, target?: Deer, lesson = false): void {
+    const obj = M.makeItem('spear');
+    obj.children.forEach((c) => (c.position.y -= 0.8)); // pivot at the middle of the shaft
+    obj.position.copy(from);
+    this.outdoor.add(obj);
+    this.spears.push({ obj, pos: from.clone(), vel, by, target, lesson });
+  }
+
+  private updateSpears(dt: number): void {
+    const up = new THREE.Vector3(0, 1, 0), prev = new THREE.Vector3(), c = new THREE.Vector3();
+    const segDist = (a: THREE.Vector3, b: THREE.Vector3, q: THREE.Vector3) => {
+      const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, q.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lengthSq())));
+      return a.clone().addScaledVector(ab, t).distanceTo(q);
+    };
+    for (let i = this.spears.length - 1; i >= 0; i--) {
+      const s = this.spears[i];
+      prev.copy(s.pos);
+      s.vel.y -= SPEAR_GRAVITY * dt;
+      s.pos.addScaledVector(s.vel, dt);
+      s.obj.position.copy(s.pos);
+      s.obj.quaternion.setFromUnitVectors(up, s.vel.clone().normalize());
+      const done = () => { s.obj.removeFromParent(); this.spears.splice(i, 1); };
+      if (s.target) {
+        if (s.pos.distanceTo(c.copy(s.target.pos).setY(s.target.pos.y + 0.9)) < 1.1 || s.pos.y < heightAt(s.pos.x, s.pos.z)) {
+          done();
+          if (s.target.alive) this.killDeer(s.target, s.by);
+        }
+        continue;
+      }
+      const deer = this.deer.find((d) => d.alive && segDist(prev, s.pos, c.copy(d.pos).setY(d.pos.y + 0.9)) < 0.85 * d.rig.root.scale.x);
+      if (deer) {
+        done();
+        this.killDeer(deer, s.by);
+        deer.spearIn = s.by === 'you';
+        continue;
+      }
+      const r = this.rival;
+      if (s.by === 'you' && r && r.stage === 'stalk' && segDist(prev, s.pos, c.copy(r.n.pos).setY(r.n.pos.y + 1)) < 0.6) {
+        this.strikeRival(50);
+        this.dropSpear(s.pos.clone().setY(heightAt(s.pos.x, s.pos.z)), s.obj);
+        this.spears.splice(i, 1);
+        continue;
+      }
+      const g = heightAt(s.pos.x, s.pos.z);
+      if (s.pos.y < g + 0.3 || s.pos.distanceTo(this.ppos) > 150) {
+        // Stuck in the ground, quivering: walk over and pick it up.
+        if (s.by === 'you') this.dropSpear(s.pos.clone().setY(g), s.obj);
+        else done();
+        if (s.by === 'you') this.spears.splice(i, 1);
+        for (const d of this.deer) if (d.alive && d.pos.distanceTo(s.pos) < 9) this.scare(d, s.pos);
+      }
+    }
+  }
+
+  private dropSpear(at: THREE.Vector3, obj: THREE.Object3D): void {
+    obj.position.copy(at).setY(at.y + 0.45);
+    this.groundSpears.push({ obj, pos: at });
+  }
+
+  private scare(d: Deer, from: THREE.Vector3): void {
+    if (d.held) return;
+    d.flee = 3;
+    d.fleeFrom.copy(from);
+  }
+
+  /** The deer goes down where it stands and stays there until someone butchers it. */
+  private killDeer(d: Deer, by: 'you' | Npc): void {
+    d.alive = false;
+    d.carcass = true;
+    d.held = false;
+    d.deadT = 0;
+    for (const o of this.deer) if (o !== d && o.alive && o.pos.distanceTo(d.pos) < 16) this.scare(o, d.pos);
+    if (by !== 'you') return;
+    const L = this.lesson;
+    if (L && L.skill === 'spear' && L.stage === 'demo') {
+      if (L.student.pos.distanceTo(d.pos) < 24) { this.finishDemo(d); return; }
+      this.ui.toast(`${L.student.name} was too far behind to see it. Hunt again, with them close.`);
+    }
+    if (!this.hunted) {
+      this.ui.toast('The deer drops. A clean kill. <b>Butcher it (hold E)</b> for the meat and the hide.', 'big');
+      if (this.met && this.path === 'wanderer') this.trust = Math.min(100, this.trust + 6);
+    }
+    this.hunted = true;
+  }
+
+  private butcher(d: Deer): void {
+    d.carcass = false;
+    d.rig.root.visible = false;
+    d.deadT = 20; // the herd fills back in a minute or so later
+    this.inv.raw += 2;
+    this.inv.hide += 1;
+    this.meatDelivered = true;
+    if (d.spearIn) { this.inv.spear++; d.spearIn = false; }
+    for (let i = 0; i < 10; i++) this.spark(d.pos, 0x7a3a2a, 1);
+    this.ui.toast(`You cut the meat from the bones and roll up the hide.${this.inv.spear ? '' : ''} <b>(+2 raw meat, +1 hide)</b>`);
+    this.refreshHeld();
+  }
+
+  /** A deer near where the student is, to stalk; it keeps grazing until the lesson is over. */
+  private stalkDeer(n: Npc): Deer | undefined {
+    const d = this.deer.filter((o) => o.alive && !o.held).sort((a, b) => a.pos.distanceTo(n.pos) - b.pos.distanceTo(n.pos))[0];
+    if (d) { d.held = true; d.target = null; d.flee = 0; }
+    return d;
+  }
+
+  private herdPoint(d: Deer, k = 1): THREE.Vector3 {
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * d.range * k;
+      const p = new THREE.Vector3(d.home.x + Math.cos(a) * r, 0, d.home.z + Math.sin(a) * r);
+      if (this.world.isClear(p.x, p.z, 0.6) || i === 19) return p;
+    }
+    return d.home.clone();
+  }
+
+  /** How close you can get before a deer bolts. */
+  private noticeRange(): number {
+    const base = this.crouchAmt > 0.5 ? 3.2 : this.running ? 12 : this.pmoving ? 7 : 5.5;
+    return base * (this.dressed === 'coat' ? 1.3 : 1);
+  }
+
+  /* ============================================================ awe, envy, danger */
+
+  /** Awe moves you between the paths: past AWE_GOD they kneel; below AWE_HUMAN a god becomes a person again. */
+  private addAwe(d: number): void {
+    this.awe = Math.max(0, Math.min(100, this.awe + d));
+    if (this.path === 'wanderer' && this.awe >= AWE_GOD) {
+      this.path = 'ascendant';
+      this.envy = Math.min(100, this.envy + 10);
+      this.ui.toast('Something has changed in how they look at you. They kneel when you pass and go quiet when you speak. <b>To them, you are a god now.</b> <i>(The Ascendant\'s path: no Trust needed to teach, but they will lean on you, and not everyone will love you for it.)</i>', 'big');
+    } else if (this.path === 'ascendant' && this.awe < AWE_HUMAN) {
+      this.path = 'wanderer';
+      this.trust = Math.max(this.trust, 30);
+      this.ui.toast('They have stopped kneeling. <b>To them you are a person again</b>: strange, clever, but one of them. <i>(The Wanderer\'s path.)</i>', 'big');
+    }
+  }
+
+  private updateDanger(dt: number): void {
+    if (this.mode !== 'play' || this.arrival) return;
+    // Wounds close on their own after a while, even for you.
+    if ((this.hurtT += dt) > 6 && this.hp < 100 && !this.dead) this.hp = Math.min(100, this.hp + dt * 2.5);
+    const vg = document.getElementById('hurt')!;
+    vg.style.opacity = String(this.dead ? 0.85 : Math.max(Math.max(0, 1 - this.hurtT / 0.6) * 0.8, (1 - this.hp / 100) * 0.55));
+    if (!this.met) return;
+    // Being worshipped breeds envy; living as one of them lets it fade.
+    if (this.path === 'ascendant') this.envy = Math.min(100, this.envy + dt * (0.03 + this.awe * 0.0006));
+    else this.envy = Math.max(0, this.envy - dt * 0.03);
+    // The coat keeps drawing stares, and stares turn into stories.
+    if (this.dressed === 'coat' && this.awe < 45 && this.npcs.some((n) => n.pos.distanceTo(this.ppos) < 8)) {
+      if ((this.coatT += dt) > 20) { this.coatT = 0; this.addAwe(1); }
+    }
+    this.rivalCd -= dt;
+    const r = this.rival;
+    if (!r) {
+      if (this.envy < ENVY_ATTACK || this.rivalCd > 0 || this.interior || this.dead) return;
+      const pool = this.npcs.filter((n) => n.task === 'wander' && n !== this.dialogueNpc && n !== this.lesson?.student && n.role !== 'firekeeper');
+      const n = pool.find((o) => o.role === 'none') ?? pool[0];
+      if (!n) return;
+      this.rival = { n, stage: 'brood', t: 25 + Math.random() * 15, hp: 100, wind: 0 };
+      this.ui.toast(this.epoch === 3
+        ? `<b>${n.name}</b> has been seen with the priests, who do not like a god that walks around without them. ${n.name} watches you across the square and does not look away.`
+        : this.epoch === 2
+          ? `<b>${n.name}</b> no longer bows when you pass. "The old stories say the Sky-one left before. Maybe the Sky-one can be made to leave again."`
+          : `<b>${n.name}</b> has stopped kneeling. They watch you from the edge of the firelight, turning a sharp stone over and over in their hands.`);
+      return;
+    }
+    const n = r.n;
+    if (r.stage === 'brood') {
+      if ((r.t -= dt) > 0 || n.task !== 'wander' || this.interior) return;
+      r.stage = 'stalk';
+      n.task = 'assail';
+      n.target = null;
+      this.setNpcHeld(n, this.epoch === 1 ? 'stick' : 'copper');
+      if (this.dialogueNpc === n) this.closeDialogue();
+      this.ui.toast(`<b>${n.name} is coming for you.</b> Fight back (click), run (Shift), or face them and try to talk them down (E).`, 'big');
+    } else if (r.stage === 'flee') {
+      if ((r.t -= dt) <= 0) {
+        n.task = 'wander';
+        n.wait = 2;
+        this.setNpcHeld(n, this.roleItem(n.role));
+        this.rival = null;
+      }
+    }
+  }
+
+  private coatT = 0;
+
+  /** The rival's turn in updateNpc: close in, wind up, swing. */
+  private assail(n: Npc, dt: number, go: (t: THREE.Vector3, sp: number, reach: number) => boolean): void {
+    const r = this.rival;
+    if (!r || r.n !== n) { n.task = 'wander'; return; }
+    if (this.interior || this.dead) return; // they wait outside
+    const d = n.pos.distanceTo(this.ppos);
+    if (d > 50) {
+      // Lost you. They will try again some other day.
+      r.stage = 'brood';
+      r.t = 60;
+      n.task = 'wander';
+      this.setNpcHeld(n, this.roleItem(n.role));
+      this.envy = Math.max(0, this.envy - 10);
+      this.ui.toast(`You have lost ${n.name}. For now.`);
+      return;
+    }
+    if (r.wind < 0) { r.wind += dt; return; } // recovering from a swing
+    if (d > 1.6 && r.wind === 0) { go(this.ppos, 5.2, 1.5); return; }
+    n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 10 * dt);
+    r.wind += dt;
+    r.swung = false;
+    if (r.wind < 0.55) return;
+    r.wind = -0.7;
+    r.swung = true;
+    if (d < 2.1) {
+      this.hurt(this.epoch === 1 ? 22 : 28, `${n.name} struck you down with ${this.epoch === 1 ? 'a stone' : 'a copper blade'}`);
+      this.spark(this.ppos.clone().setY(this.ppos.y + 1.2), 0xb0303a, 1);
+    }
+  }
+
+  private strikeRival(dmg: number): void {
+    const r = this.rival!;
+    const n = r.n;
+    r.hp -= dmg;
+    r.wind = -0.5;
+    r.swung = false;
+    n.flinch = 1;
+    const away = n.pos.clone().sub(this.ppos).setY(0).normalize();
+    n.pos.addScaledVector(away, 1.3);
+    for (let i = 0; i < 8; i++) this.spark(n.pos.clone().setY(n.pos.y + 1), 0x9a8466, 1);
+    if (r.hp > 0) return;
+    // Beaten: they drop the weapon and run, and everyone saw.
+    r.stage = 'flee';
+    r.t = 10;
+    n.task = 'flee';
+    n.target = n.pos.clone().addScaledVector(away, 30);
+    this.setNpcHeld(n, null);
+    this.envy = 20;
+    this.rivalCd = 200;
+    this.addAwe(4);
+    if (this.path === 'wanderer') this.trust = Math.max(0, this.trust - 4);
+    this.ui.toast(`${n.name} drops the ${this.epoch === 1 ? 'stone' : 'blade'} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.`, 'big');
+  }
+
+  private talkDown(): void {
+    const r = this.rival!;
+    const n = r.n;
+    const chance = Math.max(0.1, Math.min(0.85, 0.25 + this.trust / 160 - this.awe / 300));
+    if (Math.random() < chance) {
+      r.stage = 'flee';
+      r.t = 6;
+      n.task = 'wander';
+      n.target = null;
+      n.wait = 3;
+      this.setNpcHeld(n, this.roleItem(n.role));
+      this.rival = null;
+      this.envy = Math.max(0, this.envy - 35);
+      this.rivalCd = 180;
+      if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 6);
+      this.ui.toast(`You open your hands and speak low. ${n.name} lowers the ${this.epoch === 1 ? 'stone' : 'blade'}. "${this.epoch === 1 ? 'Sky-one eats. Sky-one never dies. We are afraid.' : 'They say you will rule us forever.'}" They walk away, shaking. <b>(Envy −35)</b>`, 'big');
+    } else {
+      r.wind = 0.3;
+      this.ui.toast(`${n.name} is not listening.`);
+    }
+  }
+
+  private hurt(dmg: number, cause: string): void {
+    if (this.dead) return;
+    this.hp = Math.max(0, this.hp - dmg);
+    this.hurtT = 0;
+    if (this.dialogueNpc) this.closeDialogue();
+    if (this.lesson && this.lesson.stage !== 'demo') this.cancelLesson(true);
+    if (this.hp <= 0) this.die(cause);
+    else if (this.hp < 40) this.ui.toast('<b>You are badly hurt.</b> You will not age, but you can still die.');
+  }
+
+  private die(cause: string): void {
+    this.dead = true;
+    this.deadT = 0;
+    this.crouching = false;
+    this.cancelLesson(true);
+    this.closeDialogue();
+    document.exitPointerLock?.();
+    const era = ERAS[this.epoch];
+    setTimeout(() => {
+      document.getElementById('death-text')!.innerHTML = `${cause}, in ${era.year}.<br><br>You were immortal, not invulnerable. `
+        + 'Without you, the valley goes on the way history always went. '
+        + `<b>In 2879, the last fortress falls.</b>`;
+      this.ui.show('death');
+    }, 2600);
+  }
+
+  private deadT = 0;
+
+  private updateDeath(dt: number): void {
+    this.deadT += dt;
+    const k = smoothstep(0, 0.8, this.deadT);
+    this.player.root.rotation.x = -k * Math.PI / 2 * 0.95;
+    this.player.root.position.y = this.ppos.y + k * 0.25;
+    M.animateHuman(this.player, 0, 0, dt, 0);
+    this.camera.position.lerp(this.ppos.clone().add(new THREE.Vector3(1.5, 5 + this.deadT * 0.6, 1.5)), Math.min(1, dt * 1.2));
+    this.camera.lookAt(this.ppos);
+  }
+
+  /** Death screen: back to the start of this epoch (Epoch I starts over from the gate). */
+  retry(): void {
+    sessionStorage.setItem('epoch.retry', this.epoch >= 2 ? 'continue' : 'start');
+    location.reload();
+  }
+
+  /* ============================================================ clothes */
+
+  private setDressed(d: 'coat' | 'hide'): void {
+    if (this.dressed === d) return;
+    const old = this.player, nu = d === 'coat' ? this.coatRig : this.hideRig;
+    nu.root.position.copy(old.root.position);
+    nu.root.rotation.copy(old.root.rotation);
+    nu.root.visible = old.root.visible;
+    old.root.removeFromParent();
+    M.setHeld(old, null);
+    this.scene.add(nu.root);
+    this.player = nu;
+    this.dressed = d;
+    this.refreshHeld();
+  }
+
+  private openPack(): void {
+    this.modal = true;
+    const coat = this.dressed === 'coat';
+    const text = 'Inside: a hide wrap the 2879 team stitched to blend in, the lighter, the wrist link, and rations you will never need. '
+      + (coat ? 'Your coat shimmers faintly. Nothing in this valley looks like it.' : 'Your coat lies folded at the bottom, still faintly shimmering.')
+      + (this.met ? '' : '<br><br><i>First impressions matter. What they see when they first meet you is what they will tell each other.</i>');
+    this.ui.openDialogue('Your pack from 2879', text, [
+      coat
+        ? { label: 'Change into the hide wrap <small>(blend in: they will see a stranger, not a marvel)</small>', fn: () => { this.setDressed('hide'); this.closeDialogue(); this.ui.toast('The hide is stiff and smells of smoke. From a distance, you could be anyone.'); } }
+        : { label: 'Put the 2879 coat back on <small>(they will stare)</small>', fn: () => { this.setDressed('coat'); this.closeDialogue(); this.ui.toast('The coat catches the light. Nobody here will mistake you for one of them.'); } },
+      { label: 'Close the pack', fn: () => this.closeDialogue() },
+    ]);
+  }
+
+  /* ============================================================ compass */
+
+  private updateCompass(): void {
+    const el = document.getElementById('compass')!;
+    if (this.mode !== 'play' || this.interior || this.arrival) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
+    const marks: [string, number, number, boolean][] = [
+      ['N', 0, -1e4, true], ['E', 1e4, 0, true], ['S', 0, 1e4, true], ['W', -1e4, 0, true],
+      ['Camp', this.world.firePos.x, this.world.firePos.z, false],
+      ['Meadow', this.world.meadow.x, this.world.meadow.z, false],
+      ['Grassland', this.world.steppe.x, this.world.steppe.z, false],
+      ['Lake', this.world.lake.x, this.world.lake.z, false],
+      ['Flint', this.world.flintArea.x, this.world.flintArea.z, false],
+    ];
+    if (this.pack && this.epoch === 1) marks.push(['Pack', this.pack.pos.x, this.pack.pos.z, false]);
+    // Cardinals first, then places nearest first; a place that would overlap one already shown is dropped.
+    const shown: { pos: number; html: string; card: boolean }[] = [];
+    const items = marks.map(([label, x, z, card]) => {
+      const dx = x - this.ppos.x, dz = z - this.ppos.z;
+      return { label, card, d: Math.hypot(dx, dz), a: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) };
+    }).sort((a, b) => (a.card === b.card ? a.d - b.d : a.card ? -1 : 1));
+    for (const it of items) {
+      if ((!it.card && it.d < 25) || Math.abs(it.a) > 1.4) continue;
+      const pos = 50 + (it.a / 1.4) * 50;
+      if (!it.card && shown.some((o) => Math.abs(o.pos - pos) < (o.card ? 5 : 13))) continue;
+      shown.push({ pos, card: it.card, html: `<span class="${it.card ? 'card' : ''}" style="left:${pos}%">${it.label}${it.card ? '' : `<small>${Math.round(it.d)}m</small>`}</span>` });
+    }
+    const html = shown.map((o) => o.html).join('');
+    if (this.compassHtml !== html) { el.innerHTML = html; this.compassHtml = html; }
+  }
+
+  private compassHtml = '';
+
   /* ============================================================ particles */
 
+  /** Every spark, dust mote and drip shares one instanced mesh: one draw call however many are flying. */
+  private sparkMesh: THREE.InstancedMesh | null = null;
+  private static readonly MAX_SPARKS = 1500;
+
   private spark(at: THREE.Vector3, color: number, kind: 0 | 1 | 2 | 3): void {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial({ color, transparent: true }));
-    m.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4 + (kind === 3 ? 6 : 0), (Math.random() - 0.5) * 0.6));
+    if (!this.sparkMesh) {
+      const m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial(), Game.MAX_SPARKS);
+      m.count = 0;
+      m.frustumCulled = false; // instances fly anywhere; the box is tiny to draw
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Game.MAX_SPARKS * 3), 3);
+      this.scene.add(m);
+      this.sparkMesh = m;
+    }
+    if (this.particles.length >= Game.MAX_SPARKS) return;
+    const pos = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.4 + (kind === 3 ? 6 : 0), (Math.random() - 0.5) * 0.6));
     const v = kind === 0
       ? new THREE.Vector3((Math.random() - 0.5) * 0.5, 1.5 + Math.random() * 1.5, (Math.random() - 0.5) * 0.5)
       : kind === 3
         ? new THREE.Vector3((Math.random() - 0.5) * 1, -9 - Math.random() * 4, (Math.random() - 0.5) * 1)
         : new THREE.Vector3((Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4);
     const life = kind === 0 ? 1.2 + Math.random() : 0.6 + Math.random() * 0.5;
-    this.scene.add(m);
-    this.particles.push({ m, v, life, max: life });
+    this.particles.push({ pos, v, life, max: life, color: new THREE.Color(color) });
   }
 
   private updateParticles(dt: number): void {
+    const m = this.sparkMesh;
+    if (!m) return;
+    const mx = new THREE.Matrix4(), one = new THREE.Quaternion();
+    const sc = new THREE.Vector3();
+    let n = 0;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
-      if (p.life <= 0) {
-        this.scene.remove(p.m);
-        p.m.geometry.dispose();
-        (p.m.material as THREE.Material).dispose();
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.m.position.addScaledVector(p.v, dt);
+      if (p.life <= 0) { this.particles[i] = this.particles[this.particles.length - 1]; this.particles.pop(); continue; }
+      p.pos.addScaledVector(p.v, dt);
       p.v.y -= dt * 1.5;
-      (p.m.material as THREE.MeshBasicMaterial).opacity = p.life / p.max;
+      // They shrink as they die (a shared material can't fade each one on its own).
+      const k = p.life / p.max;
+      m.setMatrixAt(n, mx.compose(p.pos, one, sc.setScalar(0.25 + 0.75 * k)));
+      m.setColorAt(n, p.color);
+      n++;
     }
+    m.count = n;
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 }

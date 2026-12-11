@@ -17,7 +17,11 @@
       <div id="prompt"></div>
       <div id="holdbar" class="hidden"><div id="holdfill"></div></div>
       <div id="inventory"></div>
-      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> run <kbd>E</kbd> interact <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Esc</kbd> stop a lesson <kbd>Mouse</kbd> look <kbd>Scroll</kbd> zoom</div>
+      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>Q</kbd> crouch <kbd>Click</kbd> throw / strike <kbd>E</kbd> interact <kbd>F</kbd> use 2879 tech <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Esc</kbd> stop a lesson <kbd>Scroll</kbd> zoom</div>
+      <div id="compass"></div>
+      <div id="crosshair" class="hidden"></div>
+      <div id="crouch-tag" class="hidden">Crouching</div>
+      <div id="stamina" class="full"><i id="stamfill"></i></div>
       <div id="toasts"></div>
       <div id="coach" class="hidden">
         <h2 id="coach-title"></h2>
@@ -43,27 +47,14 @@
       </div>
     </div>
 
-    <div id="paths" class="screen hidden">
-      <h2>How will you walk through history?</h2>
-      <div class="cards">
-        <button class="card" data-path="wanderer">
-          <h3>The Wanderer</h3>
-          <p>Live among humanity as one of them. Earn their trust, teach by example, and when they notice you never age, vanish and return as someone new.</p>
-          <ul>
-            <li>Teaching requires <b>Trust</b></li>
-            <li>Low <b>Divergence</b>: your foresight stays sharp</li>
-            <li>Humanity learns to stand on its own</li>
-          </ul>
-        </button>
-        <button class="card asc" data-path="ascendant">
-          <h3>The Ascendant</h3>
-          <p>You know the future, you never die, and you wield technology from 2879. To them, you are a god. Rule as one.</p>
-          <ul>
-            <li>Instant reverence and <b>miracles</b></li>
-            <li>High <b>Divergence</b>: history drifts from what you know</li>
-            <li>Builds <b>Dependence</b>: they may never stand without you</li>
-          </ul>
-        </button>
+    <div id="death" class="screen hidden">
+      <div class="panel story">
+        <p class="kicker">You have died</p>
+        <h1>FALLEN</h1>
+        <p id="death-text"></p>
+        <div class="row">
+          <button id="retry">Try again from the start of this epoch</button>
+        </div>
       </div>
     </div>
 
@@ -85,6 +76,7 @@
       </div>
     </div>
 
+    <div id="hurt"></div>
     <div id="fade"></div>
 
     <script type="module" src="/src/main.ts"></script>

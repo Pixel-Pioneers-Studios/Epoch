@@ -173,3 +173,179 @@
 2. Ziggurat stair is a single tilted slab; give it real steps. Mud-brick houses from Epoch II are still entered as hide huts.
 3. Epoch IV (iron / the first kingdom, c. 1,200 BCE): this is where the larger map and chunk streaming should start.
 4. Main bundle is now > 500 kB; code-split the cutscene or lazy-load per-epoch content.
+
+## 2026-12-10 (evening): A bigger world, real hunting, earned paths, danger, a 3D intro
+
+### Done
+- **No more choosing a path.** The path screen is gone. Begin → intro (first time) → you are thrown out of a portal into
+  the valley with your pack. The **Awe** stat decides the path as you play (≥ 50 Ascendant, < 30 back to Wanderer).
+  Small choices move it: the pack lets you swap the 2879 coat for a hide wrap (two player rigs, swapped by `setDressed`),
+  a first-contact choice per epoch (`firstContact`), flint (E) vs. plasma lighter (F) for the fire, and visions
+  through the wrist link (now offered on both paths). Interactions can carry an `alt` action on F.
+- **Danger.** Health, a red hurt vignette, and **Envy**: worship makes it grow; at 60 a rival broods (😠 label), then
+  stalks you (`assail` task) with a telegraphed swing. Click to strike, sprint away, or E to talk them down. Death shows
+  a "Fallen" screen; Try again reloads into the same epoch (`sessionStorage['epoch.retry']`).
+- **Hunting for real.** Q crouch (deer notice you at 3.2 m instead of 7; 12 m when running; ×1.3 in the coat), click
+  to throw along the crosshair (ballistic, aimed at where the crosshair ray meets a deer or the ground) or stab at close
+  range. Kills leave a carcass to butcher (hold E: 2 meat, 1 hide, your spear back). Missed spears stick in the ground.
+  The tribe hunts on its own with sticks when hungry (poor odds). The spear lesson is a real hunt (see DESIGN.md).
+- **Jump** (Space), with a tucked-leg air pose; crouch and throw poses in `animateHuman(..., pose)`.
+- **Bigger world**: ~188 m walkable radius (was 84), terrain 540 m square. Grassland + second herd east, lake south-west,
+  forests, hills, mountains, standing stones, compass. Deer now belong to a herd (`home`, `range`).
+- **3D intro** (`cutscene.ts`, now lazy-loaded): its own renderer + UnrealBloom. Burning city with drones and searchlights,
+  the shield dome hit by a swarm and shattering, the time-gate lab with the real traveler model walking into the light,
+  and a light tunnel with the year rolling back. It fades out onto the in-game portal arrival (`beginArrival`).
+- **Perf note:** a single map-wide InstancedMesh for the wilds made every shadow pass (including the camp fire's
+  6-face point-light shadow, which renders even when the fire is out) draw all of it: 1.9 M triangles. Merging per
+  80 m tile brought it to ~0.95 M (the old, smaller world drew ~0.83 M).
+- Tested in headless Chrome over CDP (SwiftShader): every intro shot, the portal arrival, jump, crouch, throwing and
+  butchering, the full spear lesson (demo kill → student stalks → coaching → student's kill → Hunter), first contact,
+  plasma lighter → Ascendant, rival → death → Try again, Epoch III kneel choice, II and III time skips, II → III save.
+  Not played by hand.
+
+### Next steps
+1. Playtest by hand: throw feel (speed 30, gravity 6), notice ranges, rival damage (22/28) and Envy growth rates.
+2. The camp fire's point light casts shadows even when unlit; turning it off when out would save a lot of work, but
+   changes the light count (a shader recompile), so do it behind the next fade.
+3. Rival in Epoch III should look like a priest's man; no new model yet.
+4. Wolves at night would give the Wanderer some danger too.
+
+## 2026-12-10 (night): An intro that shows a war, and Blender-built nature props
+
+### Done
+- **The intro is a war now, not an occupation.** Six shots (≈51 s): title → **street battle** → **jet run** → fortress →
+  lab → jump. New module `cutscene-props.ts` holds the shared pieces; `cutscene.ts` keeps the reel, audio and stages.
+  - **A real city** (`buildCity`): a street grid with low-rise shops and flats (lit shop fronts with glazing, awnings,
+    roof tanks and plant rooms), mid-rise blocks, a downtown of setback towers with spires, houses with pitched roofs at
+    the edges, parks, ruined blocks, abandoned and flipped cars, street lamps (some flickering or out), lane markings,
+    and a snapped overpass across the avenue. Static geometry is merged into four meshes; window UVs are scaled per
+    building so panes are the same size on every facade.
+  - **Street battle**: soldiers (traveler model re-dressed: helmet, olive coat, rifle, aim/kneel pose) hold a barricade
+    while machine infantry (procedural, backward-kneed, gun arm) advance and some fall; a siege walker sweeps the street
+    with red light until two human jets come in low over the camera and bring it down with missiles. Civilians run back
+    past the line. Rooftop AA guns and searchlights work the sky.
+  - **Jet run**: chase camera down the avenue behind a human fighter and wingman, killing drones with cannon and
+    missiles (shot-down drones tumble and crash), ground strikes ahead, AA flak, a machine swarm over downtown; the jet
+    pulls up and the camera rises over the burning city.
+  - **Fortress**: the city fights back: tower guns fire cyan bolts out through the shield and swarm machines burst;
+    three defender jets circle with missiles, until the shield breaks.
+  - **Lab**: a real bunker (walls, ribs, girders, cables into the gate, tactical displays, red beacons, blast door),
+    staffed by technicians at consoles (some turn to watch), guards at the door and gate, and a commander who follows
+    the traveler. Two hits from the battle above shake the room, stutter the lights and shake down dust.
+  - Sound: rifle bursts, machine zaps, jet flybys and missile hiss added to the WebAudio score.
+  - `M.makeHuman` takes `coat`, `pants`, `glow`, `pack: false` and `helmet` to re-dress the traveler model.
+  - Dev: `?intro` / `?intro=N` plays the intro from shot N; `window.__intro.paused` / `.seek(sec)` to inspect a moment.
+- **Nature props are built in Blender** (`art/build_props.py`, same toolkit as the characters; it imports
+  `build_models.py`, whose build loop is now behind `__main__`):
+  `blender -b --factory-startup -P art/build_props.py -- public/models [preview_dir]` → `public/models/props.glb` (~450 KB).
+  Pines (ragged drooping tiers), broadleaf trees (limbs + metaball crown), hull-and-noise boulders, metaball bushes, grass
+  and reed clumps, stick piles, flint flakes and ore crystals, with AO and paint baked into vertex colours. Each has a
+  `_hi` mesh (valley props via `makeTree`/`makeRock`/`makeBush`/`makeGrassTuft`/`makeStickPile`/flint and ore shards)
+  and a `_lo` mesh (the wilds, still merged per 80 m tile, now indexed and smooth-shaded; instance tints multiply the
+  baked colours). Rocks are painted neutral and tinted, so cave walls and fire rings keep their colours.
+- Triangles in normal play: ~1.09 M (was ~0.95 M).
+- Checked in headless Chrome over CDP (SwiftShader): frames from every intro shot, Epoch I start, the flint area, the
+  meadow, and an aerial view of the wilds. `npm run build` passes. Not played by hand.
+
+### Next steps
+1. Watch the intro at full speed with sound: timing of lines vs. the jet pass and walker kill, gunfire mix level.
+2. The machines, jets and soldiers' kit in the intro are still procedural; they could move to Blender like the props.
+3. Huts, houses, granary, furnace, ziggurat etc. are still built from primitives in `models.ts`.
+
+## 2026-12-10 (late): Buildings and the intro's machines built in Blender
+
+### Done
+- **`art/build_structures.py`** → `public/models/structures.glb` (~1.5 MB), same toolkit as the characters and props
+  (bevels, subdivision, noise wear, booleans for doorways, AO and paint baked into vertex colours). Authored in three.js
+  space (Y up, fronts toward +Z) and converted as it's built:
+  `blender -b --factory-startup -P art/build_structures.py -- public/models [preview_dir]`.
+  - Buildings, as whole meshes: `hut0-2`, `rack`, `stake0-1`, `quern`, `granary`, `house0-2`, `storehouse`, `furnace`,
+    `cart0-1`, `pot`, `ziggurat`, `archive`. `makeHut`, `makeHouse`, `makeGranary` etc. in `models.ts` now place these
+    instead of building from primitives. The heaviest is the ziggurat at ~12 K triangles.
+  - Intro machines, exported part by part around their joints so `cutscene-props.ts`'s pivots still animate them:
+    `robot_pelvis/torso/gun/arm/thigh/shin`, `walker_hull/thigh/shin`, `drone_body`; and whole: `jet`, `rifle`.
+  - `models.ts` loads `props.glb` and `structures.glb` together (`loadProps`); every name the code asks for is in them.
+- Checked in headless Chrome over CDP (SwiftShader): Epoch III from the ground and from the air, intro shots 1–3,
+  no console errors. `npm run build` passes. Not played by hand.
+
+### Measured (Epoch III, at the start position)
+| | triangles / frame | draw calls |
+|---|---|---|
+| last commit (f39f8ee) | 3.95 M | 4,579 |
+| now | 5.27 M | 3,171 |
+
+Main pass alone is 1.76 M triangles in 1,649 calls (2,653 visible meshes, 1,147 casting shadows); the rest is shadows:
+the sun plus the camp fire's point light, which renders all six cube faces. Epoch I is 1.06 M / 507.
+
+### Next steps
+1. Epoch III perf: merge static town geometry (buildings, fences, fields) per chunk like the wilds, and limit what the
+   fire's point light shadows (or drop its shadow when unlit — see the earlier note).
+2. Watch the intro at full speed with sound (still open from the previous entry).
+3. Rival in Epoch III as a priest's man; wolves at night (still open).
+
+## 2026-12-10 (later): Draw less per frame; coat and arms fixed
+
+### Done
+- **Camera far plane follows the fog** (`setFog` sets `camera.far = fog.far + 10`; was a fixed 700 m with fog opaque at 290 m).
+- **Shadows**: the camp fire's point-light shadow (six extra renders) fades in at dusk through `shadow.intensity`
+  (no shader recompile) and is only redrawn while it shows and the camera is within 60 m (twice a second beyond).
+  Stick piles, flint/ore shards and clay lumps no longer cast shadows.
+- **Static batching** (`src/statics.ts`): valley trees, rocks, bushes, cave, standing stones and every town building
+  register with `world.statics`; each 32 m tile is merged into a few vertex-coloured meshes (material colour baked in).
+  Originals stay in the scene for the game to move/hide/remove; the batcher moves merged ones to a layer no camera draws,
+  watches transform + visibility, and rebuilds a tile (~2 ms) when something changes or has held still for 1 s
+  (so growing buildings and huts swapped for houses just work). `world.statics.stats()` in the console.
+- **Distance versions (LOD)**: tiles past 64 m draw their `_lo` version (props' existing `_lo`, plus new `_lo` buildings
+  from `build_structures.py` `add_lo`, ~20–30% of the faces). Characters get `<part>_lo` skinned copies at ~20%
+  (`build_models.py` `add_lods`, same armature) swapped in past 24 m by `M.updateLods` (game and intro loops); part
+  toggles (beard, cloak, pack) go through `showPart` so both versions agree.
+- **Sparks** are one pooled `InstancedMesh` (was a new mesh + material each: ~1,100 draw calls when the town grows in).
+  They shrink as they die instead of fading.
+- **Coat glued to the arms / skin flaps when walking** (all humans). Two causes, both in `build_models.py`:
+  the body was one metaball field, so the hanging hands and forearms fused into the hips (a web of skin stretched
+  whenever an arm swung), and distance-to-bone skinning gave the waist and hips part arm weight. Clothing copies body
+  weights, so the coat's sides followed the arms. Now `build_body` builds core and arms as separate surfaces unioned
+  at the shoulders, tags arm vertices (`armpart`), and `skin` keeps arm bones on the arms (blended only near the
+  shoulder joint). `skin_from(arms=...)` keeps clothing off mostly-arm vertices except the coat's sleeves (vertex
+  group `sleeve`), and `strip_on` lays belts/straps on the coat body, not over the sleeves.
+
+### Measured (headless Chrome, SwiftShader; varies with time of day and where people stand)
+| | before | after |
+|---|---|---|
+| Epoch I, triangles / draw calls | 1.06 M / 507 | 0.64–0.85 M / 212–263 |
+| Epoch III, triangles / draw calls | 5.27 M / 3,171 | 2.2–2.8 M / ~1,030 |
+| Epoch III main pass only | 1.76 M / 1,649 | 1.06 M / 541 |
+
+Most of what is left in Epoch III is the sun's shadow pass (characters and near tiles at full detail).
+
+### Next steps
+1. Playtest by hand: arm swing and coat on the new bodies, LOD pop at 24 m (characters) and 64 m (tiles).
+2. Shadow proxies: cast shadows from the `_lo` meshes (shadow-camera layers) to cut the sun's pass further.
+3. Leaving an interior sets fog to 55–150 m, but a new game starts at 70–290 m; decide which is intended.
+
+## 2026-12-10 (night): Animation pass
+
+- **Walk** now swings each arm with the *opposite* leg (left arm forward with the right leg). Before this, each arm
+  moved with the leg on its own side. The shoulders twist a little against the hips and the head stays facing forward.
+- **Sprint** has its own cycle and is no longer a sped-up walk. The whole body leans forward from the ankles
+  (about 17° with the trunk). The arms are compact and swing front to back: about 34° forward and 29° back, elbows
+  bent 75–100°, hand from hip to chest. While a foot is on the ground it's **locked** (two-bone IK pins the ball of the
+  foot while the hips pass over it), and the stride rate comes from the leg geometry, so the feet don't skate. The
+  ankles are animated now too: flat while planted, rolling onto the toes at push-off, toes up in the swing.
+  Measured at 9 m/s: 4.2 steps/s, airborne about half the time, the planted foot drifts 0.17 m/s.
+- **Stamina**: sprinting drains it (about 6 s from full); it comes back after you stop, faster standing still.
+  Jumping costs a little. Run it dry and you're **winded**: no sprinting until it's back to 35, and standing still you
+  bend over with your hands on your knees, breathing hard. A thin bar under the crosshair shows while it's not full.
+- **Work has its own motions** instead of one arm-flail. Kneel and strike flint (leaning in to blow on the tinder),
+  drive the digging stick and press seed in, stoop and cut grain, crouch to pick things up, knap flint, butcher,
+  scrape hides, grind on a quern, hold meat over the fire, press a stylus into a tablet, work bellows, hammer pegs,
+  raise and wrap a shelter, coil pots, toss sticks onto the fire, pull a spear out of the ground, read to the crowd.
+  Students practising a skill use the same motion as the teacher. Firekeepers, farmers and wood-gatherers use theirs.
+  People at a feast eat.
+- **Hunting and fighting**: a proper overhand javelin throw with a step into it; a two-handed lunging thrust for kills in
+  reach; the spear and digging stick point the right way in the hand. The rival winds up and brings the blow down
+  overhand. Anyone struck flinches.
+- **NPCs run** when they're moving fast (hunters chasing, people fleeing, followers catching up), and so do the
+  civilians fleeing in the intro.
+- **Deer gallop** when they flee (legs reach and gather in pairs, the body rocks and floats). A deer that half-notices
+  you stops grazing, lifts its head and turns to watch you.

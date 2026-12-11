@@ -1,0 +1,221 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/**
+ * Merges static scenery (valley trees, rocks and bushes, the town's buildings) into a few meshes per tile,
+ * with a light version for far tiles, so the town costs a handful of draw calls instead of hundreds.
+ *
+ * Registered objects stay in the scene graph and stay the game's to move, hide or remove: the batcher only
+ * moves their merged meshes onto a layer no camera draws. It watches each object's transform and visibility;
+ * when one changes (a hut hidden for the house that replaces it, a building still growing in), its tile is
+ * rebuilt without it until it has held still for SETTLE seconds. Only plain opaque Lambert meshes are merged;
+ * glows, transparent and animated parts are left as they are.
+ */
+
+const TILE = 32;
+/** Tiles further than this from the camera (to the tile's edge) draw their light version. */
+const LOD_D = 64;
+/** Seconds an object must hold still before it is merged. */
+const SETTLE = 1;
+/** Layer no camera renders: merged originals live here. */
+const HIDDEN = 7;
+/** Parts smaller than this (world radius, metres) are left out of the light version. */
+const TINY = 0.35;
+
+interface Entry { root: THREE.Object3D; tile: Tile; sig: Float32Array; vis: boolean; still: number; merged: THREE.Mesh[] }
+interface Tile { entries: Set<Entry>; dirty: boolean; hi: THREE.Group; lo: THREE.Group; cx: number; cz: number }
+
+const mats = new Map<string, THREE.MeshLambertMaterial>();
+function mergedMat(flat: boolean, side: THREE.Side): THREE.MeshLambertMaterial {
+  const key = `${flat}${side}`;
+  let m = mats.get(key);
+  if (!m) { m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side }); mats.set(key, m); }
+  return m;
+}
+
+function mergeable(m: THREE.Mesh): boolean {
+  const mat = m.material as THREE.MeshLambertMaterial;
+  if (Array.isArray(mat) || !(mat as THREE.Material & { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial) return false;
+  if (mat.map || mat.transparent || mat.opacity < 1 || mat.alphaTest > 0) return false;
+  if (mat.emissive && (mat.emissive.r || mat.emissive.g || mat.emissive.b)) return false;
+  if ((m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return false;
+  return !!m.geometry.attributes.position && !!m.geometry.attributes.normal;
+}
+
+const _n = new THREE.Matrix3();
+
+/** `geo` baked into world space with its material colour multiplied into the vertex colours. */
+function piece(geo: THREE.BufferGeometry, world: THREE.Matrix4, color: THREE.Color, vcol: boolean): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const pos = geo.attributes.position as THREE.BufferAttribute, n = pos.count;
+  const p = new Float32Array(n * 3), nr = new Float32Array(n * 3), c = new Float32Array(n * 3);
+  const src = geo.attributes.normal as THREE.BufferAttribute, sc = vcol ? geo.attributes.color as THREE.BufferAttribute | undefined : undefined;
+  const e = world.elements;
+  _n.getNormalMatrix(world);
+  const ne = _n.elements;
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    p[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    p[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    p[i * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const a = src.getX(i), b = src.getY(i), d = src.getZ(i);
+    const nx = ne[0] * a + ne[3] * b + ne[6] * d, ny = ne[1] * a + ne[4] * b + ne[7] * d, nz = ne[2] * a + ne[5] * b + ne[8] * d;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nr[i * 3] = nx / l; nr[i * 3 + 1] = ny / l; nr[i * 3 + 2] = nz / l;
+    c[i * 3] = (sc ? sc.getX(i) : 1) * color.r;
+    c[i * 3 + 1] = (sc ? sc.getY(i) : 1) * color.g;
+    c[i * 3 + 2] = (sc ? sc.getZ(i) : 1) * color.b;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  if (geo.index) g.setIndex(Array.from(geo.index.array as ArrayLike<number>));
+  else g.setIndex(Array.from({ length: n }, (_, i) => i));
+  // A mirrored transform turns triangles inside out; flip them back.
+  if (world.determinant() < 0) {
+    const ix = g.index!.array as Uint32Array | Uint16Array;
+    for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+  }
+  return g;
+}
+
+export class Statics {
+  private entries = new Map<THREE.Object3D, Entry>();
+  private tiles = new Map<string, Tile>();
+  private checkT = 0;
+  private readonly inv = new THREE.Matrix4();
+
+  constructor(private parent: THREE.Object3D) {}
+
+  /** Register an object (and everything under it) as static scenery. Call once it is placed in `parent`'s tree. */
+  add(root: THREE.Object3D): void {
+    if (this.entries.has(root)) return;
+    root.updateWorldMatrix(true, false);
+    const e = root.matrixWorld.elements;
+    const cx = Math.floor(e[12] / TILE), cz = Math.floor(e[14] / TILE), key = `${cx},${cz}`;
+    let tile = this.tiles.get(key);
+    if (!tile) {
+      tile = { entries: new Set(), dirty: false, hi: new THREE.Group(), lo: new THREE.Group(), cx, cz };
+      tile.lo.visible = false;
+      this.parent.add(tile.hi, tile.lo);
+      this.tiles.set(key, tile);
+    }
+    const entry: Entry = { root, tile, sig: new Float32Array(root.matrixWorld.elements), vis: false, still: 0, merged: [] };
+    tile.entries.add(entry);
+    this.entries.set(root, entry);
+  }
+
+  /** Watch for changes, rebuild what changed, and pick each tile's version for this camera. Once a frame. */
+  update(dt: number, cam: THREE.Vector3): void {
+    this.checkT += dt;
+    if (this.checkT >= 0.25) {
+      const step = this.checkT;
+      this.checkT = 0;
+      for (const en of this.entries.values()) this.check(en, step);
+      let budget = 3; // spread rebuilds over frames
+      for (const t of this.tiles.values()) if (t.dirty && budget-- > 0) this.rebuild(t);
+    }
+    for (const t of this.tiles.values()) {
+      const x0 = t.cx * TILE, z0 = t.cz * TILE;
+      const dx = Math.max(x0 - cam.x, 0, cam.x - x0 - TILE), dz = Math.max(z0 - cam.z, 0, cam.z - z0 - TILE);
+      const far = Math.hypot(dx, dz) > LOD_D;
+      t.hi.visible = !far;
+      t.lo.visible = far;
+    }
+  }
+
+  private attached(o: THREE.Object3D): boolean {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.parent) return true;
+    return false;
+  }
+
+  private visible(o: THREE.Object3D): boolean {
+    for (let p: THREE.Object3D | null = o; p && p !== this.parent; p = p.parent) if (!p.visible) return false;
+    return true;
+  }
+
+  private check(en: Entry, step: number): void {
+    if (!this.attached(en.root)) {
+      this.release(en);
+      en.tile.entries.delete(en);
+      this.entries.delete(en.root);
+      en.tile.dirty = true;
+      return;
+    }
+    const m = en.root.matrixWorld.elements, vis = this.visible(en.root);
+    let same = vis === en.vis;
+    for (let i = 0; i < 16 && same; i++) if (Math.abs(m[i] - en.sig[i]) > 1e-5) same = false;
+    if (!same) {
+      en.sig.set(m);
+      en.vis = vis;
+      en.still = 0;
+      if (en.merged.length) en.tile.dirty = true; // take it back out of the merge
+      return;
+    }
+    const was = en.still;
+    en.still += step;
+    if (vis && !en.merged.length && was < SETTLE && en.still >= SETTLE) en.tile.dirty = true;
+  }
+
+  /** Give an entry's meshes back to the cameras. */
+  private release(en: Entry): void {
+    for (const m of en.merged) m.layers.mask = m.userData.statMask ?? 1;
+    en.merged = [];
+  }
+
+  private rebuild(t: Tile): void {
+    t.dirty = false;
+    for (const g of [t.hi, t.lo]) {
+      for (const c of g.children) (c as THREE.Mesh).geometry.dispose();
+      g.clear();
+    }
+    this.inv.copy(this.parent.matrixWorld).invert();
+    type Bucket = { flat: boolean; side: THREE.Side; cast: boolean; hi: THREE.BufferGeometry[]; lo: THREE.BufferGeometry[] };
+    const buckets = new Map<string, Bucket>();
+    const world = new THREE.Matrix4();
+    for (const en of t.entries) {
+      this.release(en);
+      if (!en.vis || en.still < SETTLE) continue;
+      en.root.updateWorldMatrix(true, true);
+      en.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || !this.visible(m) || !mergeable(m)) return;
+        const mat = m.material as THREE.MeshLambertMaterial;
+        const key = `${mat.flatShading}${mat.side}${m.castShadow}`;
+        let b = buckets.get(key);
+        if (!b) { b = { flat: mat.flatShading, side: mat.side, cast: m.castShadow, hi: [], lo: [] }; buckets.set(key, b); }
+        world.multiplyMatrices(this.inv, m.matrixWorld);
+        const vcol = mat.vertexColors;
+        b.hi.push(piece(m.geometry, world, mat.color, vcol));
+        const lo = m.geometry.userData.lo as THREE.BufferGeometry | undefined;
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        const r = m.geometry.boundingSphere!.radius * world.getMaxScaleOnAxis();
+        if (lo || r >= TINY) b.lo.push(piece(lo ?? m.geometry, world, mat.color, vcol));
+        m.userData.statMask ??= m.layers.mask;
+        m.layers.set(HIDDEN);
+        en.merged.push(m);
+      });
+    }
+    for (const b of buckets.values()) {
+      for (const [list, group] of [[b.hi, t.hi], [b.lo, t.lo]] as const) {
+        if (!list.length) continue;
+        const geo = mergeGeometries(list, false);
+        for (const g of list) g.dispose();
+        if (!geo) continue;
+        geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, mergedMat(b.flat, b.side));
+        mesh.castShadow = b.cast;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+  }
+
+  /** Counts for checking the batcher from the console. */
+  stats(): { tiles: number; objects: number; merged: number; meshes: number } {
+    let merged = 0, meshes = 0;
+    for (const en of this.entries.values()) if (en.merged.length) merged++;
+    for (const t of this.tiles.values()) meshes += t.hi.children.length + t.lo.children.length;
+    return { tiles: this.tiles.size, objects: this.entries.size, merged, meshes };
+  }
+}

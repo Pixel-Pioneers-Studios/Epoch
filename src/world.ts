@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { heightAt, mulberry32, smoothstep, vnoise, MEADOW, FLINT_AREA, ORE_AREA } from './noise';
+import { heightAt, mulberry32, smoothstep, vnoise, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL } from './noise';
 import * as M from './models';
+import { Statics } from './statics';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export interface Collider { x: number; z: number; r: number }
 export type PickKind = 'stick' | 'grass' | 'flint' | 'grain' | 'clay' | 'ore';
@@ -32,23 +34,55 @@ export class World {
   readonly meadow = new THREE.Vector3(MEADOW.x, 0, MEADOW.z);
   readonly flintArea = new THREE.Vector3(FLINT_AREA.x, 0, FLINT_AREA.z);
   readonly oreArea = new THREE.Vector3(ORE_AREA.x, 0, ORE_AREA.z);
+  readonly steppe = new THREE.Vector3(STEPPE.x, 0, STEPPE.z);
+  readonly lake = new THREE.Vector3(LAKE.x, WATER_Y, LAKE.z);
+  /** Colliders bucketed into 8 m cells, so a big world stays cheap to walk around in. */
+  private grid = new Map<number, Collider[]>();
 
   private rng = mulberry32(2879);
 
+  /** Static scenery merged per tile (trees, rocks, bushes here; the town's buildings from game.ts). */
+  readonly statics: Statics;
+
   constructor(private scene: THREE.Object3D) {
-    for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea, this.oreArea]) v.y = heightAt(v.x, v.z);
+    this.statics = new Statics(scene);
+    for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea, this.oreArea, this.steppe]) v.y = heightAt(v.x, v.z);
     this.buildTerrain();
     this.buildCave();
     this.scatter();
+    this.scatterWilds();
+    this.buildLake();
   }
 
-  private place(obj: THREE.Object3D, x: number, z: number, sink = 0): void {
+  private cell(x: number, z: number): number { return (Math.floor(x / 8) + 512) * 4096 + (Math.floor(z / 8) + 512); }
+
+  private addCollider(c: Collider): void {
+    this.colliders.push(c);
+    const k = this.cell(c.x, c.z);
+    const list = this.grid.get(k);
+    if (list) list.push(c); else this.grid.set(k, [c]);
+  }
+
+  /** Every collider whose centre is within `reach` (plus one cell) of (x, z). */
+  private *near(x: number, z: number, reach: number): Generator<Collider> {
+    const x0 = Math.floor((x - reach) / 8), x1 = Math.floor((x + reach) / 8);
+    const z0 = Math.floor((z - reach) / 8), z1 = Math.floor((z + reach) / 8);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const list = this.grid.get((cx + 512) * 4096 + (cz + 512));
+        if (list) yield* list;
+      }
+    }
+  }
+
+  private place(obj: THREE.Object3D, x: number, z: number, sink = 0, fixed = false): void {
     obj.position.set(x, heightAt(x, z) - sink, z);
     this.scene.add(obj);
+    if (fixed) this.statics.add(obj);
   }
 
   private buildTerrain(): void {
-    const geo = new THREE.PlaneGeometry(220, 220, 110, 110);
+    const geo = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2, 200, 200);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors: number[] = [];
@@ -56,6 +90,8 @@ export class World {
     const grass = new THREE.Color(0x5f8a3a), grass2 = new THREE.Color(0x4d7a33);
     const dry = new THREE.Color(0xb3a450), dirt = new THREE.Color(0x8b7150);
     const stone = new THREE.Color(0x8c8478), rock = new THREE.Color(0x857d72);
+    const steppe = new THREE.Color(0xa89c52), sand = new THREE.Color(0xc2b38a), mud = new THREE.Color(0x5e5a48);
+    const snow = new THREE.Color(0xe8ecef), pine = new THREE.Color(0x3f6a34);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const y = heightAt(x, z);
@@ -64,7 +100,12 @@ export class World {
       c.lerp(dry, 1 - smoothstep(10, 22, Math.hypot(x - MEADOW.x, z - MEADOW.z)));
       c.lerp(stone, 1 - smoothstep(5, 11, Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z)));
       c.lerp(dirt, 1 - smoothstep(5, 13, Math.hypot(x, z - 1)));
+      c.lerp(pine, smoothstep(0.55, 0.8, vnoise(x * 0.018 + 40, z * 0.018)) * smoothstep(100, 125, Math.hypot(x, z)) * 0.7);
+      c.lerp(steppe, 1 - smoothstep(STEPPE.r * 0.6, STEPPE.r + 18, Math.hypot(x - STEPPE.x, z - STEPPE.z)));
       c.lerp(rock, smoothstep(5, 11, y));
+      c.lerp(sand, 1 - smoothstep(WATER_Y + 0.5, WATER_Y + 1.1, y));
+      c.lerp(mud, 1 - smoothstep(WATER_Y - 1.2, WATER_Y - 0.2, y));
+      c.lerp(snow, smoothstep(30, 40, y + vnoise(x * 0.2, z * 0.2) * 4));
       colors.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -76,8 +117,8 @@ export class World {
 
   private buildCave(): void {
     const cave = M.makeCave(this.rng);
-    this.place(cave, this.cavePos.x, this.cavePos.z - 1.2, 0.3);
-    for (let i = -3; i <= 3; i++) this.colliders.push({ x: i * 1.3, z: this.cavePos.z - 2, r: 1.2 });
+    this.place(cave, this.cavePos.x, this.cavePos.z - 1.2, 0.3, true);
+    for (let i = -3; i <= 3; i++) this.addCollider({ x: i * 1.3, z: this.cavePos.z - 2, r: 1.2 });
   }
 
   /** True when (x,z) is free for a new object of radius r. */
@@ -87,7 +128,8 @@ export class World {
     if (Math.hypot(x - MEADOW.x, z - MEADOW.z) < (opts.meadow ?? 0)) return false;
     if (Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z) < (opts.flint ?? 0)) return false;
     if (Math.hypot(x, z) > 92) return false;
-    for (const c of this.colliders) if (Math.hypot(c.x - x, c.z - z) < c.r + r + 0.6) return false;
+    if (Math.hypot(x - ARRIVAL.x, z - ARRIVAL.z) < 13) return false;
+    for (const c of this.near(x, z, r + 9)) if (Math.hypot(c.x - x, c.z - z) < c.r + r + 0.6) return false;
     return true;
   }
 
@@ -98,8 +140,8 @@ export class World {
     // forest to the north-east, plus scattered trees
     const tryTree = (x: number, z: number) => {
       if (!this.free(x, z, 0.6, avoid)) return;
-      this.place(M.makeTree(rng), x, z);
-      this.colliders.push({ x, z, r: 0.55 });
+      this.place(M.makeTree(rng), x, z, 0, true);
+      this.addCollider({ x, z, r: 0.55 });
       this.trees.push(new THREE.Vector3(x, heightAt(x, z), z));
     };
     for (let i = 0; i < 260 && this.trees.length < 85; i++) {
@@ -117,13 +159,13 @@ export class World {
       const x = (rng() - 0.5) * 170, z = (rng() - 0.5) * 170;
       const s = 0.5 + rng() * 1.3;
       if (!this.free(x, z, s, { meadow: 12 })) continue;
-      this.place(M.makeRock(rng, s), x, z, s * 0.2);
-      this.colliders.push({ x, z, r: s * 0.9 });
+      this.place(M.makeRock(rng, s), x, z, s * 0.2, true);
+      this.addCollider({ x, z, r: s * 0.9 });
     }
     for (let i = 0; i < 90; i++) {
       const x = (rng() - 0.5) * 170, z = (rng() - 0.5) * 170;
       if (Math.hypot(x, z) < 9) continue;
-      this.place(M.makeBush(rng), x, z);
+      this.place(M.makeBush(rng), x, z, 0, true);
     }
 
     // camp dressing: hide bedding and bones near the cave
@@ -131,7 +173,7 @@ export class World {
       const hide = M.mesh(new THREE.BoxGeometry(1.6, 0.06, 1.1), [0x8a6239, 0x6e4a2e][i % 2]);
       const x = -5 + i * 3.3, z = this.cavePos.z + 3.5 + (i % 2);
       hide.rotation.y = rng() - 0.5;
-      this.place(hide, x, z, -0.03);
+      this.place(hide, x, z, -0.03, true);
     }
 
     // pickups
@@ -150,8 +192,155 @@ export class World {
       const x = FLINT_AREA.x + Math.cos(a) * r, z = FLINT_AREA.z + Math.sin(a) * r;
       const f = M.makeFlintRock(rng);
       this.addPickup('flint', f.root, x, z, 2, f.shards);
-      this.colliders.push({ x, z, r: 0.7 });
+      this.addCollider({ x, z, r: 0.7 });
     }
+  }
+
+  /**
+   * Everything past the valley rim: pine and broadleaf forests, boulders, scrub, the grassland's tall grass
+   * and standing stones. All instanced (a handful of draw calls for thousands of objects).
+   */
+  private scatterWilds(): void {
+    const rng = mulberry32(1879);
+    // Props are the light `_lo` Blender meshes (art/build_props.py); `col` multiplies their baked colours.
+    type Inst = { geo: THREE.BufferGeometry; mats: THREE.Matrix4[]; cols: THREE.Color[] };
+    const kinds: Record<string, Inst> = {};
+    const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+    const put = (k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, col: number, rot = 0) => {
+      q.setFromEuler(e.set(0, rot, 0));
+      const kind = (kinds[k] ??= { geo: M.propGeo(k), mats: [], cols: [] });
+      kind.mats.push(new THREE.Matrix4().compose(v.set(x, y, z), q, sc.set(sx, sy, sz)));
+      kind.cols.push(new THREE.Color(col));
+    };
+    const VARY = [0xffffff, 0xe8f0e0, 0xf6f0d8, 0xdce8dc, 0xfff4e4, 0xd8e0d0];
+    const vary = () => VARY[Math.floor(rng() * VARY.length)];
+    const steppeD = (x: number, z: number) => Math.hypot(x - STEPPE.x, z - STEPPE.z);
+    const lakeD = (x: number, z: number) => Math.hypot(x - LAKE.x, z - LAKE.z);
+    const occupied: { x: number; z: number; r: number }[] = [];
+    const clear = (x: number, z: number, r: number) => occupied.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + r);
+
+    let trees = 0;
+    for (let i = 0; i < 9000 && trees < 1500; i++) {
+      const a = rng() * Math.PI * 2, d = 92 + Math.sqrt(rng()) * 150;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (Math.abs(x) > WORLD_HALF - 4 || Math.abs(z) > WORLD_HALF - 4) continue;
+      // Forests are patchy: dense where the noise is high, open elsewhere.
+      const dense = vnoise(x * 0.018 + 40, z * 0.018);
+      if (rng() > smoothstep(0.35, 0.75, dense) * 0.9 + 0.04) continue;
+      if (steppeD(x, z) < STEPPE.r + 8 || lakeD(x, z) < LAKE.r + 5) continue;
+      const y = heightAt(x, z);
+      if (y > 36) continue; // bare peaks
+      if (!clear(x, z, 1.1)) continue;
+      const s = 0.85 + rng() * 0.8, sy = s * (0.85 + rng() * 0.35), rot = rng() * 6;
+      const pineChance = smoothstep(4, 18, y) * 0.6 + (dense > 0.6 ? 0.4 : 0.1);
+      const kind = rng() < pineChance ? 'pine' : 'broad';
+      put(`${kind}${Math.floor(rng() * 3)}_lo`, x, y - 0.05, z, s, sy, s, vary(), rot);
+      occupied.push({ x, z, r: 0.6 });
+      if (Math.hypot(x, z) < WORLD_R + 3) {
+        this.addCollider({ x, z, r: 0.55 * s });
+        this.trees.push(new THREE.Vector3(x, y, z));
+      }
+      trees++;
+    }
+
+    for (let i = 0; i < 500; i++) {
+      const a = rng() * Math.PI * 2, d = 95 + rng() * 140;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (lakeD(x, z) < LAKE.r + 2 || !clear(x, z, 2)) continue;
+      const s = 0.5 + rng() * (heightAt(x, z) > 12 ? 3 : 1.6);
+      const y = heightAt(x, z) - s * 0.2;
+      put(`rock${i % 4}_lo`, x, y, z, s * (1 + rng() * 0.4), s * (0.55 + rng() * 0.3), s * (1 + rng() * 0.4), [0xaca69b, 0x9c968b, 0xb9b2a5][i % 3], rng() * 6);
+      occupied.push({ x, z, r: s });
+      if (Math.hypot(x, z) < WORLD_R + 3) this.addCollider({ x, z, r: s * 0.9 });
+    }
+    // Scrub everywhere outside the valley.
+    for (let i = 0; i < 900; i++) {
+      const a = rng() * Math.PI * 2, d = 90 + rng() * 140;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (lakeD(x, z) < LAKE.r || heightAt(x, z) > 30) continue;
+      const r = 0.35 + rng() * 0.3;
+      put(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.05, z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
+    }
+    // Tall grass on the steppe, and reeds along the lake shore.
+    for (let i = 0; i < 1400; i++) {
+      const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (STEPPE.r + 12);
+      const x = STEPPE.x + Math.cos(a) * d, z = STEPPE.z + Math.sin(a) * d;
+      const s = 0.7 + rng() * 0.7;
+      put(`grass${i % 2}_lo`, x, heightAt(x, z), z, s, s, s, [0xffffff, 0xeae2c8, 0xd8dcb0][i % 3], rng() * 6);
+    }
+    for (let i = 0; i < 260; i++) {
+      const a = rng() * Math.PI * 2, d = LAKE.r - 2 + rng() * 4;
+      const x = LAKE.x + Math.cos(a) * d, z = LAKE.z + Math.sin(a) * d;
+      const s = 1 + rng() * 0.8;
+      put('reed_lo', x, Math.max(heightAt(x, z), WATER_Y - 0.6), z, s * 0.8, s * 1.2, s * 0.8, VARY[i % 3], rng() * 6);
+    }
+
+    // Bake everything into one mesh per 80 m tile, so cameras and shadow maps cull whole tiles they can't see.
+    // (One instanced mesh across the map can't be culled, and every shadow pass would draw all of it.)
+    const TILE = 80;
+    const tiles = new Map<string, { solid: THREE.BufferGeometry[]; grass: THREE.BufferGeometry[] }>();
+    const p = new THREE.Vector3();
+    for (const [name, k] of Object.entries(kinds)) {
+      const base = k.geo;
+      const isGrass = /^(grass|reed)/.test(name);
+      k.mats.forEach((m, i) => {
+        p.setFromMatrixPosition(m);
+        const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
+        let t = tiles.get(key);
+        if (!t) tiles.set(key, (t = { solid: [], grass: [] }));
+        const g = base.clone().applyMatrix4(m);
+        const col = g.attributes.color as THREE.BufferAttribute, c = k.cols[i];
+        for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * c.r, col.getY(j) * c.g, col.getZ(j) * c.b);
+        (isGrass ? t.grass : t.solid).push(g);
+      });
+    }
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    for (const t of tiles.values()) {
+      for (const [list, shadow] of [[t.solid, true], [t.grass, false]] as const) {
+        if (!list.length) continue;
+        const merged = mergeGeometries(list);
+        list.forEach((g) => g.dispose());
+        const m = new THREE.Mesh(merged, shadow ? mat : grassMat);
+        m.castShadow = shadow;
+        m.receiveShadow = true;
+        this.scene.add(m);
+      }
+    }
+
+
+    // Standing stones on the grassland: something to walk toward.
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2, x = STEPPE.x + 6 + Math.cos(a) * 7, z = STEPPE.z - 14 + Math.sin(a) * 7;
+      const st = M.mesh(new THREE.BoxGeometry(1.1, 3.6 + rng() * 1.4, 0.7), 0x8c867c);
+      st.rotation.set((rng() - 0.5) * 0.12, a, (rng() - 0.5) * 0.12);
+      this.place(st, x, z, -1.6, true);
+      this.addCollider({ x, z, r: 0.8 });
+    }
+    // Sticks and flint out in the wilds too.
+    for (let i = 0; i < 18; i++) {
+      const a = rng() * Math.PI * 2, d = 96 + rng() * 80;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (!this.isClear(x, z, 1) || lakeD(x, z) < LAKE.r + 2) continue;
+      this.addPickup('stick', M.makeStickPile(rng), x, z, 2);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = 0.4 + i * 1.3, x = LAKE.x + Math.cos(a) * (LAKE.r + 5), z = LAKE.z + Math.sin(a) * (LAKE.r + 5);
+      const f = M.makeFlintRock(rng);
+      this.addPickup('flint', f.root, x, z, 3, f.shards);
+      this.addCollider({ x, z, r: 0.7 });
+    }
+  }
+
+  private buildLake(): void {
+    const water = new THREE.Mesh(
+      new THREE.CircleGeometry(LAKE.r + 17, 64),
+      new THREE.MeshPhongMaterial({ color: 0x3f7f9a, transparent: true, opacity: 0.82, shininess: 90, specular: 0x9fd0ea, depthWrite: false }),
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(LAKE.x, WATER_Y, LAKE.z);
+    water.receiveShadow = true;
+    this.scene.add(water);
   }
 
   /** Epoch II: wild grain around the meadow's edge and clay by the rocks to the west. */
@@ -186,7 +375,7 @@ export class World {
       if (!this.isClear(x, z, 1.1)) continue;
       const o = M.makeOreRock(rng);
       this.addPickup('ore', o.root, x, z, 2, o.shards);
-      this.colliders.push({ x, z, r: 0.75 });
+      this.addCollider({ x, z, r: 0.75 });
       n++;
     }
   }
@@ -234,36 +423,39 @@ export class World {
         p.z += (dz / d) * (min - d);
       }
     };
-    for (const c of this.colliders) if (Math.abs(c.x - p.x) < 4 && Math.abs(c.z - p.z) < 4) push(c);
+    for (const c of this.near(p.x, p.z, 9)) push(c);
     if (this.fireCollider) push(this.fireCollider);
+    // Wade in up to the knees, no further.
+    const lx = p.x - LAKE.x, lz = p.z - LAKE.z, ld = Math.hypot(lx, lz), shore = LAKE.r - 1.5;
+    if (ld < shore && ld > 1e-4) {
+      p.x = LAKE.x + (lx / ld) * shore;
+      p.z = LAKE.z + (lz / ld) * shore;
+    }
     const d = Math.hypot(p.x, p.z);
-    if (d > 84) {
-      p.x *= 84 / d;
-      p.z *= 84 / d;
+    if (d > WORLD_R) {
+      p.x *= WORLD_R / d;
+      p.z *= WORLD_R / d;
     }
   }
 
   /** True when (x,z) is inside a tree, rock, hut or the cave mouth, so the camera should stop short of it. */
   blocksView(x: number, z: number): boolean {
-    for (const c of this.colliders) {
-      if (Math.abs(c.x - x) > 4 || Math.abs(c.z - z) > 4) continue;
-      if (Math.hypot(c.x - x, c.z - z) < c.r * 0.85) return true;
-    }
+    for (const c of this.near(x, z, 9)) if (Math.hypot(c.x - x, c.z - z) < c.r * 0.85) return true;
     return false;
   }
 
   /** True when nothing solid sits within r of (x,z). Used to place huts and walls. */
   isClear(x: number, z: number, r: number): boolean {
-    if (Math.hypot(x, z) > 80) return false;
+    if (Math.hypot(x, z) > WORLD_R - 4) return false;
     if (Math.hypot(x - this.cavePos.x, z - this.cavePos.z) < 7 + r) return false;
-    for (const c of this.colliders) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return false;
+    for (const c of this.near(x, z, r + 9)) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return false;
     for (const c of this.soft) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return false;
     if (this.fireCollider && Math.hypot(this.fireCollider.x - x, this.fireCollider.z - z) < 4 + r) return false;
     return true;
   }
 
   block(x: number, z: number, r: number): void {
-    this.colliders.push({ x, z, r });
+    this.addCollider({ x, z, r });
   }
 
   /** Permanently remove pickups that something was built on top of. */

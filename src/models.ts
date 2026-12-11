@@ -32,6 +32,8 @@ function glow(geo: THREE.BufferGeometry, color: number, opacity = 1): THREE.Mesh
 
 export interface HumanRig {
   root: THREE.Group;
+  /** Inside root: animateHuman moves it for the gait's rise and fall and to kneel, so callers can keep setting root. */
+  body: THREE.Group;
   /** Hip pivots. */
   legL: THREE.Group;
   legR: THREE.Group;
@@ -44,6 +46,9 @@ export interface HumanRig {
   kneeR: THREE.Group;
   elbowL: THREE.Group;
   elbowR: THREE.Group;
+  /** Ankles: positive x points the toes down. */
+  footL: THREE.Group;
+  footR: THREE.Group;
   chest: THREE.Group;
   head: THREE.Group;
   seed: number;
@@ -88,6 +93,8 @@ const protos = new Map<ProtoName, THREE.Object3D>();
 export async function loadCharacters(): Promise<void> {
   const [{ GLTFLoader }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js')]);
   const loader = new GLTFLoader();
+  // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py).
+  const props = Promise.all([loadProps(loader, 'props.glb'), loadProps(loader, 'structures.glb')]);
   await Promise.all(PROTOS.map(async (n) => {
     const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`);
     g.scene.traverse((o) => {
@@ -99,7 +106,80 @@ export async function loadCharacters(): Promise<void> {
     });
     protos.set(n, g.scene);
   }));
+  await props;
+  // Each full prop knows its light version (`pine0_hi` -> `pine0_lo`, `house0` -> `house0_lo`) for far tiles (statics.ts).
+  for (const [name, geo] of propGeos) {
+    if (name.endsWith('_lo')) continue;
+    const lo = propGeos.get(name.replace(/_hi$/, '') + '_lo');
+    if (lo) geo.userData.lo = lo;
+  }
 }
+
+/* ---------------------------------------------------------------- props (art/build_props.py) */
+
+/**
+ * Props built in Blender (see the two scripts named in loadCharacters), as named meshes, e.g. `pine0_hi`, `broad2_lo`, `rock1_hi`, `bush0_hi`, `grass1_lo`,
+ * `reed_lo`, `sticks0_hi`, `flake0`, `crystal0`. `_hi` for single props in the valley, `_lo` for the wilds.
+ * Geometry is cleaned to position / normal / colour (float RGB, AO and paint baked in) / index, and shared.
+ */
+const propGeos = new Map<string, THREE.BufferGeometry>();
+
+async function loadProps(loader: { loadAsync(url: string): Promise<{ scene: THREE.Object3D }> }, file: string): Promise<void> {
+  const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}`);
+  g.scene.updateMatrixWorld(true);
+  g.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const src = m.geometry;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', src.attributes.position.clone());
+    geo.setAttribute('normal', src.attributes.normal.clone());
+    const c = src.attributes.color as THREE.BufferAttribute | undefined;
+    const n = src.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = c ? c.getX(i) : 1; col[i * 3 + 1] = c ? c.getY(i) : 1; col[i * 3 + 2] = c ? c.getZ(i) : 1;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (src.index) geo.setIndex(src.index.clone());
+    geo.applyMatrix4(m.matrixWorld);
+    // Rocks and shards are used as centred blobs (cave arches, fire rings), like the shapes they replace.
+    if (/^rock/.test(m.name)) { geo.computeBoundingBox(); const b = geo.boundingBox!; geo.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2); }
+    geo.computeBoundingSphere();
+    geo.userData.shared = true;
+    propGeos.set(m.name, geo);
+  });
+}
+
+/** A prop's geometry by name (see loadProps). Shared: clone before changing it. */
+export function propGeo(name: string): THREE.BufferGeometry {
+  const g = propGeos.get(name);
+  if (!g) throw new Error('missing prop ' + name);
+  return g;
+}
+
+const propMats = new Map<string, THREE.MeshLambertMaterial>();
+/** Vertex-coloured material for props; `tint` multiplies the baked colours. */
+export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = false): THREE.MeshLambertMaterial {
+  const c = new THREE.Color(tint);
+  const key = c.getHexString() + (doubleSide ? 'd' : '');
+  let m = propMats.get(key);
+  if (!m) {
+    m = new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide });
+    propMats.set(key, m);
+    sharedMats.add(m);
+  }
+  return m;
+}
+
+function prop(name: string, tint: number | THREE.Color = 0xffffff, doubleSide = false): THREE.Mesh {
+  const m = new THREE.Mesh(propGeo(name), propMat(tint, doubleSide));
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+/** A few near-white multipliers so copies of the same prop don't all match. */
+const VARY = [0xffffff, 0xeef2e4, 0xf6f0dc, 0xe2eae0, 0xfff6e8];
 
 /** Colours for parts that are not tinted per character. */
 const BASE: Record<string, number> = {
@@ -126,6 +206,35 @@ function charMat(name: string, tint: THREE.Color | number): THREE.Material {
   return m;
 }
 
+/* ---------------------------------------------------------------- character distance versions */
+
+interface LodPair { hi: THREE.Mesh; lo: THREE.Mesh }
+const lodRigs = new Set<{ root: THREE.Object3D; pairs: LodPair[]; far: boolean }>();
+/** Characters further than this from the camera draw their `_lo` parts (with a little hysteresis). */
+const LOD_FAR = 24, LOD_NEAR = 21;
+
+/** Swap characters between their full and light parts by distance. Call once a frame before rendering. */
+export function updateLods(cam: THREE.Vector3): void {
+  for (const r of lodRigs) {
+    if (!r.root.parent) continue;
+    const e = r.root.matrixWorld.elements;
+    const d = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z);
+    const far = r.far ? d > LOD_NEAR : d > LOD_FAR;
+    if (far === r.far) continue;
+    r.far = far;
+    for (const p of r.pairs) { p.hi.userData.far = far; showPart(p.hi, !p.hi.userData.off); }
+  }
+}
+
+/** Show or hide a character part (beard, cloak, pack...), whichever distance version is drawn. */
+function showPart(m: THREE.Mesh, on: boolean): void {
+  m.userData.off = !on;
+  const lo = m.userData.lo as THREE.Mesh | undefined;
+  const far = !!m.userData.far && !!lo;
+  m.visible = on && !far;
+  if (lo) { lo.visible = on && far; lo.material = m.material; }
+}
+
 interface Drive { proxy: THREE.Object3D; bone: THREE.Bone; rest: THREE.Quaternion; w: THREE.Quaternion; wi: THREE.Quaternion; scale: boolean }
 const _q = new THREE.Quaternion();
 
@@ -137,6 +246,7 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
   const model = cloneSkinned(protos.get(name)!);
   body.add(model);
   const meshes: Record<string, THREE.Mesh> = {};
+  const los: Record<string, THREE.Mesh> = {};
   model.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
@@ -144,8 +254,19 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
     m.material = charMat(mn, tints[mn] ?? BASE[mn] ?? 0xffffff);
     m.castShadow = true;
     m.receiveShadow = true;
-    meshes[m.name] = m;
+    if (m.name.endsWith('_lo')) los[m.name.slice(0, -3)] = m;
+    else meshes[m.name] = m;
   });
+  // Distance versions (art/build_models.py add_lods): `body_lo` stands in for `body` far from the camera.
+  const pairs: LodPair[] = [];
+  for (const [n, lo] of Object.entries(los)) {
+    const hi = meshes[n];
+    if (!hi) { lo.visible = false; continue; }
+    hi.userData.lo = lo;
+    lo.visible = false;
+    pairs.push({ hi, lo });
+  }
+  if (pairs.length) lodRigs.add({ root, pairs, far: false });
   model.updateMatrixWorld(true);
   const drives: Drive[] = [];
   const bones: Record<string, THREE.Bone> = {};
@@ -204,55 +325,584 @@ function cloneSkinned(source: THREE.Object3D): THREE.Object3D {
   return clone;
 }
 
-export function makeHuman(o: { skin: number; fur: number; hair: number; traveler?: boolean; beard?: boolean; female?: boolean; scale?: number }): HumanRig {
+/**
+ * `coat`, `pants`, `glow` re-dress the traveler model (the intro's soldiers, technicians and civilians);
+ * `pack: false` takes its pack off; `helmet` puts a helmet of that colour on.
+ */
+export function makeHuman(o: {
+  skin: number; fur: number; hair: number; traveler?: boolean; beard?: boolean; female?: boolean; scale?: number;
+  coat?: number; pants?: number; glow?: number; pack?: boolean; helmet?: number;
+}): HumanRig {
   const seed = ++humanSeed * 1.37;
   const name: ProtoName = o.traveler ? 'traveler' : o.female ? 'tribe_f' : 'tribe_m';
   const map = {
-    legL: 'thigh.L', legR: 'thigh.R', kneeL: 'shin.L', kneeR: 'shin.R',
+    legL: 'thigh.L', legR: 'thigh.R', kneeL: 'shin.L', kneeR: 'shin.R', footL: 'foot.L', footR: 'foot.R',
     armL: 'upperarm.L', armR: 'upperarm.R', elbowL: 'forearm.L', elbowR: 'forearm.R',
     chest: 'spine', head: 'head', hand: 'hand.R',
   };
-  const inst = instance(name, { skin: o.skin, hair: o.hair, fur: o.fur || 0x6e4a2e }, map, ['chest']);
-  if (inst.meshes.beard) inst.meshes.beard.visible = !!o.beard;
-  if (inst.meshes.cloak) inst.meshes.cloak.visible = false;
+  const tints: Record<string, number> = { skin: o.skin, hair: o.hair, fur: o.fur || 0x6e4a2e };
+  if (o.coat !== undefined) tints.coat = o.coat;
+  if (o.pants !== undefined) tints.pants = o.pants;
+  if (o.glow !== undefined) tints.glow = o.glow;
+  const inst = instance(name, tints, map, ['chest']);
+  if (o.pack === false) for (const n of ['pack', 'packglow', 'roll']) if (inst.meshes[n]) showPart(inst.meshes[n], false);
+  if (o.helmet !== undefined) {
+    const h = inst.mount('head', new THREE.Vector3(0, 0.13, -0.01));
+    const shell = mesh(new THREE.SphereGeometry(0.15, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), o.helmet);
+    shell.scale.set(1.05, 0.85, 1.15);
+    h.add(shell);
+  }
+  if (inst.meshes.beard) showPart(inst.meshes.beard, !!o.beard);
+  if (inst.meshes.cloak) showPart(inst.meshes.cloak, false);
   const P = inst.proxies;
-  const hand = inst.mount('hand', new THREE.Vector3(0, -0.075, 0.035));
+  // Held items sit on a grip inside the hand mount, so actions can turn a spear's point forward or a digging stick down.
+  const hand = new THREE.Group();
+  inst.mount('hand', new THREE.Vector3(0, -0.075, 0.035)).add(hand);
   if (o.scale) inst.root.scale.setScalar(o.scale);
   return {
-    root: inst.root, legL: P.legL, legR: P.legR, kneeL: P.kneeL, kneeR: P.kneeR, armL: P.armL, armR: P.armR,
-    elbowL: P.elbowL, elbowR: P.elbowR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak,
+    root: inst.root, body: inst.body, legL: P.legL, legR: P.legR, kneeL: P.kneeL, kneeR: P.kneeR, armL: P.armL, armR: P.armR,
+    elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak,
   };
 }
 
 /** Wrap a tribe member in a scraped-hide cloak (the hide-worker's lesson). */
 export function addCloak(r: HumanRig, color = 0x8a6a48): void {
   if (!r.cloak) return;
-  r.cloak.visible = true;
   r.cloak.material = charMat('cloak', color);
+  showPart(r.cloak, true);
 }
 
-/** Walk cycle. `amt` 0..1 blends from idle to walking; `work` > 0 plays a striking/working motion. */
-export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, work = 0): void {
-  const k = Math.min(1, dt * 12);
+/* ---------------------------------------------------------------- human animation */
+
+/**
+ * What a figure is doing with their hands while `work` > 0. Each has its own motion; the ones that kneel or
+ * squat only fold the legs while the figure stands still (on the move, the gait keeps the legs).
+ */
+export type Act =
+  | 'strike' | 'flint' | 'dig' | 'sow' | 'reap' | 'gather' | 'knap' | 'carve' | 'scrape' | 'grind' | 'cook'
+  | 'write' | 'pump' | 'hammer' | 'build' | 'mold' | 'toss' | 'pull' | 'orate' | 'eat';
+
+/**
+ * `crouch` (0..1) folds the legs and leans in for stalking; `air` (0..1) tucks the legs mid-jump;
+ * `run` (0..1) blends the walk into the sprint cycle; `act` says what `work` is (default 'strike').
+ * `throwP`, `stabP`, `swingP` are a one-shot's progress 0..1 (leave them out when it isn't playing);
+ * `hit` (0..1) recoils from a blow; `tired` (0..1) is out of breath: hands on knees when standing still.
+ * The caller lowers the root for a crouch (see CROUCH_DROP); everything else moves `body`.
+ */
+export interface Pose {
+  crouch?: number; air?: number; run?: number; act?: Act;
+  throwP?: number; stabP?: number; swingP?: number; hit?: number; tired?: number;
+}
+export const CROUCH_DROP = 0.42;
+
+/** Joint targets for one frame. Signs: negative x swings a thigh, arm or forearm forward; positive bends a knee or leans the chest. */
+interface Tg {
+  legL: number; legR: number; kneeL: number; kneeR: number;
+  armL: number; armR: number; elbowL: number; elbowR: number; armLz: number; armRz: number;
+  chest: number; chestY: number; headX: number; grip: number; drop: number;
+  /** Ankles (relative to the shin) and the whole body's lean from the feet. */
+  footL: number; footR: number; lean: number;
+}
+type Part = Partial<Tg>;
+const LEG_KEYS = new Set<keyof Tg>(['legL', 'legR', 'kneeL', 'kneeR', 'drop', 'footL', 'footR', 'lean']);
+
+interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number }
+const animStates = new WeakMap<HumanRig, AnimState>();
+
+const TAU = Math.PI * 2;
+const sm = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
+const wrapPi = (a: number) => a - TAU * Math.round(a / TAU);
+
+/** Periodic Catmull-Rom through [phase, value] keys (phases 0..1, ascending). */
+function cyc(k: readonly (readonly [number, number])[], u: number): number {
+  u -= Math.floor(u);
+  const n = k.length;
+  let i = n - 1;
+  for (let j = 0; j < n; j++) if (k[j][0] <= u) i = j;
+  const a = k[i], b = k[(i + 1) % n];
+  let span = b[0] - a[0];
+  if (span <= 0) span += 1;
+  let d = u - a[0];
+  if (d < 0) d += 1;
+  const f = d / span, f2 = f * f, f3 = f2 * f;
+  const p0 = k[(i - 1 + n) % n][1], p1 = a[1], p2 = b[1], p3 = k[(i + 2) % n][1];
+  return 0.5 * (2 * p1 + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (-p0 + 3 * p1 - 3 * p2 + p3) * f3);
+}
+
+/** One-shot curve through [progress, value] keys, eased between each pair and held past the ends. */
+function path(k: readonly (readonly [number, number])[], x: number): number {
+  if (x <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    if (x <= k[i][0]) return lerp(k[i - 1][1], k[i][1], sm((x - k[i - 1][0]) / (k[i][0] - k[i - 1][0])));
+  }
+  return k[k.length - 1][1];
+}
+
+/** A strike: 0 at rest, rising to 1 by `top` of each cycle, then snapping back down within `snap`. */
+function chop(u: number, top = 0.6, snap = 0.12): number {
+  u -= Math.floor(u);
+  return u < top ? sm(u / top) : 1 - sm((u - top) / snap);
+}
+
+function mixP(a: Part, b: Part, f: number): Part {
+  const o: Part = {};
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Tg>) {
+    const va = a[key], vb = b[key];
+    o[key] = va === undefined ? vb : vb === undefined ? va : lerp(va, vb, f);
+  }
+  return o;
+}
+
+/*
+ * Run cycle for one leg; phase 0 = that foot lands. The keyframes drive the swing: the foot leaves the ground up on
+ * its toes, the heel folds up under the hip, the knee drives forward and the foot reaches out, toes up, to land
+ * a little ahead under a bent knee. While the foot is down (to RUN_TOE_OFF) the leg is solved instead (see
+ * RUN_CONTACT), so the foot stays planted. The other leg runs half a cycle behind. Checked numerically for this
+ * model's legs at 9 m/s: the ball of the planted foot holds still, the runner is off the ground about half the
+ * time, and nothing sinks more than a centimetre.
+ */
+const RUN_THIGH = [[0, -0.5], [0.1, 0.05], [0.22, 0.6], [0.32, 0.5], [0.5, -0.25], [0.68, -0.9], [0.85, -0.72], [0.94, -0.5]] as const;
+const RUN_KNEE = [[0, 0.3], [0.08, 0.7], [0.22, 0.25], [0.36, 1.6], [0.5, 2.0], [0.65, 1.55], [0.8, 0.8], [0.92, 0.4]] as const;
+/** The foot's pitch to the ground (+ = toes down), not to the shin: flat through contact, up on the toes at push-off. */
+const RUN_FOOT = [[0, 0.02], [0.06, 0], [0.13, 0.05], [0.22, 0.8], [0.32, 0.7], [0.5, 0.2], [0.72, -0.15], [0.9, -0.05]] as const;
+const RUN_TOE_OFF = 0.22;
+/** Whole-body lean from the ankles at a run, on top of which the trunk bends a little further. */
+const RUN_LEAN = 0.12;
+const THIGH = 0.41, SHIN = 0.425;
+
+/** Where the ankle is for a thigh/knee pose: [depth below the hip, distance ahead of it]. */
+const ankleAt = (th: number, kn: number) =>
+  [THIGH * Math.cos(th) + SHIN * Math.cos(th + kn), -(THIGH * Math.sin(th) + SHIN * Math.sin(th + kn))] as const;
+/** The ball of the foot from the ankle (0.095 m down, 0.13 m ahead when flat), with the foot pitched `ft` toes-down. */
+const ballFrom = (ft: number) => [0.095 * Math.cos(ft) + 0.13 * Math.sin(ft), -0.095 * Math.sin(ft) + 0.13 * Math.cos(ft)] as const;
+
+/*
+ * Foot locking. The keyframes give the pose at landing (phase 0) and push-off (RUN_TOE_OFF). In between, the ball of
+ * the foot stays put on the ground while the hips travel over it, and the thigh and knee are solved to reach it
+ * (two-bone IK). The hips dip as the knee gives, then rise into a short float to the next landing.
+ */
+const RUN_CONTACT = (() => {
+  const pose = (u: number) => {
+    const a = ankleAt(cyc(RUN_THIGH, u), cyc(RUN_KNEE, u)), b = ballFrom(cyc(RUN_FOOT, u));
+    return { h: a[0] + b[0], z: a[1] + b[1] }; // ball of the foot: depth below the hip = hip height off the ground
+  };
+  const land = pose(0), push = pose(RUN_TOE_OFF);
+  return { land, push, sweep: land.z - push.z };
+})();
+/**
+ * Gait-phase radians per metre at a run (player and NPCs). While a foot is down it sweeps RUN_CONTACT.sweep back
+ * under the hips in RUN_TOE_OFF of a cycle; at this rate that takes exactly as long as the body takes to pass over it.
+ */
+export const RUN_RATE = (RUN_TOE_OFF * TAU) / RUN_CONTACT.sweep;
+
+/** Hip height off the ground at run phase `u` (either foot's: the cycle repeats every half). */
+function runHip(u: number): number {
+  const { land, push } = RUN_CONTACT, half = (u - Math.floor(u)) % 0.5;
+  if (half < RUN_TOE_OFF) {
+    const f = half / RUN_TOE_OFF;
+    return lerp(land.h, push.h, f) - 0.04 * Math.sin(f * Math.PI);
+  }
+  const f = (half - RUN_TOE_OFF) / (0.5 - RUN_TOE_OFF);
+  return lerp(push.h, land.h, f) + 0.07 * 4 * f * (1 - f);
+}
+
+/** One leg at run phase `u`: [thigh, knee, foot pitch to the ground]. */
+function runLeg(u: number): [number, number, number] {
+  u -= Math.floor(u);
+  const ft = cyc(RUN_FOOT, u);
+  if (u >= RUN_TOE_OFF) return [cyc(RUN_THIGH, u), cyc(RUN_KNEE, u), ft];
+  const { land, sweep } = RUN_CONTACT, b = ballFrom(ft);
+  const dy = runHip(u) - b[0], dz = land.z - sweep * (u / RUN_TOE_OFF) - b[1]; // the ankle, from the hip
+  const d = Math.min(Math.hypot(dy, dz), THIGH + SHIN - 1e-4);
+  const kn = Math.acos(Math.max(-1, Math.min(1, (d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN))));
+  const th = Math.atan2(-dz, dy) - Math.atan2(SHIN * Math.sin(kn), THIGH + SHIN * Math.cos(kn));
+  return [th, kn, ft];
+}
+
+/* Lower-body shapes for working on the ground (hips drop by `drop`; legs from the model: thigh 0.41 m, shin 0.425 m). */
+const KNEEL: Part = { legL: -1.6, kneeL: 1.55, legR: 0.1, kneeR: 1.75, drop: 0.45 };
+const SQUAT: Part = { legL: -1.05, kneeL: 1.95, legR: -0.95, kneeR: 1.85, drop: 0.35 };
+const STOOP: Part = { legL: -0.35, kneeL: 0.55, legR: -0.25, kneeR: 0.5, drop: 0.04 };
+
+/** Grip angle that points a held item's tip (+y on the item) at world pitch `beta`, given the arm's chain. */
+const aimGrip = (beta: number, chest: number, arm: number, elbow: number) => wrapPi(beta - chest - arm - elbow);
+/** The digging stick's point hangs from the fist (-y): keep it pointing down, `lean` forward. */
+const downGrip = (lean: number, chest: number, arm: number, elbow: number) => wrapPi(-lean - chest - arm - elbow);
+
+function digPart(w: number): Part {
+  const h = chop(w * 1.1, 0.6, 0.18); // 1 = stick raised, 0 = driven in
+  const chest = 0.15 + 0.35 * (1 - h);
+  const armR = lerp(-0.55, -1.25, h), elbowR = lerp(-0.5, -1.35, h);
+  return {
+    chest, headX: 0.25, armR, elbowR, armRz: 0.18, armL: armR + 0.05, elbowL: elbowR - 0.15, armLz: -0.3,
+    grip: downGrip(0.2, chest, armR, elbowR),
+    legL: -0.3, kneeL: 0.35 + 0.2 * (1 - h), legR: 0.15, kneeR: 0.2 + 0.15 * (1 - h), drop: 0.03 + 0.04 * (1 - h),
+  };
+}
+
+/** Pick something up off the ground: bend, reach, straighten with it. Loops every 1.4 s, alternating hands. */
+function gatherPart(w: number): Part {
+  const t = w % 1.4, left = Math.floor(w / 1.4) % 2 === 1;
+  const down = t < 0.35 ? sm(t / 0.35) : t < 0.55 ? 1 : 1 - sm((t - 0.55) / 0.3);
+  const reach = lerp(-0.5, -1.3, down), reachE = lerp(-1.6, -0.25, down);
+  const rest = lerp(0, -0.9, down), restE = -0.15 - 0.3 * down;
+  return {
+    legL: -0.75 * down, kneeL: 1.25 * down, legR: -0.55 * down, kneeR: 1.1 * down, drop: 0.14 * down,
+    chest: 0.05 + 0.95 * down, headX: 0.2 * down,
+    armR: left ? rest : reach, elbowR: left ? restE : reachE, armL: left ? reach : rest, elbowL: left ? reachE : restE,
+    armRz: left ? 0 : 0.12, armLz: left ? -0.12 : 0,
+  };
+}
+
+/** The motion of one act, `w` seconds in. */
+function actPart(act: Act, w: number, seed: number): Part {
+  const osc = (f: number, ph = 0) => Math.sin((w * f + ph) * TAU);
+  switch (act) {
+    case 'flint': {
+      // Kneel over the tinder; the right hand rakes the striker down across the stone in the left. Now and then, lean in and blow.
+      const bu = (w / 3.2) % 1, blow = bu > 0.78 ? Math.sin(((bu - 0.78) / 0.22) * Math.PI) : 0;
+      const h = chop(w * 2.4, 0.55, 0.15) * (1 - blow);
+      return {
+        ...KNEEL, chest: 0.55 + 0.3 * blow, headX: 0.25 + 0.15 * blow,
+        armL: -0.85 + 0.2 * blow, elbowL: -0.95, armLz: -0.2,
+        armR: lerp(-0.7, -1.45, h), elbowR: lerp(-0.6, -1.5, h), armRz: 0.25,
+      };
+    }
+    case 'dig':
+      return digPart(w);
+    case 'sow': {
+      // Two strokes to open the soil, then stoop and press seed in with the left hand.
+      const t = w % 3;
+      const press: Part = {
+        legL: -0.75, kneeL: 1.25, legR: -0.55, kneeR: 1.1, drop: 0.14, chest: 0.95, headX: 0.15,
+        armL: -1.2 + 0.12 * Math.sin(w * 3 * TAU), elbowL: -0.3, armLz: -0.1, armR: -0.75, elbowR: -0.6, armRz: 0.1,
+      };
+      press.grip = downGrip(0.1, press.chest!, press.armR!, press.elbowR!);
+      return mixP(digPart(Math.min(t, 1.8)), press, sm((t - 1.75) / 0.3) * (1 - sm((t - 2.75) / 0.25)));
+    }
+    case 'reap': {
+      // Stoop, grab a fistful of stalks with the left, cut through them with a sweep of the right.
+      const cut = chop(w * 1.3, 0.55, 0.2); // 1 = wound out, 0 = cut through
+      return {
+        ...STOOP, chest: 0.75, headX: 0.15,
+        armL: -1.1, elbowL: -0.5, armLz: -0.15 + 0.1 * cut,
+        armR: -1.0, elbowR: -0.6, armRz: lerp(0.35, -0.55, cut), chestY: lerp(0.15, -0.2, cut),
+      };
+    }
+    case 'gather':
+      return gatherPart(w);
+    case 'knap': {
+      // Squat with the core in the left hand; the hammerstone in the right knocks flakes off it.
+      const h = chop(w * 2.8, 0.5, 0.12);
+      return {
+        ...SQUAT, chest: 0.45, headX: 0.45, armL: -0.95, elbowL: -1.0, armLz: -0.25,
+        armR: lerp(-0.85, -1.35, h), elbowR: lerp(-0.9, -1.6, h), armRz: 0.25,
+      };
+    }
+    case 'carve': {
+      const saw = osc(2);
+      return {
+        ...KNEEL, chest: 0.65, headX: 0.35, armL: -1.05, elbowL: -0.35, armLz: -0.05,
+        armR: -1.0 + 0.22 * saw, elbowR: -0.75 - 0.45 * saw, armRz: 0.2, chestY: 0.06 * saw,
+      };
+    }
+    case 'scrape': {
+      const p = osc(1.5); // 1 = pushed out along the hide
+      return {
+        ...KNEEL, chest: 0.6 + 0.12 * p, headX: 0.3,
+        armL: -1.05 - 0.3 * p, armR: -1.05 - 0.3 * p, elbowL: -0.7 + 0.45 * p, elbowR: -0.7 + 0.45 * p, armLz: -0.2, armRz: 0.2,
+      };
+    }
+    case 'grind': {
+      // A saddle quern: the whole body rocks over the stone with each push.
+      const p = osc(1.1);
+      return {
+        ...KNEEL, chest: 0.7 + 0.2 * p, headX: 0.2,
+        armL: -1.15 - 0.2 * p, armR: -1.15 - 0.2 * p, elbowL: -0.55 + 0.35 * p, elbowR: -0.55 + 0.35 * p, armLz: -0.22, armRz: 0.22,
+      };
+    }
+    case 'cook': {
+      const turn = osc(0.35);
+      return {
+        ...SQUAT, chest: 0.3, headX: 0.15, armR: -1.45, elbowR: -0.35, armRz: 0.1 + 0.05 * turn,
+        armL: -1.2, elbowL: -0.9, armLz: -0.25, chestY: 0.05 * turn,
+      };
+    }
+    case 'write': {
+      const tap = chop(w * 3.2, 0.5, 0.15), drift = osc(0.25);
+      return {
+        chest: 0.18, headX: 0.45, armL: -0.45, elbowL: -1.45, armLz: -0.3,
+        armR: -0.55 + 0.05 * drift, elbowR: lerp(-1.35, -1.65, tap), armRz: 0.32 + 0.08 * drift,
+      };
+    }
+    case 'pump': {
+      // Two bellows bags, worked hand over hand.
+      const pl = chop(w * 1.5, 0.5, 0.25), pr = chop(w * 1.5 + 0.5, 0.5, 0.25);
+      return {
+        ...KNEEL, chest: 0.45 + 0.05 * (pl - pr), headX: 0.3,
+        armL: lerp(-0.75, -1.15, pl), elbowL: lerp(-0.25, -1.1, pl), armLz: -0.1,
+        armR: lerp(-0.75, -1.15, pr), elbowR: lerp(-0.25, -1.1, pr), armRz: 0.1,
+      };
+    }
+    case 'hammer': {
+      const h = chop(w * 1.5, 0.55, 0.12);
+      return {
+        ...KNEEL, chest: 0.35 + 0.25 * (1 - h), headX: 0.25,
+        armR: lerp(-0.75, -2.5, h), elbowR: lerp(-0.25, -1.4, h), armRz: 0.15, armL: -0.85, elbowL: -0.8, armLz: -0.2,
+      };
+    }
+    case 'build': {
+      // Lift the poles into place overhead, then wrap the hide round the frame.
+      const lift: Part = {
+        chest: -0.08, headX: -0.35, armL: -2.3 + 0.2 * osc(0.5), armR: -2.3 - 0.2 * osc(0.5), elbowL: -0.4, elbowR: -0.4,
+        armLz: -0.15, armRz: 0.15, legL: -0.2, kneeL: 0.1, legR: 0.1, kneeR: 0.05,
+      };
+      const wrap: Part = {
+        chest: 0.15, headX: 0.1, armL: -1.2 + 0.25 * osc(1), armR: -1.2 - 0.25 * osc(1), elbowL: -0.7, elbowR: -0.7,
+        armLz: -0.25 + 0.15 * osc(1, 0.25), armRz: 0.25 + 0.15 * osc(1, 0.25), chestY: 0.15 * osc(0.5), legL: 0, kneeL: 0.1, legR: 0, kneeR: 0.1,
+      };
+      const t = w % 4;
+      return mixP(lift, wrap, sm((t - 1.8) / 0.4) * (1 - sm((t - 3.7) / 0.3)));
+    }
+    case 'mold': {
+      const c = osc(0.9), s = osc(0.9, 0.25);
+      return {
+        ...KNEEL, chest: 0.6, headX: 0.35, armL: -1.05 + 0.08 * c, armLz: -0.28 + 0.06 * s, elbowL: -0.85,
+        armR: -1.05 - 0.08 * c, armRz: 0.28 + 0.06 * s, elbowR: -0.85,
+      };
+    }
+    case 'toss': {
+      // Underarm: swing back, throw forward, let go.
+      const p = (w % 1.2) / 0.7;
+      return {
+        armR: path([[0, 0], [0.3, 0.45], [0.5, -1.25], [0.75, -1.0], [1, -0.1]], p),
+        elbowR: path([[0, -0.2], [0.3, -0.5], [0.5, -0.3], [1, -0.2]], p),
+        chest: path([[0, 0.05], [0.3, 0.3], [0.55, 0.15], [1, 0.05]], p),
+        armL: path([[0, 0], [0.3, -0.3], [0.6, 0.15], [1, 0]], p),
+      };
+    }
+    case 'pull': {
+      // Bend, grab the shaft in both hands, heave it out.
+      const p = w / 0.8;
+      const arm = path([[0, -0.6], [0.35, -1.3], [0.55, -1.25], [0.8, -0.9], [1, -0.4]], p);
+      const el = path([[0, -0.3], [0.35, -0.3], [0.55, -0.4], [0.8, -1.2], [1, -0.4]], p);
+      const knee = path([[0, 0.1], [0.35, 0.6], [0.55, 0.6], [0.8, 0.1]], p);
+      return {
+        chest: path([[0, 0.1], [0.35, 0.65], [0.55, 0.7], [0.8, 0.05]], p), armL: arm, armR: arm, elbowL: el, elbowR: el,
+        armLz: -0.25, armRz: 0.25, legL: -0.35 * knee / 0.6, legR: -0.35 * knee / 0.6, kneeL: knee, kneeR: knee, drop: 0.1 * knee,
+      };
+    }
+    case 'orate': {
+      // Tablet held up in the left hand, the right hand out to the crowd.
+      const g = osc(0.45);
+      return {
+        chest: -0.05, headX: -0.12, armL: -1.0, elbowL: -1.1, armLz: -0.15,
+        armR: -0.9 + 0.25 * g, armRz: -0.45 + 0.15 * osc(0.3), elbowR: -0.5 - 0.2 * g, chestY: 0.1 * osc(0.2),
+      };
+    }
+    case 'eat': {
+      const t = (w + seed * 7) % 3.5;
+      const up = t < 0.4 ? sm(t / 0.4) : t < 1.8 ? 1 : 1 - sm((t - 1.8) / 0.4);
+      return {
+        armR: lerp(-0.25, -1.05, up), elbowR: lerp(-0.6, -2.25, up), armRz: 0.25 * up,
+        armL: -0.35, elbowL: -1.2, headX: 0.04 * Math.sin(w * 2.5 * TAU) * up,
+      };
+    }
+    case 'strike':
+    default: {
+      const h = chop(w * 1.6, 0.55, 0.12);
+      return {
+        chest: 0.15 + 0.2 * (1 - h), armR: lerp(-0.8, -2.3, h), elbowR: lerp(-0.25, -1.3, h), armRz: 0.1,
+        armL: -0.9, elbowL: -0.7, armLz: -0.15,
+      };
+    }
+  }
+}
+
+/** Javelin: the spear is already gone at 0; the arm whips through and follows on down, with a step into it. */
+function throwPart(p: number): Part {
+  const chest = path([[0, -0.15], [0.25, -0.1], [0.5, 0.35], [1, 0.1]], p);
+  const armR = path([[0, -2.55], [0.18, -2.7], [0.42, -1.2], [0.65, -0.55], [1, -0.2]], p);
+  const elbowR = path([[0, -1.2], [0.2, -1.3], [0.42, -0.25], [0.7, -0.2], [1, -0.3]], p);
+  return {
+    chest, armR, elbowR, grip: aimGrip(1.25, chest, armR, elbowR),
+    armL: path([[0, -1.35], [0.3, -1.3], [0.6, -0.4], [1, -0.2]], p), elbowL: path([[0, -0.3], [0.5, -0.9], [1, -0.4]], p),
+    armLz: path([[0, 0.1], [0.5, -0.2], [1, 0]], p), armRz: 0,
+    chestY: path([[0, -0.45], [0.2, -0.45], [0.5, 0.35], [1, 0.1]], p),
+    legL: path([[0, -0.45], [0.5, -0.5], [1, -0.2]], p), kneeL: path([[0, 0.25], [0.5, 0.35], [1, 0.15]], p),
+    legR: path([[0, 0.25], [0.5, 0.35], [1, 0.1]], p), kneeR: path([[0, 0.1], [0.5, 0.4], [1, 0.1]], p),
+  };
+}
+
+/** Two-handed thrust with the spear point forward, lunging off the front foot. */
+function stabPart(p: number): Part {
+  const chest = path([[0, 0.1], [0.25, 0], [0.45, 0.4], [0.7, 0.35], [1, 0.1]], p);
+  const armR = path([[0, -0.5], [0.25, -0.35], [0.45, -1.4], [0.65, -1.35], [1, -0.6]], p);
+  const elbowR = path([[0, -1.5], [0.25, -1.75], [0.45, -0.2], [0.65, -0.3], [1, -1.0]], p);
+  return {
+    chest, armR, elbowR, grip: aimGrip(1.75, chest, armR, elbowR),
+    armL: path([[0, -0.95], [0.25, -0.85], [0.45, -1.45], [0.65, -1.4], [1, -0.8]], p),
+    elbowL: path([[0, -1.3], [0.25, -1.5], [0.45, -0.35], [0.65, -0.4], [1, -1.0]], p),
+    armLz: path([[0, -0.2], [0.45, -0.35], [1, -0.2]], p), armRz: path([[0, 0.1], [0.45, 0.25], [1, 0.1]], p),
+    chestY: path([[0, -0.15], [0.25, -0.3], [0.45, 0.2], [1, 0]], p),
+    legL: path([[0, -0.2], [0.25, -0.25], [0.45, -0.75], [0.7, -0.7], [1, -0.2]], p), kneeL: path([[0, 0.2], [0.45, 0.75], [1, 0.2]], p),
+    legR: path([[0, 0.15], [0.45, 0.45], [1, 0.1]], p), kneeR: path([[0, 0.1], [0.45, 0.25], [1, 0.1]], p),
+    drop: path([[0, 0], [0.45, 0.1], [1, 0]], p),
+  };
+}
+
+/** A club or blade brought down overhand: wind up to 0.5, strike by 0.68, recover. */
+function swingPart(p: number): Part {
+  return {
+    armR: path([[0, -0.6], [0.5, -2.6], [0.55, -2.65], [0.68, -0.5], [0.8, -0.35], [1, -0.3]], p),
+    elbowR: path([[0, -0.6], [0.5, -1.4], [0.68, -0.2], [1, -0.4]], p),
+    armRz: path([[0, 0], [0.5, -0.25], [0.68, 0.35], [1, 0.05]], p),
+    armL: path([[0, -0.5], [0.5, -0.9], [0.68, -0.2], [1, -0.2]], p), elbowL: -0.6,
+    chestY: path([[0, 0], [0.5, -0.45], [0.68, 0.35], [1, 0.05]], p),
+    chest: path([[0, 0.05], [0.5, -0.1], [0.68, 0.45], [1, 0.1]], p),
+    legL: path([[0, 0], [0.5, -0.15], [0.68, -0.6], [1, -0.2]], p), kneeL: path([[0, 0.1], [0.68, 0.55], [1, 0.1]], p),
+    legR: path([[0, 0], [0.68, 0.35], [1, 0.05]], p), kneeR: 0.1,
+  };
+}
+
+function blend(tg: Tg, part: Part, w: number, wLegs: number): void {
+  for (const key of Object.keys(part) as (keyof Tg)[]) {
+    const f = LEG_KEYS.has(key) ? wLegs : w;
+    if (key === 'grip') tg.grip += wrapPi(part.grip! - tg.grip) * f;
+    else tg[key] = lerp(tg[key], part[key]!, f);
+  }
+}
+
+/**
+ * Pose a human for this frame. `t` is the gait phase (advance it with distance travelled); `amt` 0..1 blends from
+ * standing to the gait; `work` > 0 plays `pose.act`.
+ */
+export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, work = 0, pose: Pose = {}): void {
+  let s = animStates.get(r);
+  if (!s) {
+    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0 };
+    animStates.set(r, s);
+  }
+  const kSoft = 1 - Math.exp(-dt * 30);
+  const blendK = 1 - Math.exp(-dt * 9);
+  s.amt += (amt - s.amt) * blendK;
+  s.run += ((pose.run ?? 0) - s.run) * (1 - Math.exp(-dt * 6));
+  s.air += ((pose.air ?? 0) - s.air) * (1 - Math.exp(-dt * 14));
+  const a = s.amt, air = s.air, cr = pose.crouch ?? 0, tired = pose.tired ?? 0;
+  const R = s.run * a;
+
+  // ---- gait: the walk, with each arm swinging against the leg on its own side
+  const sw = Math.sin(t) * 0.7 * a * (1 - cr * 0.5), c = Math.cos(t);
+  const walkW = 1 - R;
+  const tg: Tg = {
+    legL: sw, legR: -sw,
+    kneeL: 0.04 + Math.max(0, -c) * a, kneeR: 0.04 + Math.max(0, c) * a,
+    armL: -sw * 0.75, armR: sw * 0.75,
+    elbowL: -0.15 - a * 0.35 - Math.max(0, sw) * 0.3, elbowR: -0.15 - a * 0.35 - Math.max(0, -sw) * 0.3,
+    armLz: 0, armRz: 0,
+    chest: a * 0.08, chestY: -0.1 * sw, headX: 0, grip: 0, footL: 0, footR: 0, lean: 0,
+    // Hips dip at double support, when the legs are spread, and rise as they pass (keeps the feet on the ground).
+    drop: (1 - Math.abs(c)) * 0.1 * a * (1 - cr * 0.5),
+  };
+  // ---- the sprint, blended in by `run`
+  if (R > 0.001) {
+    const uu = t / TAU + 0.1;
+    const [thL, knL, ftL] = runLeg(uu), [thR, knR, ftR] = runLeg(uu + 0.5);
+    // Each arm swings with the opposite thigh: fully forward as that thigh drives furthest forward (phase 0.68).
+    const fwdL = Math.cos((uu - 0.18) * TAU), fwdR = -fwdL;
+    // Compact, straight front-to-back: about 34° forward and 29° back of the trunk, elbow bent 75-100°,
+    // so the hand comes up to the chest in front and back to the hip pocket behind.
+    const arm = (f: number) => (f > 0 ? -0.6 * f : -0.5 * f);
+    const chest = 0.18;
+    const run: Tg = {
+      // Leaning the whole body forward swings the legs back with it: take that back out of the thighs so the
+      // feet still land where the fit put them.
+      legL: thL - RUN_LEAN, legR: thR - RUN_LEAN, kneeL: knL, kneeR: knR,
+      footL: ftL - thL - knL, footR: ftR - thR - knR,
+      armL: arm(fwdL), armR: arm(fwdR), elbowL: -1.52 - 0.22 * fwdL, elbowR: -1.52 - 0.22 * fwdR,
+      armLz: 0.08, armRz: -0.08,
+      chest, chestY: -0.08 * fwdL, headX: -(chest + RUN_LEAN) * 0.7, grip: 0, lean: RUN_LEAN,
+      drop: 0.93 - runHip(uu),
+    };
+    for (const key of Object.keys(tg) as (keyof Tg)[]) tg[key] = tg[key] * walkW + run[key] * R;
+  }
+  // ---- crouch and jump
+  tg.legL += -cr * 1.05; tg.legR += -cr * 0.85; tg.kneeL += cr * 1.75; tg.kneeR += cr * 1.55; tg.chest += cr * 0.82;
+  if (air > 0.001) {
+    tg.legL = lerp(tg.legL, -0.55, air); tg.legR = lerp(tg.legR, 0.25, air);
+    tg.kneeL = lerp(tg.kneeL, 1.1, air); tg.kneeR = lerp(tg.kneeR, 0.6, air);
+    tg.armL = lerp(tg.armL, -0.9, air); tg.armR = lerp(tg.armR, -0.9, air);
+    tg.drop *= 1 - air;
+  }
+  // ---- winded: bent over, hands on knees, while standing; a heavier lean on the move
+  if (tired > 0.001) {
+    const still = tired * (1 - a) * (1 - s.actW);
+    blend(tg, { legL: -0.25, legR: -0.25, kneeL: 0.45, kneeR: 0.45, chest: 0.8, armL: -0.75, armR: -0.75, elbowL: -0.15, elbowR: -0.15, armLz: -0.12, armRz: 0.12, headX: -0.5, drop: 0.02 }, still, still);
+    tg.chest += 0.12 * tired * a;
+  }
+
+  // ---- the act
+  const act = pose.act ?? 'strike';
+  if (work > 0) {
+    if (!s.working || act !== s.act) s.clock = 0;
+    s.working = true;
+    s.act = act;
+    s.clock += dt;
+  } else s.working = false;
+  s.actW += ((work > 0 ? 1 : 0) - s.actW) * (1 - Math.exp(-dt * 10));
+  if (s.actW > 0.001) blend(tg, actPart(s.act, s.clock, r.seed), s.actW, s.actW * (1 - a));
+
+  // ---- one-shots, over everything
+  const still = (1 - a) * (1 - air);
+  if (pose.throwP !== undefined) blend(tg, throwPart(pose.throwP), 1, still);
+  if (pose.stabP !== undefined) blend(tg, stabPart(pose.stabP), 1, still);
+  if (pose.swingP !== undefined) blend(tg, swingPart(pose.swingP), 1, still);
+  const hit = pose.hit ?? 0;
+  if (hit > 0.001) {
+    blend(tg, { chest: -0.35, headX: -0.3, armL: -0.6, armR: -0.6, armLz: 0.45, armRz: -0.45, elbowL: -1.2, elbowR: -1.2, kneeL: 0.25, kneeR: 0.25, drop: 0.03 }, hit, hit);
+  }
+
+  // ---- apply
+  // Smoothing softens changes of pose, but on a run it would trim every joint's swing and the fitted footfall with
+  // it, so a settled run drives the joints exactly (getting into and out of the run is smoothed by s.run and s.amt).
+  const k = lerp(kSoft, 1, R * (1 - s.actW));
   const ease = (o: THREE.Object3D, v: number) => { o.rotation.x += (v - o.rotation.x) * k; };
-  const s = Math.sin(t) * 0.7 * amt, c = Math.cos(t);
-  ease(r.legL, s);
-  ease(r.legR, -s);
-  // Knees bend while the leg swings forward.
-  ease(r.kneeL, 0.04 + Math.max(0, -c) * 1.0 * amt);
-  ease(r.kneeR, 0.04 + Math.max(0, c) * 1.0 * amt);
+  ease(r.legL, tg.legL); ease(r.legR, tg.legR); ease(r.kneeL, tg.kneeL); ease(r.kneeR, tg.kneeR);
+  ease(r.armL, tg.armL); ease(r.armR, tg.armR); ease(r.elbowL, tg.elbowL); ease(r.elbowR, tg.elbowR);
+  ease(r.chest, tg.chest); ease(r.head, tg.headX); ease(r.footL, tg.footL); ease(r.footR, tg.footR);
+  r.body.rotation.x += (tg.lean - r.body.rotation.x) * k;
+  r.armL.rotation.z += (tg.armLz - r.armL.rotation.z) * k;
+  r.armR.rotation.z += (tg.armRz - r.armR.rotation.z) * k;
+  r.chest.rotation.y += (tg.chestY - r.chest.rotation.y) * k;
+  r.hand.rotation.x += wrapPi(tg.grip - r.hand.rotation.x) * k;
+  s.y += (-tg.drop - s.y) * k;
+  r.body.position.y = s.y;
 
-  ease(r.armR, work > 0 ? -1.3 + Math.sin(work * 16) * 0.5 : -s * 0.8);
-  ease(r.armL, work > 0 ? -1.0 - Math.sin(work * 16) * 0.3 : s * 0.8);
-  ease(r.elbowR, work > 0 ? -0.5 : -0.15 - amt * 0.35 - Math.max(0, s) * 0.3);
-  ease(r.elbowL, work > 0 ? -0.6 : -0.15 - amt * 0.35 - Math.max(0, -s) * 0.3);
-
-  // Idle life: breathing, a little lean into the walk, glancing around.
+  // Idle life: breathing (hard after a sprint), glancing around; the head holds still against the shoulders' twist.
   const now = performance.now() / 1000;
-  r.chest.scale.y = 1 + Math.sin(now * 1.6 + r.seed) * 0.012 * (1 - amt);
-  r.chest.rotation.x += (amt * 0.08 + (work > 0 ? 0.15 : 0) - r.chest.rotation.x) * k;
-  const look = (Math.sin(now * 0.37 + r.seed) * 0.35 + Math.sin(now * 0.11 + r.seed * 2) * 0.25) * (1 - amt);
-  r.head.rotation.y += (look - r.head.rotation.y) * Math.min(1, dt * 3);
+  r.chest.scale.y = 1 + Math.sin(now * (1.6 + tired * 4) + r.seed) * (0.012 * (1 - a) + 0.03 * tired);
+  const look = (Math.sin(now * 0.37 + r.seed) * 0.35 + Math.sin(now * 0.11 + r.seed * 2) * 0.25) * (1 - a) * (1 - s.actW);
+  s.look += (look - s.look) * Math.min(1, dt * 3);
+  r.head.rotation.y = s.look - r.chest.rotation.y * 0.85;
+}
+
+/* ---------------------------------------------------------------- deer gait */
+
+/**
+ * Walk/trot below about 3 m/s; above, a gallop: forelegs then hindlegs reach and gather in pairs (each pair a
+ * little staggered), the body rocks nose-down as the forefeet land, and the whole deer floats between strides.
+ */
+export function animateDeer(r: DeerRig, t: number, moving: boolean, gallop: number): void {
+  const walk = moving ? 1 - gallop : 0;
+  const ws = Math.sin(t) * 0.5;
+  const g = moving ? gallop : 0;
+  const leg = (ph: number) => Math.sin(t + ph) * 1.0;
+  const gl = [leg(0), leg(-0.4), leg(Math.PI * 0.85), leg(Math.PI * 0.85 - 0.4)];
+  const wl = [ws, -ws, -ws, ws];
+  r.legs.forEach((l, i) => (l.rotation.x = wl[i] * walk + gl[i] * g));
+  r.body.rotation.x = Math.sin(t + 0.6) * 0.12 * g;
+  r.body.position.y = Math.max(0, Math.sin(t - 0.9)) * 0.22 * g;
 }
 
 /* ---------------------------------------------------------------- items */
@@ -337,52 +987,38 @@ export function setHeld(r: HumanRig, kind: ItemKind | null): void {
 
 /* ---------------------------------------------------------------- nature */
 
-const LEAVES = [0x2f6b35, 0x3d7a3a, 0x2a5e3a, 0x4f8a3c, 0x356f2c];
-
 export function makeTree(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const h = 1.4 + rng() * 1.2;
-  const trunk = mesh(new THREE.CylinderGeometry(0.16, 0.28, h, 6), 0x6b4a2f);
-  trunk.position.y = h / 2;
-  g.add(trunk);
-  const leaf = LEAVES[Math.floor(rng() * LEAVES.length)];
-  if (rng() < 0.55) {
-    for (let i = 0; i < 3; i++) {
-      const r = 1.5 - i * 0.38;
-      const c = mesh(new THREE.ConeGeometry(r, 1.6, 7), leaf);
-      c.position.y = h + 0.5 + i * 0.9;
-      c.rotation.y = rng() * 6;
-      g.add(c);
-    }
-  } else {
-    const n = 2 + Math.floor(rng() * 2);
-    for (let i = 0; i < n; i++) {
-      const c = mesh(new THREE.IcosahedronGeometry(1.0 + rng() * 0.5, 0), leaf);
-      c.position.set((rng() - 0.5) * 1.1, h + 0.6 + rng() * 0.9, (rng() - 0.5) * 1.1);
-      g.add(c);
-    }
-  }
+  const kind = rng() < 0.55 ? 'pine' : 'broad';
+  g.add(prop(`${kind}${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]));
   g.scale.setScalar(0.85 + rng() * 0.6);
   g.rotation.y = rng() * 6;
   return g;
 }
 
+/** A boulder about `size` across its middle, tinted `color` (rocks are baked in light greys). */
 export function makeRock(rng: () => number, size = 1, color = 0x8a857c): THREE.Mesh {
-  const r = mesh(new THREE.DodecahedronGeometry(size, 0), color);
-  r.scale.set(1 + rng() * 0.4, 0.55 + rng() * 0.3, 1 + rng() * 0.4);
-  r.rotation.set(rng(), rng() * 6, rng());
+  const r = prop(`rock${Math.floor(rng() * 4)}_hi`, new THREE.Color(color).multiplyScalar(1.25));
+  r.scale.set(size * (1 + rng() * 0.4), size * (0.75 + rng() * 0.35), size * (1 + rng() * 0.4));
+  r.rotation.set((rng() - 0.5) * 0.8, rng() * 6, (rng() - 0.5) * 0.8);
   return r;
 }
 
 export function makeBush(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const col = LEAVES[Math.floor(rng() * LEAVES.length)];
-  for (let i = 0; i < 3; i++) {
-    const b = mesh(new THREE.IcosahedronGeometry(0.35 + rng() * 0.25, 0), col);
-    b.position.set((rng() - 0.5) * 0.7, 0.25, (rng() - 0.5) * 0.7);
-    g.add(b);
-  }
+  const b = prop(`bush${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]);
+  b.scale.setScalar(0.9 + rng() * 0.4);
+  b.rotation.y = rng() * 6;
+  g.add(b);
   return g;
+}
+
+/** Shards: knapped flakes and crystals, tinted. Flat-faceted, so they glint. */
+function shardMesh(name: string, color: number): THREE.Mesh {
+  const m = new THREE.Mesh(propGeo(name), propMat(color));
+  m.castShadow = false;
+  m.receiveShadow = true;
+  return m;
 }
 
 export function makeFlintRock(rng: () => number): { root: THREE.Group; shards: THREE.Group } {
@@ -390,10 +1026,9 @@ export function makeFlintRock(rng: () => number): { root: THREE.Group; shards: T
   root.add(makeRock(rng, 0.75, 0x6d6a66));
   const shards = new THREE.Group();
   for (let i = 0; i < 4; i++) {
-    const s = mesh(new THREE.OctahedronGeometry(0.2 + rng() * 0.12, 0), 0x2f3a4c);
-    s.scale.y = 1.6;
-    s.position.set((rng() - 0.5) * 0.9, 0.45 + rng() * 0.2, (rng() - 0.5) * 0.9);
-    s.rotation.set(rng(), rng(), rng());
+    const s = shardMesh(`flake${i % 3}`, 0x34405a);
+    s.position.set((rng() - 0.5) * 0.9, 0.3 + rng() * 0.2, (rng() - 0.5) * 0.9);
+    s.rotation.set((rng() - 0.5) * 0.9, rng() * 6, (rng() - 0.5) * 0.9);
     shards.add(s);
   }
   root.add(shards);
@@ -402,23 +1037,19 @@ export function makeFlintRock(rng: () => number): { root: THREE.Group; shards: T
 
 export function makeStickPile(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const s = mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.0 + rng() * 0.3, 5), 0x7a5434);
-    s.rotation.set(Math.PI / 2, 0, rng() * 3);
-    s.position.y = 0.06 + i * 0.05;
-    g.add(s);
-  }
+  const m = prop(`sticks${Math.floor(rng() * 2)}_hi`);
+  m.castShadow = false; // small props near the ground: their shadows cost a pass and show little
+  g.add(m);
+  g.rotation.y = rng() * 6;
   return g;
 }
 
 export function makeGrassTuft(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  for (let i = 0; i < 6; i++) {
-    const c = mesh(new THREE.ConeGeometry(0.06, 0.7 + rng() * 0.4, 3), i % 2 ? 0xd8c36a : 0xc4ad55);
-    c.position.set((rng() - 0.5) * 0.45, 0.35, (rng() - 0.5) * 0.45);
-    c.rotation.set((rng() - 0.5) * 0.5, 0, (rng() - 0.5) * 0.5);
-    g.add(c);
-  }
+  const m = prop(`grass${Math.floor(rng() * 2)}_hi`, VARY[Math.floor(rng() * VARY.length)], true);
+  m.castShadow = false;
+  m.scale.setScalar(0.9 + rng() * 0.3);
+  g.add(m);
   return g;
 }
 
@@ -548,69 +1179,23 @@ export function makeCave(rng: () => number): THREE.Group {
 /** Pole-and-hide hut. The doorway faces +z; rotate the group to aim it. */
 export function makeHut(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const H = 3.1, R = 2.1;
-  const hide = [0x8a6a48, 0x7a5a3c, 0x96764e][Math.floor(rng() * 3)];
-  // Cover: a cone with a wedge cut out for the door.
-  const gap = 0.75;
-  const cover = new THREE.Mesh(
-    lumpy(new THREE.ConeGeometry(R, H, 9, 3, true, Math.PI / 2 + gap / 2, Math.PI * 2 - gap), 0.05, rng() * 9),
-    coatMat(hide),
-  );
-  cover.position.y = H / 2;
-  cover.castShadow = true;
-  cover.receiveShadow = true;
-  g.add(cover);
-  // Poles poke out of the top.
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    const p = mesh(cyl(0.035, 0.05, 1.1, 4), 0x5a3b22);
-    p.position.set(Math.cos(a) * 0.12, H + 0.25, Math.sin(a) * 0.12);
-    p.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-    g.add(p);
-  }
-  // Dark doorway and stones holding the hide down.
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.5), mat(0x120d0a));
-  door.position.set(0, 0.75, R * 0.62);
-  g.add(door);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    if (Math.abs(Math.atan2(Math.cos(a), Math.sin(a))) < 0.5) continue;
-    const s = makeRock(rng, 0.18, 0x7a7268);
-    s.position.set(Math.sin(a) * R * 0.98, 0.08, Math.cos(a) * R * 0.98);
-    g.add(s);
-  }
+  g.add(prop(`hut${Math.floor(rng() * 3)}`));
   return g;
 }
 
 /** A frame for stretching hides to dry. */
 export function makeRack(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  for (const x of [-0.8, 0.8]) {
-    const p = mesh(cyl(0.05, 0.06, 1.9, 5), 0x5a3b22);
-    p.position.set(x, 0.95, 0);
-    g.add(p);
-  }
-  const bar = mesh(cyl(0.04, 0.04, 1.8, 5), 0x5a3b22);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.y = 1.8;
-  g.add(bar);
-  const h = mesh(lumpy(new THREE.BoxGeometry(1.3, 1.2, 0.04, 2, 2, 1), 0.04, rng() * 9), 0x9a7a52);
-  h.position.y = 1.15;
-  g.add(h);
+  g.add(prop('rack', VARY[Math.floor(rng() * VARY.length)]));
   return g;
 }
 
 /** One sharpened stake of a palisade wall. */
 export function makeStake(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const h = 2.2 + rng() * 0.5;
-  const s = mesh(cyl(0.13, 0.15, h, 5), 0x6b4a2f);
-  s.position.y = h / 2;
-  g.add(s);
-  const tip = mesh(new THREE.ConeGeometry(0.13, 0.35, 5), 0x7a5434);
-  tip.position.y = h + 0.17;
-  g.add(tip);
-  g.rotation.z = (rng() - 0.5) * 0.08;
+  g.add(prop(`stake${Math.floor(rng() * 2)}`));
+  g.rotation.set(0, rng() * 6, 0);
+  g.children[0].rotation.z = (rng() - 0.5) * 0.08;
   return g;
 }
 
@@ -637,7 +1222,7 @@ export function makeWildGrain(rng: () => number): THREE.Group {
 export function makeClayLump(rng: () => number): THREE.Group {
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
-    const c = mesh(lumpy(new THREE.IcosahedronGeometry(0.28 + rng() * 0.12, 1), 0.05, rng() * 9), [0x9a5a3a, 0xa8643f, 0x8c5034][i]);
+    const c = mesh(lumpy(new THREE.IcosahedronGeometry(0.28 + rng() * 0.12, 1), 0.05, rng() * 9), [0x9a5a3a, 0xa8643f, 0x8c5034][i], false);
     c.scale.y = 0.55;
     c.position.set((rng() - 0.5) * 0.6, 0.1, (rng() - 0.5) * 0.6);
     g.add(c);
@@ -713,57 +1298,30 @@ export function setFieldGrowth(f: FieldRig, g: number): void {
 /** Saddle quern: a flat grinding stone with a hand stone on top. */
 export function makeQuern(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const base = mesh(lumpy(new THREE.BoxGeometry(1.0, 0.22, 0.55, 2, 1, 2), 0.03, rng() * 9), 0x8a857c);
-  base.position.y = 0.11;
-  g.add(base);
-  const hand = mesh(new THREE.CapsuleGeometry(0.09, 0.3, 2, 6), 0x6d6a66);
-  hand.rotation.z = Math.PI / 2;
-  hand.position.set(0.1, 0.3, 0);
-  g.add(hand);
+  g.add(prop('quern'));
+  g.rotation.y = (rng() - 0.5) * 0.4;
   return g;
 }
 
 /** Round mud granary with a thatched cone roof. */
 export function makeGranary(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const wall = mesh(lumpy(cyl(1.05, 1.2, 2.0, 9), 0.04, rng() * 9), 0xa8805a);
-  wall.position.y = 1.0;
-  g.add(wall);
-  const roof = mesh(lumpy(new THREE.ConeGeometry(1.45, 1.3, 9), 0.05, rng() * 9), 0xc9a95a);
-  roof.position.y = 2.6;
-  g.add(roof);
-  const hatch = mesh(new THREE.BoxGeometry(0.5, 0.6, 0.08), 0x4a3422, false);
-  hatch.position.set(0, 1.3, 1.12);
-  g.add(hatch);
+  g.add(prop('granary', VARY[Math.floor(rng() * VARY.length)]));
   return g;
 }
 
 /** Clay storage pot. */
 export function makePot(rng: () => number, s = 1): THREE.Mesh {
-  const pts = [[0.001, 0], [0.22, 0.03], [0.3, 0.22], [0.27, 0.42], [0.16, 0.52], [0.18, 0.58]].map(([x, y]) => new THREE.Vector2(x * s, y * s));
-  const p = mesh(new THREE.LatheGeometry(pts, 8), [0xa8643f, 0x9a5a3a, 0xb8734a][Math.floor(rng() * 3)]);
+  const p = prop('pot', new THREE.Color([0xa8643f, 0x9a5a3a, 0xb8734a][Math.floor(rng() * 3)]).multiplyScalar(1.2));
+  p.scale.setScalar(s);
+  p.rotation.y = rng() * 6;
   return p;
 }
 
 /** Rectangular mud-brick house with a flat roof and a dark doorway. The doorway faces +z. */
 export function makeHouse(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const w = 3.6 + rng() * 1.2, d = 3.0 + rng() * 0.8, h = 2.3;
-  const wall = mesh(lumpy(new THREE.BoxGeometry(w, h, d, 3, 2, 3), 0.04, rng() * 9), [0xb08a62, 0xa47e58, 0xbc9670][Math.floor(rng() * 3)]);
-  wall.position.y = h / 2;
-  g.add(wall);
-  const roof = mesh(new THREE.BoxGeometry(w + 0.3, 0.25, d + 0.3), 0x7a5a3c);
-  roof.position.y = h + 0.1;
-  g.add(roof);
-  for (let i = 0; i < 4; i++) {
-    const beam = mesh(cyl(0.06, 0.06, 0.5, 4), 0x5a3b22);
-    beam.rotation.x = Math.PI / 2;
-    beam.position.set(-w / 2 + 0.4 + (i * (w - 0.8)) / 3, h - 0.2, d / 2 + 0.18);
-    g.add(beam);
-  }
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.6), mat(0x120d0a));
-  door.position.set(0, 0.8, d / 2 + 0.03);
-  g.add(door);
+  g.add(prop(`house${Math.floor(rng() * 3)}`));
   return g;
 }
 
@@ -775,9 +1333,9 @@ export function makeOreRock(rng: () => number): { root: THREE.Group; shards: THR
   root.add(makeRock(rng, 0.85, 0x6e6458));
   const shards = new THREE.Group();
   for (let i = 0; i < 5; i++) {
-    const s = mesh(new THREE.DodecahedronGeometry(0.16 + rng() * 0.1, 0), [0x2f8a62, 0x3fa577, 0x246e4e][i % 3]);
-    s.position.set((rng() - 0.5) * 1.0, 0.4 + rng() * 0.25, (rng() - 0.5) * 1.0);
-    s.rotation.set(rng(), rng(), rng());
+    const s = shardMesh(`crystal${i % 3}`, [0x3a9a6e, 0x4ab884, 0x2e8058][i % 3]);
+    s.position.set((rng() - 0.5) * 1.0, 0.3 + rng() * 0.25, (rng() - 0.5) * 1.0);
+    s.rotation.set((rng() - 0.5) * 0.8, rng() * 6, (rng() - 0.5) * 0.8);
     shards.add(s);
   }
   root.add(shards);
@@ -785,46 +1343,18 @@ export function makeOreRock(rng: () => number): { root: THREE.Group; shards: THR
 }
 
 /** The town storehouse: a long mud-brick hall on a raised platform, with steps up to the door (+z). */
-export function makeStorehouse(rng: () => number): THREE.Group {
+export function makeStorehouse(_rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const base = mesh(lumpy(new THREE.BoxGeometry(6.4, 0.5, 4.8, 3, 1, 3), 0.03, rng() * 9), 0x9c7a56);
-  base.position.y = 0.25;
-  g.add(base);
-  const wall = mesh(lumpy(new THREE.BoxGeometry(5.6, 2.8, 4.0, 4, 2, 3), 0.04, rng() * 9), 0xb89268);
-  wall.position.y = 0.5 + 1.4;
-  g.add(wall);
-  const roof = mesh(new THREE.BoxGeometry(6.0, 0.3, 4.4), 0x7a5a3c);
-  roof.position.y = 3.45;
-  g.add(roof);
-  for (let i = 0; i < 3; i++) {
-    const step = mesh(new THREE.BoxGeometry(1.6, 0.17, 0.4), 0x9c7a56);
-    step.position.set(0, 0.08 + i * 0.17, 2.4 + 0.75 - i * 0.35);
-    g.add(step);
-  }
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.9), mat(0x120d0a));
-  door.position.set(0, 0.5 + 0.95, 2.02);
-  g.add(door);
-  // Sacks and jars stacked against the front wall.
-  for (let i = 0; i < 4; i++) {
-    const side = i < 2 ? -1 : 1;
-    const p = makePot(rng, 1.1);
-    p.position.set(side * (1.4 + (i % 2) * 0.7), 0.5, 2.15);
-    g.add(p);
-  }
+  g.add(prop('storehouse'));
   return g;
 }
 
 /** A clay furnace: a squat dome with a glowing mouth and a chimney. */
-export function makeFurnace(rng: () => number): THREE.Group {
+export function makeFurnace(_rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const body = mesh(lumpy(new THREE.SphereGeometry(0.9, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.05, rng() * 9), 0x9a5a3a);
-  body.scale.y = 1.25;
-  g.add(body);
-  const chimney = mesh(lumpy(cyl(0.22, 0.32, 0.8, 6, true), 0.02, rng() * 9), 0x8c5034);
-  chimney.position.y = 1.35;
-  g.add(chimney);
-  const mouth = glow(new THREE.CircleGeometry(0.3, 8), 0xff7a2a);
-  mouth.position.set(0, 0.32, 0.84);
+  g.add(prop('furnace'));
+  const mouth = glow(new THREE.CircleGeometry(0.28, 12), 0xff7a2a);
+  mouth.position.set(0, 0.3, 0.62);
   g.add(mouth);
   g.userData.mouth = mouth;
   return g;
@@ -833,83 +1363,75 @@ export function makeFurnace(rng: () => number): THREE.Group {
 /** Two-wheeled cart with solid plank wheels. */
 export function makeCart(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const bed = mesh(new THREE.BoxGeometry(1.2, 0.12, 1.8), 0x7a5434);
-  bed.position.y = 0.7;
-  g.add(bed);
-  for (const x of [-0.62, 0.62]) {
-    const rail = mesh(new THREE.BoxGeometry(0.06, 0.3, 1.8), 0x6b4a2f);
-    rail.position.set(x, 0.9, 0);
-    g.add(rail);
-    const wheel = mesh(cyl(0.48, 0.48, 0.1, 10), 0x5a3b22);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(x * 1.12, 0.48, 0);
-    g.add(wheel);
-  }
-  const pole = mesh(cyl(0.04, 0.04, 1.6, 4), 0x6b4a2f);
-  pole.rotation.x = Math.PI / 2 - 0.25;
-  pole.position.set(0, 0.5, 1.55);
-  g.add(pole);
-  if (rng() < 0.6) {
-    for (let i = 0; i < 3; i++) {
-      const sack = mesh(lumpy(new THREE.IcosahedronGeometry(0.28, 0), 0.04, rng() * 9), 0xc9b08a);
-      sack.position.set((rng() - 0.5) * 0.6, 0.95, -0.5 + i * 0.5);
-      g.add(sack);
-    }
-  }
+  g.add(prop(rng() < 0.6 ? 'cart0' : 'cart1'));
   return g;
 }
 
 /** A stepped mud-brick temple with a shrine on top. */
-export function makeZiggurat(rng: () => number): THREE.Group {
+export function makeZiggurat(_rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const tiers = [[13, 2.2], [9.5, 2.0], [6.5, 1.8], [3.6, 1.8]];
-  let y = 0;
-  tiers.forEach(([w, h], i) => {
-    const t = mesh(lumpy(new THREE.BoxGeometry(w, h, w * 0.85, 4, 1, 4), 0.05, rng() * 9), [0xb08a62, 0xa47e58, 0xbc9670, 0xc9a27a][i]);
-    t.position.y = y + h / 2;
-    g.add(t);
-    y += h;
-  });
-  const stair = mesh(new THREE.BoxGeometry(1.8, 0.4, 7.5), 0x9c7a56);
-  stair.position.set(0, y * 0.45, 13 * 0.85 / 2 + 0.6);
-  stair.rotation.x = Math.atan2(y * 0.9, 7.5); // low end at the front
-  g.add(stair);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.4), mat(0x120d0a));
-  door.position.set(0, y - 1.8 + 0.7, 3.6 * 0.85 / 2 + 0.02);
-  g.add(door);
-  g.userData.height = y;
+  g.add(prop('ziggurat'));
+  g.userData.height = 7.8;
   return g;
 }
 
 /** A house of tablets: a long low hall with a colonnade of wooden posts and shelves of tablets under the eaves. */
-export function makeArchive(rng: () => number): THREE.Group {
+export function makeArchive(_rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const wall = mesh(lumpy(new THREE.BoxGeometry(9, 3, 5, 4, 2, 3), 0.04, rng() * 9), 0xc0a07a);
-  wall.position.y = 1.5;
-  g.add(wall);
-  const roof = mesh(new THREE.BoxGeometry(10.4, 0.35, 7.2), 0x7a5a3c);
-  roof.position.set(0, 3.2, 0.9);
-  g.add(roof);
-  for (let i = 0; i < 6; i++) {
-    const post = mesh(cyl(0.12, 0.14, 3.0, 6), 0x6b4a2f);
-    post.position.set(-4.6 + i * 1.84, 1.5, 4.2);
-    g.add(post);
+  g.add(prop('archive'));
+  return g;
+}
+
+/* ---------------------------------------------------------------- 2879 */
+
+export interface PortalRig { root: THREE.Group; ring: THREE.Mesh; disc: THREE.Mesh; arcs: THREE.Mesh[]; light: THREE.PointLight }
+
+/** The time gate's far end: a ring of light that tears open, spits the traveler out, and collapses. */
+export function makePortal(): PortalRig {
+  const root = new THREE.Group();
+  const ring = glow(new THREE.TorusGeometry(1.6, 0.09, 8, 48), 0x9ff8ff);
+  root.add(ring);
+  const tex = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(160,250,255,0.9)');
+    rg.addColorStop(0.8, 'rgba(40,140,200,0.5)'); rg.addColorStop(1, 'rgba(0,40,80,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.6, 40),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+  );
+  root.add(disc);
+  const arcs: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = glow(new THREE.TorusGeometry(1.75 + i * 0.12, 0.035, 4, 32, 1.6 + i * 0.5), i === 2 ? 0xe0b04a : 0x5ff3ff);
+    root.add(a);
+    arcs.push(a);
   }
-  // Shelves either side of the door.
-  for (let i = 0; i < 4; i++) {
-    const sx = i < 2 ? -2.4 : 2.4, row = i % 2;
-    const shelf = mesh(new THREE.BoxGeometry(3.2, 0.08, 0.5), 0x5a3b22);
-    shelf.position.set(sx, 0.9 + row * 0.8, 2.75);
-    g.add(shelf);
-    for (let k = 0; k < 6; k++) {
-      const t = mesh(new THREE.BoxGeometry(0.28, 0.36, 0.08), 0xa8784e, false);
-      t.position.set(sx - 1.3 + k * 0.52, 1.13 + row * 0.8, 2.75);
-      t.rotation.z = (rng() - 0.5) * 0.2;
-      g.add(t);
-    }
-  }
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.0), mat(0x120d0a));
-  door.position.set(0, 1.0, 2.52);
-  g.add(door);
+  const light = new THREE.PointLight(0x7ff6ff, 0, 18, 1.5);
+  root.add(light);
+  return { root, ring, disc, arcs, light };
+}
+
+/** The traveler's pack from 2879: a scuffed case with a cyan strip, dropped where they landed. */
+export function makePack(): THREE.Group {
+  const g = new THREE.Group();
+  const body = mesh(new THREE.BoxGeometry(0.55, 0.32, 0.38), 0x2a3242);
+  body.position.y = 0.16;
+  body.rotation.y = 0.4;
+  g.add(body);
+  const strip = glow(new THREE.BoxGeometry(0.56, 0.035, 0.39), 0x5ff3ff);
+  strip.position.y = 0.22;
+  strip.rotation.y = 0.4;
+  g.add(strip);
+  const roll = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.6, 6), 0x8a6a48);
+  roll.rotation.z = Math.PI / 2;
+  roll.rotation.y = 0.4;
+  roll.position.set(0.05, 0.4, 0.02);
+  g.add(roll);
   return g;
 }
