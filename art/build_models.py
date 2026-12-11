@@ -200,8 +200,16 @@ def rbox(name, c, size, bevel=0.03, rot=(0, 0, 0)):
 
 def strip_on(target, pts_dir, width, thick, name, closed=False):
     """A band lying on `target`'s surface: rays (origin, direction) are cast at it and a
-    flat ribbon is laid through the hits (belts, straps, trims)."""
-    bvh = BVHTree.FromObject(target, bpy.context.evaluated_depsgraph_get())
+    flat ribbon is laid through the hits (belts, straps, trims). Faces in a "sleeve" vertex group are
+    ignored: a belt goes round the coat, not out over the arms hanging beside it."""
+    g = target.vertex_groups.get("sleeve")
+    if g:
+        me = target.data
+        sleeve = {v.index for v in me.vertices if any(x.group == g.index and x.weight > 0.5 for x in v.groups)}
+        polys = [list(p.vertices) for p in me.polygons if not any(i in sleeve for i in p.vertices)]
+        bvh = BVHTree.FromPolygons([v.co.copy() for v in me.vertices], polys)
+    else:
+        bvh = BVHTree.FromObject(target, bpy.context.evaluated_depsgraph_get())
     hits = []
     for o, d in pts_dir:
         loc, nor, _, _ = bvh.ray_cast(Vector(o), Vector(d).normalized(), 2.0)
@@ -319,6 +327,9 @@ def armature(bones):
     return ob
 
 
+ARM_BONES = ("upperarm.", "forearm.", "hand.")
+
+
 def seg_dist(p, a, b):
     ab = b - a
     t = max(0.0, min(1.0, (p - a).dot(ab) / ab.length_squared))
@@ -327,15 +338,31 @@ def seg_dist(p, a, b):
 
 def skin(ob, arm_ob, bones, allow=None, rigid=None, bias=None, power=7):
     """Distance-to-bone weights. `allow` limits bones, `rigid` binds everything to one bone,
-    `bias` scales a bone's pull (e.g. coat skirt half-follows the thighs)."""
+    `bias` scales a bone's pull (e.g. coat skirt half-follows the thighs).
+    A mesh with an `armpart` attribute (build_body) keeps arm bones on the arms: torso vertices take only the upper
+    arm, and only around the shoulder joint; arm vertices never take hip or leg bones."""
     segs = [(n, Vector(h), Vector(t)) for n, h, t, _ in bones if allow is None or n in allow]
     vg = {n: ob.vertex_groups.new(name=n) for n, _, _ in segs} if not rigid else {rigid: ob.vertex_groups.new(name=rigid)}
+    part = ob.data.attributes.get("armpart")
+    shoulders = [Vector(h) for n, h, _, _ in bones if n.startswith("upperarm.")]
     for v in ob.data.vertices:
         if rigid:
             vg[rigid].add([v.index], 1.0, "REPLACE")
             continue
+        ok = None
+        if part is not None:
+            on_arm = part.data[v.index].value > 0.5
+            near_sh = min((v.co - c).length for c in shoulders) < 0.11
+            if on_arm:
+                ok = lambda n: not n.startswith(("hips", "thigh.", "shin.", "foot."))
+            elif near_sh:
+                ok = lambda n: not n.startswith(("forearm.", "hand."))
+            else:
+                ok = lambda n: not n.startswith(ARM_BONES)
         ws = []
         for n, a, b in segs:
+            if ok and not ok(n):
+                continue
             d = seg_dist(v.co, a, b) + 0.01
             w = (1 / d) ** power * ((bias or {}).get(n, 1.0))
             ws.append((w, n))
@@ -350,21 +377,42 @@ def skin(ob, arm_ob, bones, allow=None, rigid=None, bias=None, power=7):
     m.object = arm_ob
 
 
-def skin_from(ob, arm_ob, src, skirt=None, k=4):
+def skin_from(ob, arm_ob, src, skirt=None, k=4, arms=False):
     """Copy weights from the nearest `src` (body) vertices so clothing moves exactly with the skin.
     skirt=(z_top, z_hem, amount): below z_top, blend toward the hips bone so hems swing as one piece
-    instead of splitting with the legs."""
+    instead of splitting with the legs.
+    arms: which clothing vertices may copy arm weights. The arms hang beside the torso at rest, so a coat's
+    sides, hem and belt are often nearest to a hand or forearm and would swing with it. False: none (torso,
+    leg and head weights only); a vertex-group name: only vertices in that group (sleeves); True: all."""
     from mathutils.kdtree import KDTree
     sv = src.data.vertices
-    kd = KDTree(len(sv))
-    for v in sv:
-        kd.insert(v.co, v.index)
-    kd.balance()
     names = {g.index: g.name for g in src.vertex_groups}
     wts = [{names[g.group]: g.weight for g in v.groups} for v in sv]
+
+    def tree(keep):
+        idx = [v.index for v in sv if keep(v.index)]
+        kd = KDTree(len(idx))
+        for i in idx:
+            kd.insert(sv[i].co, i)
+        kd.balance()
+        return kd
+
+    def armish(i):
+        # Mostly arm. Shoulder and armpit skin carries some arm weight and must keep it, or the skin there
+        # moves out from under the coat.
+        return sum(w for n, w in wts[i].items() if n.startswith(ARM_BONES)) > 0.5
+
+    kd_all = tree(lambda i: True)
+    kd_body = kd_all if arms is True else tree(lambda i: not armish(i))
+    sleeve = None
+    if isinstance(arms, str) and arms in ob.vertex_groups:
+        gi = ob.vertex_groups[arms].index
+        sleeve = {v.index for v in ob.data.vertices if any(g.group == gi and g.weight > 0.5 for g in v.groups)}
+        ob.vertex_groups.remove(ob.vertex_groups[arms])
     groups = {}
     for v in ob.data.vertices:
         acc = {}
+        kd = kd_all if arms is True or (sleeve is not None and v.index in sleeve) else kd_body
         hits = kd.find_n(v.co, k)
         tot = 0.0
         for co, i, d in hits:
@@ -387,7 +435,36 @@ def skin_from(ob, arm_ob, src, skirt=None, k=4):
     m.object = arm_ob
 
 
+def add_lods(ratio=0.2, floor=300):
+    """A decimated `<name>_lo` copy of every skinned part big enough to matter, on the same armature.
+
+    The game draws the `_lo` set for characters far from the camera; small parts (eyes, brows, straps)
+    are shared by both sets. Decimation keeps vertex groups and colours (interpolated), so the copy
+    skins and shades like the original.
+    """
+    for ob in list(bpy.context.scene.objects):
+        if ob.type != "MESH" or ob.name.endswith("_lo"):
+            continue
+        arm = next((m for m in ob.modifiers if m.type == "ARMATURE"), None)
+        n = len(ob.data.polygons)
+        if not arm or n < floor * 2:
+            continue
+        lo = ob.copy()
+        lo.data = ob.data.copy()
+        for c in ob.users_collection:
+            c.objects.link(lo)
+        lo.name = lo.data.name = ob.name + "_lo"
+        lo.hide_render = ob.hide_render
+        arm_ob = arm.object
+        lo.modifiers.clear()
+        decimate(lo, max(floor, int(n * ratio)))
+        m = lo.modifiers.new("Armature", "ARMATURE")
+        m.object = arm_ob
+        print("LOD", lo.name, n, "->", len(lo.data.polygons), "faces,", len(lo.vertex_groups), "groups")
+
+
 def export(path, hidden=()):
+    add_lods()
     for ob in bpy.context.scene.objects:
         ob.select_set(True)
     kw = dict(filepath=path, export_format="GLB", use_selection=False, export_apply=False,
@@ -544,6 +621,48 @@ def body_sculpt(f, tribe, inflate=0.0):
     return S
 
 
+def build_body(f, tribe, res=0.0075):
+    """The body as two metaball surfaces, core (torso, head, legs) and arms, unioned into one mesh.
+
+    One field for everything fuses the hanging hands and forearms into the hips and thighs (they are ~3 cm apart
+    at rest), which stretches a web of skin whenever an arm swings. Built apart, they only meet where they truly
+    overlap, at the shoulders. Each vertex keeps an `armpart` attribute (1 = arm) for skin()."""
+    core = Sculpt()
+    torso(core, f)
+    neck_head(core, f, tribe)
+    limbs(core, f, arms=False)
+    extremities(core, f, hands=False)
+    arms = Sculpt()
+    limbs(arms, f, legs=False)
+    extremities(arms, f, feet=False)
+    body = core.build("mb_core", res=res)
+    arm_ob = arms.build("mb_arms", res=res)
+    dg = bpy.context.evaluated_depsgraph_get()
+    t_core, t_arm = BVHTree.FromObject(body, dg), BVHTree.FromObject(arm_ob, dg)
+    m = body.modifiers.new("arms", "BOOLEAN")
+    m.operation = "UNION"
+    m.solver = "EXACT"
+    m.object = arm_ob
+    apply_mods(body)
+    bpy.data.objects.remove(arm_ob)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(body.data)
+    bm.free()
+    # The union keeps no trace of which surface a vertex came from, so ask which one it lies on.
+    part = body.data.attributes.new("armpart", "FLOAT", "POINT")
+    vals = []
+    for v in body.data.vertices:
+        da = t_arm.find_nearest(v.co)[3]
+        dc = t_core.find_nearest(v.co)[3]
+        vals.append(1.0 if da < dc else 0.0)
+    part.data.foreach_set("value", vals)
+    print("BODY", len(body.data.vertices), "verts,", int(sum(vals)), "on the arms")
+    body.name = body.data.name = "body"
+    return body
+
+
 def face_paint(skin_k=1.0, tribe=False):
     lips = (0.78, 0.55, 0.52)
 
@@ -604,7 +723,7 @@ def build_tribe(f):
     arm = armature(bones)
     tag = "f" if f else "m"
 
-    body = body_sculpt(f, True).build("mb_body", res=0.0075)
+    body = build_body(f, True)
     decimate(body, 9000)
     smooth(body, 1, 0.3)
     paint(body, face_paint(tribe=True))
@@ -799,8 +918,7 @@ def build_traveler():
     J = human_joints(f)
     arm = armature(bones)
 
-    S = body_sculpt(f, False)
-    body = S.build("mb_body", res=0.0075)
+    body = build_body(f, False)
     decimate(body, 9000)
     smooth(body, 1, 0.3)
     paint(body, face_paint())
@@ -854,6 +972,7 @@ def build_traveler():
         ex, ey, ez = mirror(J["el"], s_)
         d = Vector((wx - ex, wy - ey, wz - ez)).normalized()
         cut(sleeves, Vector((wx, wy, wz)) - d * 0.015, d, radius=0.2)
+    sleeves.vertex_groups.new(name="sleeve").add(range(len(sleeves.data.vertices)), 1.0, "REPLACE")  # survives join + decimate
     coat = join([coat, sleeves], "coat")
     # high collar
     S = Sculpt(0.03)
@@ -940,7 +1059,7 @@ def build_traveler():
     skin(body, arm, bones)
     for e in eye_obs + br + [hair]:
         skin(e, arm, bones, rigid="head")
-    skin_from(coat, arm, body, skirt=(0.95, 0.57, 0.65))
+    skin_from(coat, arm, body, skirt=(0.95, 0.57, 0.65), arms="sleeve")
     for o in (trim, belt, straps):
         skin_from(o, arm, body, skirt=(0.95, 0.57, 0.65))
     skin_from(pants, arm, body)
@@ -1105,8 +1224,9 @@ JOBS = {
     "deer_stag": lambda: build_deer(True),
     "deer_doe": lambda: build_deer(False),
 }
-for k, fn in JOBS.items():
-    if ONLY and k not in ONLY:
-        continue
-    print("BUILD", k)
-    fn()
+if __name__ == "__main__":
+    for k, fn in JOBS.items():
+        if ONLY and k not in ONLY:
+            continue
+        print("BUILD", k)
+        fn()
