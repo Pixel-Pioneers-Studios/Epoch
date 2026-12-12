@@ -17,7 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.abspath(argv[0] if argv else "public/models")
-PREVIEW = os.path.abspath(argv[1]) if len(argv) > 1 else None
+PREVIEW = os.path.abspath(argv[1]) if len(argv) > 1 and argv[1] else None  # "" = no previews
 ONLY = argv[2].split(",") if len(argv) > 2 else None
 os.makedirs(OUT, exist_ok=True)
 
@@ -63,6 +63,20 @@ class Sculpt:
                 r = ra + (rb - ra) * t
                 self.els.append(("B", a.lerp(b, t), Vector((r, r, r)), None, False, 2.0))
         return self
+
+    def curve(self, pts, radii, step=0.02, sub=6):
+        """Like chain, through a Catmull-Rom curve, so bends are round (tusks, tails)."""
+        P = [Vector(p) for p in pts]
+        P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+        out, rad = [], []
+        for i in range(1, len(P) - 2):
+            p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+            for k in range(sub):
+                t = k / sub
+                out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+                rad.append(radii[i - 1] + (radii[i] - radii[i - 1]) * t)
+        out.append(P[-2]); rad.append(radii[-1])
+        return self.chain(out, rad, step)
 
     def build(self, name, res=0.01, thr=0.6):
         mb = bpy.data.metaballs.new(name)
@@ -547,6 +561,8 @@ def torso(S, f, g=0.0):
     """Pelvis, waist, ribcage, shoulders. g = extra inflate used by a few parts only."""
     S.ell((0, 0.01, 0.975), (0.165 if f else 0.15, 0.11, 0.115))                      # pelvis
     S.ell((0, 0.035, 0.93), (0.13 if f else 0.11, 0.08, 0.07))                         # seat
+    for s in (-1, 1):
+        S.ell((s * 0.07, 0.06, 0.9), (0.075 if f else 0.07, 0.06, 0.085))               # glutes
     S.ell((0, 0.0, 1.11), (0.13 if f else 0.135, 0.095, 0.12))                          # waist
     S.ell((0, 0.005, 1.3), (0.155 if f else 0.18, 0.115, 0.16))                         # ribcage
     S.ell((0, 0.03, 1.33), (0.12 if f else 0.14, 0.07, 0.12))                           # back
@@ -590,10 +606,23 @@ def limbs(S, f, legs=True, arms=True, g=0.0):
             S.seg(m("el"), m("wr"), 0.043 if f else 0.05, 0.038 if f else 0.044)         # forearm
             S.seg(mirror((J["el"][0] * 1.0, 0.03, 1.12), s), m("el"), 0.045 if f else 0.052)
         if legs:
-            S.seg(m("hip"), m("kn"), 0.088 if f else 0.09, extend=0.01)                  # thigh
-            S.ell(mirror((J["hip"][0] + 0.02, -0.02, 0.78), s), (0.07, 0.08, 0.13))      # quads
-            S.seg(m("kn"), m("an"), 0.055, extend=0.0)                                   # shin
-            S.ell(mirror((J["kn"][0], 0.04, 0.37), s), (0.058, 0.06, 0.11))              # calf
+            # Tapered chains, not one ellipsoid per bone: an ellipsoid is fattest mid-bone and pinches at both
+            # joints, which read as drumstick thighs on stick knees and ankles ("chicken legs"). Real legs are widest
+            # at the top of the thigh, narrow steadily to the knee, swell again at the calf's upper third, then taper.
+            hip, kn, an = Vector(m("hip")), Vector(m("kn")), Vector(m("an"))
+            k = 1.0 if f else 1.06                                                          # men a little heavier
+            S.chain([hip + Vector((0, 0, 0.02)), hip.lerp(kn, 0.35), hip.lerp(kn, 0.7), kn],
+                    [0.122 * k, 0.108 * k, 0.088 * k, 0.068 * k], step=0.012)             # thigh
+            S.ell(hip.lerp(kn, 0.4) + Vector((s * 0.01, -0.028, 0)), (0.07 * k, 0.066 * k, 0.17), axis=(kn - hip))  # quads
+            S.ell(hip.lerp(kn, 0.42) + Vector((0, 0.03, 0)), (0.064 * k, 0.056 * k, 0.17), axis=(kn - hip))  # hamstrings
+            S.ell(hip.lerp(kn, 0.78) + Vector((-s * 0.022, -0.018, 0)), (0.04 * k, 0.04, 0.06))  # inner quad above the knee
+            S.ell(kn + Vector((0, -0.038, 0.005)), (0.034, 0.022, 0.036))                 # kneecap
+            S.chain([kn, kn.lerp(an, 0.3), kn.lerp(an, 0.65), an + Vector((0, 0, 0.03))],
+                    [0.064 * k, 0.06 * k, 0.047 * k, 0.038], step=0.012)                 # shin
+            S.ell(kn.lerp(an, 0.32) + Vector((0, 0.022, 0)), (0.056 * k, 0.05 * k, 0.15), axis=(an - kn))   # calf, long and low
+            S.ell(kn.lerp(an, 0.35) + Vector((-s * 0.014, 0.018, -0.01)), (0.042 * k, 0.04, 0.11))           # inner calf
+            for d in (-1, 1):
+                S.ell(an + Vector((d * 0.026, 0.004, 0.012)), (0.014, 0.016, 0.016))     # ankle bones
 
 
 def extremities(S, f, hands=True, feet=True):
@@ -1217,7 +1246,311 @@ def build_deer(stag):
     export(os.path.join(OUT, f"{name}.glb"))
 
 
+# ------------------------------------------------------------------ predators (wolf, sabre-tooth)
+
+# The game's rest pose for each tail (rotation about x, three.js axes): the tail is modelled hanging that way, and
+# models.ts subtracts it again when it drives the bone. Keep the two in step.
+TAIL_REST = {"wolf": -2.35, "cat": -1.9}
+
+
+def pred_dims(kind):
+    """Hip height H, half the shoulder-to-hip distance L, leg spacing: as the old procedural rigs, so the gait still fits."""
+    if kind == "wolf":
+        return dict(H=0.66, L=0.42, fx=0.085, bx=0.095)
+    return dict(H=0.78, L=0.5, fx=0.15, bx=0.14)
+
+
+def pred_bones(kind):
+    d = pred_dims(kind)
+    H, L, wolf = d["H"], d["L"], kind == "wolf"
+    x0 = TAIL_REST[kind]
+    tdir = Vector((0, -math.sin(x0), math.cos(x0)))           # three (0, cos, sin) -> Blender (0, -sin, cos)
+    tail0 = Vector((0, L + (0.07 if wolf else 0.11), H + (0.17 if wolf else 0.16)))     # root inside the rump
+    neck0 = Vector((0, -(L + (0.18 if wolf else 0.24)), H + (0.24 if wolf else 0.3)))
+    head0 = neck0 + Vector((0, -(0.14 if wolf else 0.12), 0.1 if wolf else 0.04))
+    b = [("body", (0, L + 0.1, H + 0.1), (0, -L, H + 0.12), None),
+         ("neck", tuple(neck0), tuple(head0), "body"),
+         ("head", tuple(head0), tuple(head0 + Vector((0, -0.3 if wolf else 0.22, -0.03))), "neck"),
+         ("jaw", tuple(head0 + Vector((0, -0.06 if wolf else -0.08, -0.08))),
+          tuple(head0 + Vector((0, -0.28 if wolf else -0.2, -0.1))), "head"),
+         ("tail", tuple(tail0), tuple(tail0 + tdir * (0.5 if wolf else 0.24)), "body")]
+    for sfx, s in (("L", -1), ("R", 1)):
+        for front in (True, False):
+            nm = "front" if front else "back"
+            x = s * (d["fx"] if front else d["bx"])
+            y = -L if front else L
+            hip = (x, y, H)
+            knee = (x, y + (-0.01 if front else 0.04), H * 0.5)
+            paw = (x, y + (-0.03 if front else 0.01), 0.02)
+            b += [(f"{nm}Upper.{sfx}", hip, knee, "body"), (f"{nm}Lower.{sfx}", knee, paw, f"{nm}Upper.{sfx}")]
+    return b
+
+
+def build_predator(kind):
+    """A grey wolf or a sabre-tooth cat, facing -Y, jointed like the old procedural rig (see pred_bones)."""
+    reset()
+    wolf = kind == "wolf"
+    d = pred_dims(kind)
+    H, L = d["H"], d["L"]
+    bones = pred_bones(kind)
+    B = {n: (Vector(h), Vector(t)) for n, h, t, _ in bones}
+    arm = armature(bones)
+    S = Sculpt()
+    if wolf:
+        S.ell((0, -0.2, H + 0.08), (0.14, 0.27, 0.18))             # ribcage, deep
+        S.ell((0, -L + 0.02, H + 0.14), (0.15, 0.14, 0.19))        # shoulders under the ruff
+        S.ell((0, 0.12, H + 0.1), (0.11, 0.24, 0.12))              # loin, tucked up
+        S.ell((0, L - 0.04, H + 0.1), (0.12, 0.13, 0.14))          # haunch
+        S.ell((0, -0.22, H - 0.04), (0.1, 0.16, 0.1))              # brisket
+        S.ell((0, -L - 0.08, H + 0.2), (0.15, 0.13, 0.17))         # ruff
+    else:
+        S.ell((0, -0.22, H + 0.1), (0.2, 0.32, 0.23))              # ribcage
+        S.ell((0, -L + 0.02, H + 0.17), (0.22, 0.18, 0.26))        # massive shoulders
+        S.ell((0, 0.16, H + 0.06), (0.16, 0.28, 0.16))             # loin
+        S.ell((0, L - 0.02, H + 0.03), (0.17, 0.16, 0.18))         # haunch, lower than the shoulders
+        S.ell((0, -0.2, H - 0.08), (0.15, 0.24, 0.12))             # belly
+    nk0, hd0 = B["neck"][0], B["head"][0]
+    S.seg(nk0 + Vector((0, 0.1, -0.05)), hd0, 0.1 if wolf else 0.14, 0.12 if wolf else 0.16)   # neck
+    if wolf:
+        cr = hd0 + Vector((0, -0.02, 0.01))
+        S.ell(cr, (0.095, 0.1, 0.085))                                                  # cranium
+        S.seg(cr + Vector((0, -0.05, -0.02)), cr + Vector((0, -0.3, -0.06)), 0.036, 0.042)  # long, narrow muzzle
+        S.ell(cr + Vector((0, -0.08, 0.0)), (0.06, 0.07, 0.05))                          # stop, between the eyes
+        S.ell(cr + Vector((0, -0.31, -0.05)), (0.02, 0.016, 0.017))                     # nose
+        for s in (-1, 1):
+            S.ell(cr + Vector((s * 0.06, 0.01, 0.1)), (0.035, 0.014, 0.065), axis=(s * 0.35, 0.15, 1))  # ears
+            S.ell(cr + Vector((s * 0.085, 0.0, -0.03)), (0.04, 0.06, 0.05))           # cheek ruff
+        eye_c = [cr + Vector((s * 0.05, -0.09, 0.025)) for s in (-1, 1)]
+        nose_c = cr + Vector((0, -0.325, -0.05))
+    else:
+        cr = hd0 + Vector((0, 0.0, 0.02))
+        S.ell(cr, (0.13, 0.12, 0.105))                                                  # broad skull
+        S.ell(cr + Vector((0, -0.11, -0.04)), (0.1, 0.08, 0.075))                       # short muzzle
+        S.ell(cr + Vector((0, -0.165, -0.015)), (0.026, 0.018, 0.018))                  # nose
+        for s in (-1, 1):
+            S.ell(cr + Vector((s * 0.1, 0.03, 0.09)), (0.035, 0.015, 0.033), axis=(s * 0.3, 0.2, 1))  # round ears
+            S.ell(cr + Vector((s * 0.1, -0.06, -0.04)), (0.05, 0.06, 0.055))          # jowls
+        eye_c = [cr + Vector((s * 0.068, -0.1, 0.035)) for s in (-1, 1)]
+        nose_c = cr + Vector((0, -0.18, -0.015))
+    for e in eye_c:
+        S.ell(e, (0.018 if wolf else 0.022, 0.014, 0.012), neg=True)
+    # tail: wolves carry a thick brush, the cat a short bob
+    t0, t1 = B["tail"]
+    if wolf:
+        S.chain([t0, t0.lerp(t1, 0.35), t0.lerp(t1, 0.75), t1], [0.05, 0.06, 0.065, 0.04], step=0.015)
+    else:
+        S.chain([t0, t0.lerp(t1, 0.5), t1], [0.065, 0.05, 0.04], step=0.015)
+    # legs
+    for sfx in "LR":
+        s = -1 if sfx == "L" else 1
+        for nm in ("front", "back"):
+            hip, knee = B[f"{nm}Upper.{sfx}"]
+            _, paw = B[f"{nm}Lower.{sfx}"]
+            front = nm == "front"
+            ru = (0.05 if wolf else 0.085) if front else (0.06 if wolf else 0.09)
+            rl = 0.028 if wolf else 0.05
+            if front:
+                S.ell(hip + Vector((s * 0.03, 0.02, 0.04)), (0.05 if wolf else 0.08, 0.09 if wolf else 0.12, 0.15 if wolf else 0.18))  # shoulder blade
+                S.seg(hip, knee, ru, ru * 1.15)
+            else:
+                S.ell(hip + Vector((s * 0.02, 0.03, -0.05)), (0.07 if wolf else 0.1, 0.12 if wolf else 0.15, 0.17 if wolf else 0.2))  # thigh
+                S.seg(hip, knee + Vector((0, 0.02, 0)), ru * 0.8, ru)
+            S.seg(knee, paw + Vector((0, 0, 0.02)), rl, rl * 1.1, extend=0.01)
+            S.ell(knee, (rl * 1.15, rl * 1.25, rl * 1.1))
+            pw = (0.036, 0.05, 0.032) if wolf else (0.064, 0.074, 0.045)
+            S.ell(paw + Vector((0, -0.022, 0.012)), pw)                                     # paw
+    body = S.build("mb_" + kind, res=0.008 if wolf else 0.01)
+    decimate(body, 6500)
+    smooth(body, 1, 0.25)
+    if wolf:
+        displace(body, 0.006, 26, stretch=(1, 0.4, 1), seed=2, mask=lambda co: co.z > H * 0.55)  # coarse fur
+
+    if wolf:
+        coat, pale, dark = Vector(srgb(0xa49c8e)), Vector(srgb(0xe2dacc)), Vector(srgb(0x4a4640))  # reads mid-grey in game (AO and tone mapping darken it)
+    else:
+        coat, pale, dark = Vector(srgb(0xb88548)), Vector(srgb(0xe4c99c)), Vector(srgb(0x6b4a28))
+    black = Vector((0.02, 0.018, 0.016))
+
+    def pred_paint(co, n):
+        c = coat * (0.9 + 0.14 * noise.noise(co * 9))
+        sm = lambda a, b, x: max(0.0, min(1.0, (x - a) / (b - a)))
+        if co.y > -L - 0.15 and co.y < L + 0.15:                          # darker saddle along the back
+            c = c.lerp(dark, 0.5 * sm(H + 0.08, H + 0.28, co.z) * (1 if wolf else 0.6))
+        c = c.lerp(pale, 0.7 * sm(0.0, -0.6, n.z) * sm(H * 0.45, H * 0.65, co.z))   # pale belly and throat
+        if co.y < -L - 0.2:                                                # pale lower face and muzzle
+            c = c.lerp(pale, 0.6 * sm(0.4, -0.3, n.z))
+        c = c.lerp(pale, 0.3 * sm(H * 0.55, H * 0.3, co.z) * (1 if (co.x * n.x) < 0 else 0.4))  # legs: paler inside
+        c = c.lerp(dark, 0.6 * sm(0.07, 0.02, co.z))                       # paws
+        if wolf and co.y > L + 0.42:
+            c = c.lerp(black, 0.7)                                         # tail tip
+        if not wolf and co.z > H * 0.5:                                    # faint spots
+            sp = noise.noise(co * Vector((14, 9, 14)))
+            c = c.lerp(dark, 0.4 * sm(0.3, 0.5, sp))
+        if (co - nose_c).length < 0.045:
+            c = black
+        for e in eye_c:
+            de = (co - e).length
+            if de < 0.04:
+                c = c.lerp(black if wolf else pale, 0.6 * (1 - de / 0.04))  # dark (wolf) / pale (cat) eye rims
+        return tuple(c)
+    paint(body, pred_paint)
+    set_mat(body, material(kind, (1, 1, 1)))
+
+    # lower jaw: its own piece, so it can open without tearing the skull
+    j0, j1 = B["jaw"]
+    S = Sculpt()
+    S.seg(j0 + Vector((0, -0.02, 0.02)), j1, 0.035 if wolf else 0.06, 0.02 if wolf else 0.03)
+    jaw = S.build("mb_jaw", res=0.006)
+    decimate(jaw, 900)
+    smooth(jaw)
+    mouth = Vector((0.12, 0.03, 0.03))
+    paint(jaw, lambda co, n: tuple(mouth if n.z > 0.5 else pale * 0.9))
+    set_mat(jaw, material(kind, (1, 1, 1)))
+    jaw.name = jaw.data.name = "jaw"
+
+    eye_obs = []
+    for i, e in enumerate(eye_c):
+        ob = sphere(f"peye{i}", e + Vector((0, 0.004, 0)), 0.014 if wolf else 0.018, 10, 6)
+        for v in ob.data.vertices:
+            v.co.z = e.z + (v.co.z - e.z) * 0.7                                          # almond, not round
+        iris = Vector(srgb(0xe9d45a if wolf else 0xf2b13a))
+        paint(ob, lambda co, n, e=e: tuple(Vector((0.02, 0.02, 0.02)) if abs(co.x - e.x) < 0.004 else iris))
+        set_mat(ob, material("peye", (1, 1, 1)))
+        eye_obs.append(ob)
+    eyes = join(eye_obs, "peyes")
+
+    parts = [body, jaw]
+    fangs = None
+    if not wolf:
+        S = Sculpt()
+        h0 = B["head"][0]
+        for s in (-1, 1):
+            a = h0 + Vector((s * 0.05, -0.17, -0.03))
+            S.chain([a, a + Vector((s * 0.003, -0.025, -0.1)), a + Vector((s * 0.006, -0.01, -0.2))], [0.022, 0.017, 0.006], step=0.006)
+        fangs = S.build("mb_fangs", res=0.005)
+        decimate(fangs, 800)
+        smooth(fangs)
+        ivory = Vector(srgb(0xf1e8d0))
+        paint(fangs, lambda co, n: tuple(ivory * (0.75 + 0.25 * min(1, (h0.z - co.z) / 0.12))))
+        set_mat(fangs, material("fang", (1, 1, 1)))
+        parts.append(fangs)
+
+    bake_ao(parts + [eyes], rays=16, dist=0.25, strength=0.55)
+    skin(body, arm, bones, allow={n for n, *_ in bones if n != "jaw"}, power=6)
+    skin(jaw, arm, bones, rigid="jaw")
+    skin(eyes, arm, bones, rigid="head")
+    if fangs:
+        skin(fangs, arm, bones, rigid="head")
+    name = "wolf" if wolf else "sabrecat"
+    preview(name, center=(0, -0.1, H * 0.7), dist=7.0, angles=(-60, 30, 120))
+    if PREVIEW:
+        preview(name + "_face", center=(0, -L - 0.4, H + 0.3), dist=1.6, angles=(-30, 20))
+    export(os.path.join(OUT, f"{name}.glb"))
+
+
+# ------------------------------------------------------------------ mammoth
+
+def mammoth_bones():
+    trunk = [(0, -1.96, 2.62), (0, -2.06, 2.05), (0, -2.07, 1.5), (0, -2.0, 1.05), (0, -2.2, 0.72)]
+    b = [("body", (0, 1.7, 2.1), (0, -1.0, 2.5), None),
+         ("head", (0, -1.15, 2.75), (0, -1.9, 2.75), "body"),
+         ("tail", (0, 1.72, 2.05), (0, 1.95, 1.45), "body")]
+    parent = "head"
+    for i in range(4):
+        b.append((f"trunk{i}", trunk[i], trunk[i + 1], parent))
+        parent = f"trunk{i}"
+    for sfx, s in (("L", -1), ("R", 1)):
+        for nm, y, ky in (("front", -0.85, -0.82), ("back", 0.95, 1.0)):
+            b += [(f"{nm}Upper.{sfx}", (s * 0.6, y, 1.6), (s * 0.6, ky, 0.8), "body"),
+                  (f"{nm}Lower.{sfx}", (s * 0.6, ky, 0.8), (s * 0.6, y - 0.03, 0.0), f"{nm}Upper.{sfx}")]
+    return b
+
+
+def build_mammoth():
+    """A woolly mammoth facing -Y: domed head, shoulder hump, sloping back, a skirt of long hair, curling tusks.
+    The long hair is sculpted into the body (a separate shell read as a hole in the flank).
+    One model for the herd: the calf hides `tusks`; the game tints `mammoth` per animal."""
+    reset()
+    bones = mammoth_bones()
+    B = {n: (Vector(h), Vector(t)) for n, h, t, _ in bones}
+    arm = armature(bones)
+    S = Sculpt()
+    S.ell((0, 0.15, 2.1), (1.05, 1.5, 0.95), axis=(0, 0.12, 1))     # barrel, back sloping to the tail
+    S.ell((0, -0.55, 2.6), (0.85, 0.8, 0.8))                         # shoulder hump
+    S.ell((0, 1.05, 2.05), (0.85, 0.6, 0.75))                        # rump
+    S.ell((0, 0.1, 1.55), (0.95, 1.35, 0.45))                        # the long hair hanging from flanks and belly
+    S.ell((0, -0.75, 1.75), (0.8, 0.55, 0.5))                        # and from the chest
+    S.ell((0, -1.4, 2.85), (0.55, 0.5, 0.62))                        # head
+    S.ell((0, -1.32, 3.35), (0.4, 0.38, 0.35))                       # the high dome
+    S.seg((0, -1.75, 2.75), B["trunk0"][0], 0.3, 0.26)               # face into the trunk
+    for s in (-1, 1):
+        S.ell((s * 0.5, -1.25, 2.8), (0.08, 0.16, 0.2))              # small ears
+        S.ell((s * 0.32, -1.72, 2.92), (0.06, 0.06, 0.05), neg=True)  # eye sockets
+    tr = [B[f"trunk{i}"][0] for i in range(4)] + [B["trunk3"][1]]
+    S.chain(tr, [0.26, 0.2, 0.15, 0.11, 0.07], step=0.04)
+    t0, t1 = B["tail"]
+    S.chain([t0, t1], [0.08, 0.05], step=0.03)
+    for sfx in "LR":
+        for nm in ("front", "back"):
+            hip, knee = B[f"{nm}Upper.{sfx}"]
+            _, foot = B[f"{nm}Lower.{sfx}"]
+            S.seg(hip + Vector((0, 0, 0.2)), knee, 0.36, 0.38, extend=0.12)
+            S.seg(knee, foot + Vector((0, 0, 0.12)), 0.32, 0.33, extend=0.1)
+            S.ell(foot + Vector((0, 0, 0.1)), (0.34, 0.34, 0.12))    # broad foot
+    body = S.build("mb_mammoth", res=0.035)
+    decimate(body, 6000)
+    smooth(body, 1, 0.3)
+    displace(body, 0.03, 4.5, stretch=(1, 1, 0.35), seed=5, mask=lambda co: co.z > 0.35 and co.y > -1.9)  # shaggy
+    displace(body, 0.07, 7, stretch=(1, 1, 0.12), seed=9, mask=lambda co: 0.9 < co.z < 2.0 and co.y > -1.3 and (abs(co.x) > 0.45 or co.z < 1.3))  # hanging locks
+
+    fur = Vector(srgb(0x7a5230))
+    shag = Vector(srgb(0x45301f))
+    skin_c = Vector(srgb(0x2e2520))
+
+    def m_paint(co, n):
+        c = fur * (0.85 + 0.25 * noise.noise(co * Vector((3, 3, 9))))
+        c = c.lerp(shag, max(0.0, min(0.85, (2.1 - co.z) * 0.9)) * (0.6 + 0.4 * abs(noise.noise(co * Vector((9, 9, 1.2))))))  # darker, streaky, lower down
+        if co.y < -1.95 and co.z < 2.2:
+            c = c.lerp(skin_c, 0.55)                                  # bare-ish trunk
+        if co.z < 0.18:
+            c = skin_c * 0.8                                          # feet
+        return tuple(c)
+    paint(body, m_paint)
+    set_mat(body, material("mammoth", (1, 1, 1)))
+
+
+    # Tusks: leave the face pointing down, sweep forward and out, then curl up and in.
+    S = Sculpt()
+    for s in (-1, 1):
+        pts = [(s * 0.3, -1.85, 2.45), (s * 0.45, -2.05, 1.9), (s * 0.55, -2.5, 1.5), (s * 0.48, -3.0, 1.6), (s * 0.25, -3.2, 2.0)]
+        S.curve(pts, [0.1, 0.095, 0.08, 0.06, 0.03], step=0.025)
+    tusks = S.build("mb_tusks", res=0.02)
+    decimate(tusks, 1600)
+    smooth(tusks)
+    ivory = Vector(srgb(0xe6d9bb))
+    paint(tusks, lambda co, n: tuple(ivory * (0.7 if co.y > -1.95 else 0.95 + 0.05 * noise.noise(co * 8))))
+    set_mat(tusks, material("tusk", (1, 1, 1)))
+
+    eye_obs = []
+    for s in (-1, 1):
+        e = sphere(f"meye{s}", (s * 0.32, -1.74, 2.92), 0.045, 10, 6)
+        paint(e, lambda co, n: (0.02, 0.018, 0.016))
+        set_mat(e, material("deyes", (1, 1, 1)))
+        eye_obs.append(e)
+    eyes = join(eye_obs, "meyes")
+
+    bake_ao([body, tusks, eyes], rays=16, dist=0.9, strength=0.55)
+    skin(body, arm, bones, power=6, bias={"body": 2.5})
+    skin(tusks, arm, bones, rigid="head")
+    skin(eyes, arm, bones, rigid="head")
+    preview("mammoth", center=(0, -0.4, 1.8), dist=13, angles=(-60, 30, 120))
+    export(os.path.join(OUT, "mammoth.glb"))
+
+
 JOBS = {
+    "wolf": lambda: build_predator("wolf"),
+    "sabrecat": lambda: build_predator("cat"),
+    "mammoth": build_mammoth,
     "traveler": build_traveler,
     "tribe_m": lambda: build_tribe(False),
     "tribe_f": lambda: build_tribe(True),
