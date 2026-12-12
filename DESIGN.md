@@ -41,12 +41,59 @@ link; in later epochs, letting them kneel vs. lifting them up), lighting the fir
 lighter (F), visions through the wrist link, and teaching by hand (which lowers it a little: they see you fumble).
 Awe carries into the next epoch, 15% faded.
 
+## The traveler's tech
+The hide wrap used to be only a change of costume: the lighter and wrist link worked whatever you wore, and the coat
+model wore a second pack while the real one lay on the ground. The rules now (*built*, except the pack's fate, the
+visible glow under clothes, and era clothes):
+- **The wrist link is fused to the traveler.** The 2879 team grafted it into the forearm, and it is the reason the
+  traveler does not age. It can't come off, which gives "does not age" a cause instead of a hand-wave. Under the hide
+  wrap or later clothes it is covered, but flaring it or teaching through it always shows the glow, so they always
+  see it.
+- **The lighter lives in the pack and has a charge: 5 lights, ever.** Changing into the hide wrap asks whether to
+  tuck the lighter into the wrap or leave it in the pack. When the charge runs out it is dead metal, and it carries
+  into later epochs only if any charge is left. Then the choice to show it costs something.
+- **The coat stays in the pack** while you wear the hide wrap, and the traveler model wears no pack until you pick
+  it up.
+- **What happens to the pack:** at the end of Epoch I you hide it in the cave or leave it out. On the Ascendant's
+  path it becomes a relic in the temple (later the ziggurat); on the Wanderer's path it stays buried. It can turn up
+  again: scholars study the coat's fabric in Epoch 10; the AI lab gets hold of it in Epoch 15.
+- **From Epoch II on, a Wanderer wears the clothes of the era** (taken from that epoch's villager wardrobe); the 2879
+  coat becomes something you can choose to put on, to be seen.
+
 ## Danger
 The traveler is immortal, not invulnerable. **Health** heals slowly when you stay out of trouble. Worship breeds
 **Envy**; at 60, someone (a tribe member, later a priest's ally) broods for a while, then comes for you with a stone or a
 blade. Fight back (click; the spear hits harder), run (they are slower than a sprint), or face them and talk them down
 (E; easier with Trust, harder with Awe). Beaten or calmed, they back off and Envy drops. Dying ends the run: back to the
 start of the epoch (Epoch I starts over from the gate).
+
+## Might and the War General (planned, from Epoch 4)
+A third earned stat next to Awe and Trust. Like the paths, nobody picks it.
+- **Might** rises when you win fights (Envy attacks, raiders), fight in battles, teach weapons and drills by hand,
+  and choose force in a crisis (sally out, strike first, break a riot). It falls when you talk fights down, spare a
+  beaten enemy, or choose quarantine and talks over force. It carries into the next epoch 15% faded, like Awe.
+- **At 50, in an epoch with a battle, you are offered command: the War General.** It combines with your path:
+  - *Wanderer + Might:* a hired general under a borrowed name. You win their war, then vanish before the soldiers
+    notice you never age; the stories become a legend of a nameless captain who turns up when the city needs one.
+  - *Ascendant + Might:* a war god who leads the army in person. The strongest armies, but they rout when you fall
+    or leave the field (Dependence).
+- **The cost:** a high-Might city becomes a military power. The timelapse builds barracks, bigger walls and war
+  monuments; rival powers arm in reply, so later battles start harder; winning battles that history says were lost
+  pushes Divergence up. In 2879, Might decides how big an army humanity has, but an army alone does not win the
+  finale.
+
+## Battles (planned)
+- **Personal combat grows with the era:** spear → bronze sword and shield (block) → iron → pike → musket (slow
+  reload) → rifle → modern. Still 2.5D and click to attack; ranged eras add aiming.
+- **Soldier is a role like any other** (later Officer): demonstrate a drill (shield wall, volley, cover and move),
+  then coach it. Hand-trained soldiers hold their nerve longer; soldiers given drills through the wrist link fight
+  perfectly but break when you are not nearby.
+- **A battle is its own place** (a streamed battlefield, see *Large kingdoms*). Without command you fight in the
+  line, and the outcome comes from how many soldiers were trained and how well. As General you also give squads
+  orders (hold, advance, flank, fall back, form up) and chase the battle's objective (hold the gate until dawn,
+  retake the breach).
+- **Losing a battle does not end the run** (only your death does): the city takes losses, Progress drops, and the
+  timelapse shows the scars.
 
 ## Core stats
 - **Divergence:** how far history has drifted from what you remember. Higher divergence means your knowledge
@@ -71,7 +118,98 @@ start of the epoch (Epoch I starts over from the gate).
    carts, farmers act every 8s instead of 14s), 12 records, storehouse 25, food 70. Timelapse to 1,200 BCE: roads
    (wheelwright), a brick city wall replaces the palisade (builder), a ziggurat to you (Ascendant) or a house of
    tablets (Wanderer) if there were scribes, forges (smith), far more fields and people. *Built.*
-4. ... onward to 2879
+
+### The plan from here (epochs 4–17, planned)
+Each epoch lands on a real turning point, nearly always a disaster the traveler remembers and can soften (a
+plague, a famine, a fire, a collapse, a war), plus one big idea to teach. Rules for all of them:
+- **The city is fictional; the history around it is real.** The valley city grows through every epoch and is hit by
+  real events (the Bronze Age collapse, the Black Death, the world wars), but no real person is a character. Rival
+  powers, empires and nations are unnamed or invented. That keeps Divergence honest: it is *this* city's history
+  that drifts.
+- **Every timelapse ends in the next epoch's year**, and builds only what was taught (same rule as Epochs I–III).
+- **⚔ marks an epoch with a battle** (see *Battles*). Epochs without one still have Envy, mobs and riots.
+- *Stretch* epochs can be cut without breaking the story; their timelapse just runs longer.
+
+4. **The Sea Raiders** (c. 1177 BCE) ⚔. *The Bronze Age collapse.* Years of drought, an earthquake that cracks the
+   wall, and the tin trade has stopped, so no more bronze. Ships of raiders are burning the coast; across the sea,
+   whole palace kingdoms fall and forget how to write (as Mycenaean Greece really did). Core: find bog iron and
+   teach the bloomery (Ironsmith: iron needs no tin), drill the town's first real defenders (Soldier: shield wall),
+   hold the walls through a night raid, and save the archive (real twist: fire bakes clay tablets hard, so burning
+   the house of tablets *preserves* it). Optional: a deep well against the drought, grain reserve 40, 6 soldiers,
+   take in refugees from the fallen kingdoms (more hands, more Envy), a simplified script of ~25 signs (the alphabet,
+   early). Timelapse to 430 BCE: iron tools everywhere, a harbour, a council house, an alphabet if you taught it,
+   and a rival city growing across the bay.
+5. **The Plague Inside the Walls** (430 BCE) ⚔. *The Plague of Athens.* The city leads a league in a long war with
+   a rival land power. Their army burns the farms, so the whole countryside crowds inside the walls, and a plague
+   arrives by ship. You cannot explain germs, so you teach habits: boil water, wash, burn bedding, keep the sick
+   apart. Core: teach Physician, build a fever ward outside the crowded quarter, bring clean water (cistern, then
+   aqueduct), and win the assembly's vote (Envy talk-down scaled up to a crowd). The war choice: hold the walls
+   (fewer deaths in battle, worse plague) or sally out and break the siege (a battle; command it on the General's
+   path). Optional: triremes, a school of geometry (Teacher), a lighthouse. Timelapse to 48 BCE: the city is
+   absorbed into a great empire as a rich port, with an aqueduct and a library.
+6. **The Burning Library** (48 BCE) ⚔. *The fire at Alexandria.* The empire's civil war reaches the harbour; ships
+   are fired and the flames reach the warehouses of scrolls. Core: teach Copyist and the codex (bound pages, easier
+   to copy and carry), send copies to other cities before the war comes (knowledge stored in many places can't
+   burn all at once), and stop the fire with a bucket chain and firebreaks while two armies fight in the streets.
+   Optional: concrete and the arch (Engineer), the steam toy turned into a real pump (huge Divergence), a geared
+   sky-calculator. Timelapse to 536 CE: roads, the empire splits, the city becomes a walled port of its eastern half.
+7. **The Dim Sun** (536–541 CE), *stretch*. *The volcanic winter of 536 and the Plague of Justinian.* Volcanic
+   dust dims the sun for a year and a half and the harvest fails; then plague arrives with the rats on grain ships.
+   Core: feed the city (stores, cold-hardy rye and oats), rat-proof granaries and cats, and hold every ship 40 days
+   before unloading (inventing quarantine 800 years early). Hunger riots instead of a battle. Timelapse to 1346.
+8. **The Black Death** (1346–1347) ⚔. The army besieging a far trading colony catapults plague corpses over its
+   walls (Caffa, 1346); the fleeing ships carry it home. Core: quarantine the ships (if you did Epoch 7, the city
+   already does it: a big payoff), a physician corps, burn rat nests, and stand between a mob and the outsiders it
+   blames (real massacres happened; talk them down or fight). Fight: a plague ship's crew tries to force a landing
+   past the harbour chain. Optional: crop rotation, windmills, a university. Timelapse to 1453: more people
+   survive, so guilds, mills and an observatory or cathedral.
+9. **Ink and Cannon** (1453) ⚔. *The fall of Constantinople and the printing press.* The great walled capital the
+   city is allied with is besieged by an army with huge bronze cannon; walls that stood for a thousand years fall
+   in weeks. Far north, someone is printing with movable type. Core: build the press and teach Printer (books
+   become cheap and can't be lost), teach low, angled earth bastions (the star fort, 50 years early; Engineer),
+   and hold the breach. Optional: make gunpowder yourself, lenses and the telescope. Timelapse to 1665: print
+   shops everywhere, star-fort walls, ocean ships (narration: smallpox crossing the ocean), a scientific society.
+10. **Plague and Fire** (1665–1666). *The Great Plague and the Great Fire of London.* The last great plague,
+    then a fire that burns four fifths of the city in four days. Core: grind a lens and show people the tiny life in
+    water (germ theory two centuries early: big Divergence), a fire brigade with hand pumps and firebreaks (blow up
+    houses in its path, as they really did), rebuild in brick with wide streets. Optional: cowpox vaccination 130
+    years early, a lab notebook (the scientific method, Natural Philosopher), clocks for longitude. Looters, not a
+    battle. Timelapse to 1854: steam engines, rail, factory chimneys, gas lamps, slums.
+11. **Smoke and Cholera** (1854). *The Broad Street outbreak.* An industrial city; cholera in the poor quarter;
+    machine-breakers riot against the factories (the first people to fear machines). Core: map the deaths and find
+    the pump (statistics), build sewers and a clean water supply, teach the telegraph. Riots instead of a battle:
+    talk the machine-breakers down or break them up. Optional: steel, the electric motor, school for every child.
+    Timelapse to 1914: electric light, railways, telephones, and the nations arming.
+12. **No Man's Land** (1916–1918) ⚔. *The Great War and the 1918 influenza.* Trenches, wire, machine guns, gas;
+    then a flu that kills more than the war. Core: on the General's path, break the deadlock without throwing men
+    at the wire (combined arms, armour, small-squad tactics); otherwise run a field hospital and teach gas masks.
+    Then the flu: masks, isolation wards, close the schools. Optional: penicillin ten years early, radio.
+    Timelapse to 1943.
+13. **The Thinking Machines** (1943–1945) ⚔. *World War II, the codebreakers, the bomb.* The city is bombed;
+    codebreakers build the first electronic computer; a weapon that can end cities is almost ready. Core: air-raid
+    shelters and defence, help build the computer (Programmer), and the game's big dilemma: you know these machines
+    become the enemy. Teach computing fully (Progress), hold it back (Divergence, a weaker 2879), or build limits
+    into it from the start (sets up Epoch 15). Can you stop the bomb being used? Battle: a beach landing or the
+    city's defence. Timelapse to 1962: rockets, television, suburbs, computer rooms.
+14. **The Brink** (1962). *The Cuban Missile Crisis* (and the false alarms like 1983's). Thirteen days from the end.
+    Core: in the war room, keep frightened officers from firing (the Envy talk-down at the scale of nations: Trust
+    helps; Awe works too, but "the world only stays calm when you are in the room" is Dependence), and push for a
+    direct line between the two capitals. No battle: fighting here ends the game. Optional: satellites and the moon
+    early. Timelapse to 2047: networks, phones, a warming climate, the coast creeping in (sea level rises on screen).
+15. **The First Mind** (2047). Superstorms flood the city, and the first general AI is switched on in a lab across
+    town: the enemy's ancestor. Core: sea walls or moving the city uphill, then the lab: teach the AI the way you
+    taught everyone (demonstrate, then coach: a machine as your student), decide what it values, whether it runs the
+    power grid, and whether to tell anyone you are from 2879. The biggest Divergence lever in the game. Optional:
+    fusion, orbital launch. Timelapse to 2400 (or straight to 2879 if Epoch 16 is cut).
+16. **The Falling Star** (c. 2400), *stretch*. A comet on a collision course; cities on the Moon and Mars; the AIs
+    run the habitats. Core: deflect it, with the AIs' help or without (a trust choice that echoes into 2879),
+    evacuate what can't be saved. Timelapse to 2879.
+17. **The Gate** (2879) ⚔. *Finale.* The burning city from the intro is the valley: you have lived every year of it.
+    The war is now, and somewhere across the city your younger self is about to step into the machine. The battle
+    uses everything you taught: armies (Might), how well people fight without you (Dependence), whether your memory
+    of the war still holds (Divergence), what they have to fight with (Progress), and which side the AI you raised
+    in 2047 is on. The last choice: let your younger self go (close the loop) or stop them. Several endings, from
+    humanity alone and losing, to humanity standing on its own, to a peace with the machines.
 
 ## Saves
 - Reaching a new epoch saves to `localStorage['epoch.save']`: epoch, path, Divergence, Dependence, per-epoch

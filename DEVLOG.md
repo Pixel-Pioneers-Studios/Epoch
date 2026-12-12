@@ -349,3 +349,71 @@ Most of what is left in Epoch III is the sun's shadow pass (characters and near 
   civilians fleeing in the intro.
 - **Deer gallop** when they flee (legs reach and gather in pairs, the body rocks and floats). A deer that half-notices
   you stops grazing, lifts its head and turns to watch you.
+
+## 2026-12-11: Ice ages, mammoths, grass
+
+**Ice ages in Epoch I's time skip** (`climate.ts`, `snow.ts`)
+- Humans have lived through the whole Pleistocene, which was a run of glacial/interglacial cycles, not one long
+  freeze. Since ~800,000 years ago they've come on a ~100,000-year beat: a slow slide into the cold, then a fast
+  melt. `glacial(year)` follows the deep-sea record's terminations (I–IX), with harsher peaks where the real ones were.
+- The skip now runs 27 s on a keyframed year curve (`ICE_SKIP`): the early cycles fly by (about 2 s each), the
+  last glacial gets about 6 s, and the final melt slows down. The year readout says "glacial" / "interglacial".
+- Snow: one shared snow-line uniform patched into the terrain, the wilds and the merged statics (`snowy()`).
+  Up-facing surfaces above the line go white, so hills, then the valley, then roofs and tree tops get covered.
+  The lake ices over, the sky goes pale grey, and round flakes fall during the coldest stretches.
+- **Woolly mammoths** (`M.makeMammoth`, procedural): in the last glacial (~64,000–14,000 BCE) a herd of 8 (two
+  calves) walks around the far side of the village from the camera. If the tribe has a hunter, one is brought
+  down (the stone-tipped spear pays off). They leave as the ice retreats. New narration lines explain both.
+- Epochs II and III are Holocene, so they have no snow.
+
+**Grass** (`grass.ts`)
+- Clumps of 5 tapered blades, instanced per 24 m tile, only around where the camera looks (built as they come
+  into reach, 2 a frame; dropped when they leave). Colour comes from the ground under each clump
+  (`world.groundColor`, now shared with the terrain), so the meadow is golden and dirt, rock, sand and the camp
+  stay bare. Wind is a lean plus rolling gusts and flutter. Far clumps thin out and sink away before the fog,
+  and snow buries them.
+- Nothing grows under colliders, fields or roads, the cave mouth or pickups. `world.block` and the new
+  `world.addSoft` rebuild the tiles they touch. The settlement wears the grass down near the camp in later epochs.
+- Checked in headless Chrome (SwiftShader): Epoch I start, the skip at several years (warm, mid-glacial, the
+  glacial maximum with mammoths, the final melt), and close-ups of the herd. Not played by hand; Epoch II/III
+  grass not looked at.
+
+## 2026-12-11 (night): The playtester; wolves, sabre-tooth and mammoths built in Blender
+
+**Playtester** (`src/playtest.ts`, `tools/playtest/`, `.claude/agents/playtester.md`)
+- `npm run playtest` plays the real game in headless Chrome and writes `playtest-out/latest/report.md` with pictures.
+  No new dependencies: Vite serves the game, Chrome is driven over the DevTools protocol with Node's WebSocket.
+- With `?playtest` (dev only) the page hands its clock to the playtester (`game.manual`, `game.frame(dt, draw)`):
+  the game is stepped at a fixed 60 fps as fast as the machine allows (the whole suite takes ~15 s). `performance.now`
+  and `setTimeout` follow game time too, so idle motion, fades and delayed toasts behave as in play.
+- A **watcher** checks every frame without being told what to look for: NaN, things sunk into or floating off the
+  ground, visible teleports, bones snapping (a sudden turn against steady motion, measured at 60 fps so quick eases
+  don't count), a stuck player, errors. Each finding says what the character was doing.
+- Scenarios (`tools/playtest/scenarios/*.mjs`): boot, first contact in the coat and in hides, nightfall without fire,
+  lighting the first fire, a wolf attack, an animal gallery (every model through its gaits), Epoch II and III, and a
+  bot that plays Epoch I on its own for 4 minutes. Filmstrips (a grid of frames of one subject) are for judging motion.
+- The `playtester` agent runs it, looks at every picture, writes scenarios for new features, and reports what a
+  player would notice. Use it after every feature.
+
+**Found by it and fixed**
+- The sabre-tooth showed for one frame where it last was (at camp, the first time) when it arrived: `catArrives`
+  set it visible but the frame's position copy was skipped.
+- At midnight the day counter turns over while it is still dark, so the wolf pack "arrived" a second time: every
+  wolf teleported back to the hills in view, and wolves you had killed came back. The pre-dawn hours now count as
+  the night before.
+- Deer legs snapped between standing and mid-stride when they set off or pulled up (now eased).
+- The sprint's planted leg (solved) and swing (keyed) didn't meet at toe-off: the knee stalled a frame, then
+  snapped ~30°. Now handed over across 7% of the stride. The push-off is still sharp (the solve reaches full
+  extension just before toe-off) and the watcher still flags it at the foot and shin; softening it means retuning
+  the fitted cycle.
+
+**Wolves, the sabre-tooth and mammoths are Blender models now** (`art/build_models.py`: `build_predator`,
+`build_mammoth`; `public/models/{wolf,sabrecat,mammoth}.glb`, ~0.5 MB each)
+- Same pipeline as the deer: metaball sculpts, painted markings (saddle, pale belly and muzzle, the cat's faint
+  spots), baked AO, distance-weighted skins, `_lo` versions for distance. Jaws are separate pieces so they open
+  without tearing; eyes are unlit (`peye`) so they shine at night; the cat's fangs and the mammoth's tusks hang
+  from the head. The mammoth's long hair is sculpted into the body (a separate shell read as a hole in the flank).
+- Joints sit where the procedural rigs pivoted, so `animatePredator` / `animateMammoth` drive them unchanged. Tails
+  are modelled hanging at the game's rest angle (`TAIL_REST`, kept in step with `models.ts`). Calves hide `tusks`.
+- `blender -b --factory-startup -P art/build_models.py -- public/models [preview_dir] wolf,sabrecat,mammoth`.
+  An empty preview argument (`""`) now means no previews (it used to write them into the current folder).
