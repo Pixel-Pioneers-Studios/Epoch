@@ -1,0 +1,364 @@
+import type { Game, Snapshot } from './game';
+import { settings, setSettings, resetSettings, Settings } from './settings';
+import {
+  SlotId, SLOTS, SLOT_NAME, readSlot, deleteSlot, latestSlot, describe, download, parseImport, PENDING_LOAD,
+} from './saves';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+const CONTROLS: [string, string][] = [
+  ['W A S D', 'Move'],
+  ['Mouse', 'Look and aim'],
+  ['Shift', 'Sprint'],
+  ['Space', 'Jump'],
+  ['Q', 'Crouch'],
+  ['Click', 'Throw spear / strike'],
+  ['E', 'Interact (hold for longer actions)'],
+  ['F', 'Use 2879 tech (they will see it)'],
+  ['C', 'Craft'],
+  ['H', 'Send a hunting party'],
+  ['1 – 6', 'Answer in a conversation'],
+  ['Scroll', 'Zoom the camera'],
+  ['Esc / P', 'Pause menu (Esc stops a lesson first)'],
+  ['F5', 'Quicksave'],
+  ['F9', 'Quickload'],
+];
+
+/**
+ * Every menu outside play: the title screen, the pause menu, and the sheets they open
+ * (save / load slots, settings, controls, confirmations).
+ */
+export class Menu {
+  /** What the sheet goes back to when closed. */
+  private stack: (() => void)[] = [];
+  private openedAt = 0;
+
+  constructor(
+    private game: Game,
+    private onNewGame: () => void,
+    private onReplayIntro: () => void,
+    /** An old start-of-epoch checkpoint, offered as Continue when there is no full save. */
+    private legacy: { label: string; go: () => void } | null,
+  ) {
+    game.onPauseRequest = () => this.openPause();
+    addEventListener('keydown', (e) => this.onKey(e));
+    // Leaving the page counts as a save point.
+    addEventListener('pagehide', () => { if (!this.game.skipExitSave) this.game.autosave(false, true); });
+    $('pause-resume').onclick = () => this.closePause();
+    $('pause-save').onclick = () => this.slots('save');
+    $('pause-load').onclick = () => this.slots('load');
+    $('pause-settings').onclick = () => this.settingsSheet();
+    $('pause-controls').onclick = () => this.controlsSheet();
+    $('pause-quit').onclick = () => this.confirm('Quit to the title screen?',
+      settings.autosave ? 'Your progress is autosaved as you leave.' : 'Autosave is off: anything since your last save is lost.',
+      'Quit', () => { this.game.autosave(false, true); this.reload(); });
+    this.renderTitle();
+  }
+
+  /* ------------------------------------------------------------------ title */
+
+  renderTitle(): void {
+    const last = latestSlot();
+    const legacy = this.legacy;
+    const box = $('title-menu');
+    box.innerHTML = '';
+    const add = (label: string, fn: () => void, cls = '', sub = '') => {
+      const b = document.createElement('button');
+      b.className = `menu-btn ${cls}`;
+      b.innerHTML = `${label}${sub ? `<small>${sub}</small>` : ''}`;
+      b.onclick = fn;
+      box.appendChild(b);
+      return b;
+    };
+    if (last) {
+      const d = describe(last.snap);
+      add('Continue', () => this.load(last.snap), 'primary', `${d.title} · Day ${last.snap.day}`);
+    } else if (legacy) {
+      add('Continue', legacy.go, 'primary', legacy.label);
+    }
+    add(last || legacy ? 'New game' : 'Begin', () => this.onNewGame(), last || legacy ? '' : 'primary');
+    add('Load game', () => this.slots('load'));
+    add('Settings', () => this.settingsSheet());
+    add('Controls', () => this.controlsSheet());
+    const intro = document.createElement('button');
+    intro.className = 'menu-link';
+    intro.textContent = 'Watch the intro';
+    intro.onclick = () => this.onReplayIntro();
+    box.appendChild(intro);
+  }
+
+  /* ------------------------------------------------------------------ pause */
+
+  openPause(): void {
+    if (this.game.paused || !this.game.wantsPause()) return;
+    this.game.pause();
+    this.openedAt = performance.now();
+    $('pause-where').textContent = `${$('clock').querySelector('.era')?.textContent ?? ''} · ${$('clock').querySelector('.day')?.textContent?.replace(/^[^\w]+/, '') ?? ''}`;
+    const block = this.game.saveBlock();
+    const save = $('pause-save') as HTMLButtonElement;
+    save.disabled = !!block;
+    save.title = block ?? '';
+    $('pause-note').textContent = block ?? '';
+    $('pause').classList.remove('hidden');
+  }
+
+  closePause(): void {
+    if (this.stack.length) return;
+    $('pause').classList.add('hidden');
+    this.game.resumePlay();
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    const k = e.key;
+    if (k === 'F5' || k === 'F9') {
+      e.preventDefault();
+      if (this.game.mode !== 'play' || this.game.paused) return;
+      if (k === 'F5') {
+        const err = this.game.saveTo('quick');
+        this.game.ui.toast(err ? `Can't quicksave: ${err}` : '<small>Quicksaved</small>', err ? '' : 'save');
+      } else {
+        const q = readSlot('quick');
+        if (!q) this.game.ui.toast('No quicksave yet. Press <kbd>F5</kbd> to make one.');
+        else this.load(q);
+      }
+      return;
+    }
+    if (performance.now() - this.openedAt < 300) return;
+    const paused = !$('pause').classList.contains('hidden');
+    if (k === 'Escape' && this.stack.length) { this.back(); return; }
+    if ((k === 'Escape' || (k.toLowerCase() === 'p' && !this.stack.length)) && paused) this.closePause();
+  }
+
+  /* ------------------------------------------------------------------ sheets */
+
+  /** Open a sheet over whatever is showing. */
+  private sheet(title: string, body: HTMLElement, footer?: HTMLElement): void {
+    const s = $('sheet');
+    const panel = s.querySelector('.sheet-body')!;
+    $('sheet-title').textContent = title;
+    panel.replaceChildren(body);
+    const foot = s.querySelector('.sheet-foot')!;
+    foot.replaceChildren(...(footer ? [footer] : []));
+    const back = document.createElement('button');
+    back.className = 'menu-btn small';
+    back.textContent = 'Back';
+    back.onclick = () => this.back();
+    foot.appendChild(back);
+    s.classList.remove('hidden');
+    this.openedAt = performance.now();
+  }
+
+  private push(render: () => void): void {
+    this.stack.push(render);
+    render();
+  }
+
+  private back(): void {
+    this.stack.pop();
+    const prev = this.stack[this.stack.length - 1];
+    if (prev) prev();
+    else $('sheet').classList.add('hidden');
+    if (this.game.mode === 'title') this.renderTitle();
+  }
+
+  slots(mode: 'save' | 'load'): void {
+    const render = () => {
+      const list = document.createElement('div');
+      list.className = 'slots';
+      for (const id of SLOTS) {
+        const snap = readSlot(id);
+        if (mode === 'save' && id === 'auto') continue;
+        const row = document.createElement('div');
+        row.className = `slot-row ${snap ? '' : 'empty'}`;
+        const d = snap ? describe(snap) : null;
+        row.innerHTML = `<div class="slot-info"><span class="slot-name">${SLOT_NAME[id]}</span>
+          <b>${d ? d.title : 'Empty'}</b><small>${d ? d.detail : mode === 'save' ? 'Save your game here' : ''}</small></div>`;
+        const acts = document.createElement('div');
+        acts.className = 'slot-acts';
+        const btn = (label: string, fn: () => void, cls = '') => {
+          const b = document.createElement('button');
+          b.className = `menu-btn small ${cls}`;
+          b.textContent = label;
+          b.onclick = fn;
+          acts.appendChild(b);
+          return b;
+        };
+        if (mode === 'save') {
+          btn(snap ? 'Overwrite' : 'Save', () => {
+            const write = () => {
+              const err = this.game.saveTo(id);
+              this.game.ui.toast(err ?? `<small>Saved to ${SLOT_NAME[id]}</small>`, err ? '' : 'save');
+              render();
+            };
+            if (snap) this.confirm(`Overwrite ${SLOT_NAME[id]}?`, `${d!.title}, ${d!.detail}`, 'Overwrite', () => { this.back(); write(); });
+            else write();
+          }, 'primary');
+        } else if (snap) {
+          btn('Load', () => this.loadAsk(snap), 'primary');
+        }
+        if (snap) {
+          btn('Export', () => download(snap));
+          btn('Delete', () => this.confirm(`Delete ${SLOT_NAME[id]}?`, 'This cannot be undone.', 'Delete', () => {
+            deleteSlot(id);
+            this.back();
+          }), 'danger');
+        }
+        row.appendChild(acts);
+        list.appendChild(row);
+      }
+      let foot: HTMLElement | undefined;
+      if (mode === 'load') {
+        foot = document.createElement('button');
+        foot.className = 'menu-btn small';
+        foot.textContent = 'Import save file…';
+        foot.onclick = () => this.importFile();
+      }
+      this.sheet(mode === 'save' ? 'Save game' : 'Load game', list, foot);
+    };
+    this.push(render);
+  }
+
+  private importFile(): void {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const snap = parseImport(await f.text());
+      if (!snap) { this.game.ui.toast('That file is not an Epoch save.'); return; }
+      this.loadAsk(snap);
+    };
+    input.click();
+  }
+
+  /** Loading in the middle of play loses whatever is unsaved: ask first. */
+  private loadAsk(snap: Snapshot): void {
+    if (this.game.mode !== 'play') { this.load(snap); return; }
+    const d = describe(snap);
+    this.confirm('Load this save?', `${d.title}, ${d.detail}.<br>Anything since your last save will be lost.`, 'Load', () => this.load(snap));
+  }
+
+  /** At the title the valley is still untouched, so build straight into it; mid-game, reload and build on a fresh one. */
+  load(snap: Snapshot): void {
+    if (this.game.mode === 'title') {
+      this.stack = [];
+      $('sheet').classList.add('hidden');
+      $('title').classList.add('hidden');
+      this.game.ui.fade(true);
+      setTimeout(() => {
+        this.game.loadSnapshot(snap);
+        setTimeout(() => this.game.ui.fade(false), 300);
+        this.game.ui.toast(`<b>${describe(snap).title}</b><br><small>Day ${snap.day}. Loaded.</small>`);
+      }, 500);
+      return;
+    }
+    try { sessionStorage.setItem(PENDING_LOAD, JSON.stringify(snap)); } catch { /* ignore */ }
+    this.reload();
+  }
+
+  private reload(): void {
+    this.game.skipExitSave = true;
+    this.game.ui.fade(true);
+    setTimeout(() => location.reload(), 450);
+  }
+
+  confirm(title: string, text: string, ok: string, fn: () => void): void {
+    this.push(() => {
+      const body = document.createElement('p');
+      body.className = 'sheet-text';
+      body.innerHTML = text;
+      const b = document.createElement('button');
+      b.className = 'menu-btn small primary';
+      b.textContent = ok;
+      b.onclick = fn;
+      this.sheet(title, body, b);
+    });
+  }
+
+  controlsSheet(): void {
+    this.push(() => {
+      const t = document.createElement('div');
+      t.className = 'keys';
+      t.innerHTML = CONTROLS.map(([k, v]) => `<div><span>${k.split(' / ').map((x) => `<kbd>${x}</kbd>`).join(' ')}</span><em>${v}</em></div>`).join('');
+      this.sheet('Controls', t);
+    });
+  }
+
+  settingsSheet(): void {
+    this.push(() => {
+      const f = document.createElement('div');
+      f.className = 'settings';
+      const row = (label: string, control: HTMLElement, hint = '') => {
+        const r = document.createElement('div');
+        r.className = 'set-row';
+        r.innerHTML = `<span>${label}${hint ? `<small>${hint}</small>` : ''}</span>`;
+        r.appendChild(control);
+        f.appendChild(r);
+      };
+      const head = (t: string) => { const h = document.createElement('h4'); h.textContent = t; f.appendChild(h); };
+      const slider = (key: keyof Settings, min: number, max: number, step: number, fmt: (v: number) => string) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'slider';
+        const i = document.createElement('input');
+        i.type = 'range'; i.min = `${min}`; i.max = `${max}`; i.step = `${step}`; i.value = `${settings[key]}`;
+        const out = document.createElement('output');
+        out.textContent = fmt(Number(i.value));
+        i.oninput = () => { out.textContent = fmt(Number(i.value)); setSettings({ [key]: Number(i.value) } as Partial<Settings>); };
+        wrap.append(i, out);
+        return wrap;
+      };
+      const choice = <K extends keyof Settings>(key: K, opts: [Settings[K], string][]) => {
+        const seg = document.createElement('div');
+        seg.className = 'seg';
+        for (const [v, l] of opts) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.textContent = l;
+          b.classList.toggle('on', settings[key] === v);
+          b.onclick = (e) => {
+            e.preventDefault();
+            setSettings({ [key]: v } as Partial<Settings>);
+            seg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+            b.classList.add('on');
+          };
+          seg.appendChild(b);
+        }
+        return seg;
+      };
+      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls') => choice(key, [[true, 'On'], [false, 'Off']]);
+
+      head('Controls');
+      row('Mouse sensitivity', slider('sensitivity', 0.3, 3, 0.05, (v) => `${v.toFixed(2)}×`));
+      row('Invert vertical look', toggle('invertY'));
+      head('Display');
+      row('Field of view', slider('fov', 45, 85, 1, (v) => `${v}°`));
+      row('Resolution', choice('resolution', [[1, 'Low'], [1.5, 'Medium'], [2, 'High']]), 'Lower runs faster on big screens');
+      row('Shadows', choice('shadows', [['off', 'Off'], ['low', 'Low'], ['high', 'High']]));
+      row('Name labels', toggle('showLabels'));
+      row('Compass', toggle('showCompass'));
+      row('Controls bar', toggle('showControls'), 'The key hints along the bottom');
+      head('Game');
+      row('Autosave', choice('autosave', [[0, 'Off'], [2, '2 min'], [5, '5 min'], [10, '10 min']]), 'Also saves at each new epoch and when you leave');
+      row('Intro volume', slider('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`));
+
+      const foot = document.createElement('div');
+      foot.className = 'row-inline';
+      const reset = document.createElement('button');
+      reset.className = 'menu-btn small';
+      reset.textContent = 'Reset to defaults';
+      reset.onclick = () => { resetSettings(); this.stack.pop(); this.settingsSheet(); };
+      const wipe = document.createElement('button');
+      wipe.className = 'menu-btn small danger';
+      wipe.textContent = 'Delete all saves';
+      wipe.onclick = () => this.confirm('Delete every save?', 'All save slots, the autosave and the epoch checkpoint will be erased. This cannot be undone.', 'Delete everything', () => {
+        for (const id of SLOTS) deleteSlot(id as SlotId);
+        localStorage.removeItem('epoch.save');
+        this.back();
+        this.game.ui.toast('All saves deleted.');
+      });
+      foot.append(reset, wipe);
+      this.sheet('Settings', f, foot);
+    });
+  }
+}

@@ -85,7 +85,7 @@ let humanSeed = 0;
  * (plain Groups whose rotation means the same thing it did on the old procedural rig: rotation about
  * the character's own axes at the joint), so all animation code keeps poking legL/kneeR/armR/head. */
 
-const PROTOS = ['traveler', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe'] as const;
+const PROTOS = ['traveler', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth'] as const;
 type ProtoName = (typeof PROTOS)[number];
 const protos = new Map<ProtoName, THREE.Object3D>();
 
@@ -184,7 +184,8 @@ const VARY = [0xffffff, 0xeef2e4, 0xf6f0dc, 0xe2eae0, 0xfff6e8];
 /** Colours for parts that are not tinted per character. */
 const BASE: Record<string, number> = {
   coat: 0x4a5e7c, pants: 0x363f52, boot: 0x24262d, pack: 0x2a3242, glow: 0x5ff3ff,
-  eye: 0xffffff, deer: 0xffffff, deyes: 0xffffff, antler: 0xffffff, skin: 0xb07a52, hair: 0x2a1e16, fur: 0x6e4a2e, cloak: 0x8a6a48,
+  eye: 0xffffff, deer: 0xffffff, deyes: 0xffffff, antler: 0xffffff, wolf: 0xffffff, cat: 0xffffff, fang: 0xffffff, peye: 0xffffff,
+  mammoth: 0xffffff, tusk: 0xffffff, skin: 0xb07a52, hair: 0x2a1e16, fur: 0x6e4a2e, cloak: 0x8a6a48,
 };
 const charMats = new Map<string, THREE.Material>();
 /** Shared smooth-shaded materials; vertex colours carry the baked AO and paint, `color` tints. */
@@ -194,6 +195,8 @@ function charMat(name: string, tint: THREE.Color | number): THREE.Material {
   let m = charMats.get(key);
   if (!m) {
     if (name === 'glow') m = new THREE.MeshBasicMaterial({ color: c });
+    // A predator's eyes are unlit, so they catch the eye in the dark (their colour is painted in).
+    else if (name === 'peye') m = new THREE.MeshBasicMaterial({ color: c, vertexColors: true });
     else {
       const shell = name === 'hair' || name === 'fur' || name === 'cloak' || name === 'coat' || name === 'pants' || name === 'boot';
       m = new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: shell ? THREE.DoubleSide : THREE.FrontSide });
@@ -387,11 +390,18 @@ export type Act =
  * `run` (0..1) blends the walk into the sprint cycle; `act` says what `work` is (default 'strike').
  * `throwP`, `stabP`, `swingP` are a one-shot's progress 0..1 (leave them out when it isn't playing);
  * `hit` (0..1) recoils from a blow; `tired` (0..1) is out of breath: hands on knees when standing still.
+ * `fear`, `kneel` and `squat` (0..1) are held postures for reactions: cowering, bowing low, sitting by the fire.
  * The caller lowers the root for a crouch (see CROUCH_DROP); everything else moves `body`.
  */
 export interface Pose {
   crouch?: number; air?: number; run?: number; act?: Act;
   throwP?: number; stabP?: number; swingP?: number; hit?: number; tired?: number;
+  /** 0..1: forearms up in front of the face, leaning back from something frightening (upper body only). */
+  fear?: number;
+  /** 0..1: down on both knees, bowed low, hands reaching for the ground. */
+  kneel?: number;
+  /** 0..1: sitting on the heels, forearms on the knees (by a fire). */
+  squat?: number;
 }
 export const CROUCH_DROP = 0.42;
 
@@ -462,13 +472,13 @@ function mixP(a: Part, b: Part, f: number): Part {
  * model's legs at 9 m/s: the ball of the planted foot holds still, the runner is off the ground about half the
  * time, and nothing sinks more than a centimetre.
  */
-const RUN_THIGH = [[0, -0.5], [0.1, 0.05], [0.22, 0.6], [0.32, 0.5], [0.5, -0.25], [0.68, -0.9], [0.85, -0.72], [0.94, -0.5]] as const;
-const RUN_KNEE = [[0, 0.3], [0.08, 0.7], [0.22, 0.25], [0.36, 1.6], [0.5, 2.0], [0.65, 1.55], [0.8, 0.8], [0.92, 0.4]] as const;
+const RUN_THIGH = [[0, -0.5], [0.1, 0.1], [0.22, 0.66], [0.32, 0.62], [0.5, -0.3], [0.68, -1.15], [0.85, -0.85], [0.94, -0.55]] as const;
+const RUN_KNEE = [[0, 0.3], [0.08, 0.7], [0.22, 0.12], [0.34, 1.3], [0.5, 2.1], [0.65, 1.75], [0.8, 0.85], [0.92, 0.4]] as const;
 /** The foot's pitch to the ground (+ = toes down), not to the shin: flat through contact, up on the toes at push-off. */
 const RUN_FOOT = [[0, 0.02], [0.06, 0], [0.13, 0.05], [0.22, 0.8], [0.32, 0.7], [0.5, 0.2], [0.72, -0.15], [0.9, -0.05]] as const;
 const RUN_TOE_OFF = 0.22;
 /** Whole-body lean from the ankles at a run, on top of which the trunk bends a little further. */
-const RUN_LEAN = 0.12;
+const RUN_LEAN = 0.55;
 const THIGH = 0.41, SHIN = 0.425;
 
 /** Where the ankle is for a thigh/knee pose: [depth below the hip, distance ahead of it]. */
@@ -511,14 +521,54 @@ function runHip(u: number): number {
 function runLeg(u: number): [number, number, number] {
   u -= Math.floor(u);
   const ft = cyc(RUN_FOOT, u);
-  if (u >= RUN_TOE_OFF) return [cyc(RUN_THIGH, u), cyc(RUN_KNEE, u), ft];
+  if (u >= RUN_TOE_OFF) {
+    const th = cyc(RUN_THIGH, u), kn = cyc(RUN_KNEE, u);
+    // The planted leg is solved, the swing is keyed, and they don't quite meet at toe-off: hand over gradually, or
+    // the knee stalls for a frame and then snaps about 30° (the playtester caught it on every sprint stride).
+    const f = (u - RUN_TOE_OFF) / RUN_HANDOFF;
+    if (f >= 1) return [th, kn, ft];
+    const [th0, kn0] = runStance(RUN_TOE_OFF - 1e-4, cyc(RUN_FOOT, RUN_TOE_OFF - 1e-4));
+    const w = f * f * (3 - 2 * f);
+    return [lerp(th0, th, w), lerp(kn0, kn, w), ft];
+  }
+  return runStance(u, ft);
+}
+
+/** Share of the stride over which the swing takes over from the planted leg's solve. */
+const RUN_HANDOFF = 0.07;
+
+/** The planted leg at run phase `u` (before toe-off): thigh and knee solved to keep the foot on the ground. */
+function runStance(u: number, ft: number): [number, number, number] {
   const { land, sweep } = RUN_CONTACT, b = ballFrom(ft);
   const dy = runHip(u) - b[0], dz = land.z - sweep * (u / RUN_TOE_OFF) - b[1]; // the ankle, from the hip
   const d = Math.min(Math.hypot(dy, dz), THIGH + SHIN - 1e-4);
-  const kn = Math.acos(Math.max(-1, Math.min(1, (d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN))));
+  const solved = Math.acos(Math.max(-1, Math.min(1, (d * d - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN))));
+  // Never lock straight: just before toe-off the reach runs out and the solve would snap the knee to 0, then the swing
+  // yanks it back. A sprinter's knee keeps some bend through push-off: a soft floor (the heel lifts a little instead).
+  const kn = RUN_KNEE_MIN + Math.log1p(Math.exp((solved - RUN_KNEE_MIN) / 0.08)) * 0.08;
   const th = Math.atan2(-dz, dy) - Math.atan2(SHIN * Math.sin(kn), THIGH + SHIN * Math.cos(kn));
   return [th, kn, ft];
 }
+
+const RUN_KNEE_MIN = 0.4;
+
+/**
+ * runLeg rounded off: a Gaussian average over nearby phases (σ = 2.5% of a stride). The planted solve and the keyed
+ * swing meet at corners (toe-off, landing) that read as a whip at sprint cadence; this takes the worst per-frame knee
+ * acceleration from 46° to 18° at 60 fps. The planted foot slips under a centimetre and sinks about one, which the
+ * run lifts the hips to cover (RUN_SMOOTH_LIFT).
+ */
+function runLegSmooth(u: number): [number, number, number] {
+  const o: [number, number, number] = [0, 0, 0];
+  let tw = 0;
+  for (let i = -5; i <= 5; i++) {
+    const x = (i / 5) * 2.5, w = Math.exp(-0.5 * x * x), r = runLeg(u + x * RUN_SIGMA);
+    o[0] += r[0] * w; o[1] += r[1] * w; o[2] += r[2] * w;
+    tw += w;
+  }
+  return [o[0] / tw, o[1] / tw, o[2] / tw];
+}
+const RUN_SIGMA = 0.025, RUN_SMOOTH_LIFT = 0.01;
 
 /* Lower-body shapes for working on the ground (hips drop by `drop`; legs from the model: thigh 0.41 m, shin 0.425 m). */
 const KNEEL: Part = { legL: -1.6, kneeL: 1.55, legR: 0.1, kneeR: 1.75, drop: 0.45 };
@@ -808,22 +858,24 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   // ---- the sprint, blended in by `run`
   if (R > 0.001) {
     const uu = t / TAU + 0.1;
-    const [thL, knL, ftL] = runLeg(uu), [thR, knR, ftR] = runLeg(uu + 0.5);
+    const [thL, knL, ftL] = runLegSmooth(uu), [thR, knR, ftR] = runLegSmooth(uu + 0.5);
     // Each arm swings with the opposite thigh: fully forward as that thigh drives furthest forward (phase 0.68).
     const fwdL = Math.cos((uu - 0.18) * TAU), fwdR = -fwdL;
-    // Compact, straight front-to-back: about 34° forward and 29° back of the trunk, elbow bent 75-100°,
-    // so the hand comes up to the chest in front and back to the hip pocket behind.
-    const arm = (f: number) => (f > 0 ? -0.6 * f : -0.5 * f);
-    const chest = 0.18;
+    // Big and straight front-to-back, as a sprinter drives them: about 60° ahead of plumb and 52° behind, the elbow
+    // closing to 100° as the hand comes up to the chin and opening to 62° as it sweeps back past the hip. The arms
+    // hang from a trunk pitched well forward, which alone would point them back: centre the swing on plumb instead.
+    const chest = 0.18, pitch = chest + RUN_LEAN;
+    const arm = (f: number) => -pitch - (f > 0 ? 1.05 : 0.9) * f;
     const run: Tg = {
       // Leaning the whole body forward swings the legs back with it: take that back out of the thighs so the
       // feet still land where the fit put them.
       legL: thL - RUN_LEAN, legR: thR - RUN_LEAN, kneeL: knL, kneeR: knR,
       footL: ftL - thL - knL, footR: ftR - thR - knR,
-      armL: arm(fwdL), armR: arm(fwdR), elbowL: -1.52 - 0.22 * fwdL, elbowR: -1.52 - 0.22 * fwdR,
+      armL: arm(fwdL), armR: arm(fwdR), elbowL: -1.42 - 0.33 * fwdL, elbowR: -1.42 - 0.33 * fwdR,
       armLz: 0.08, armRz: -0.08,
-      chest, chestY: -0.08 * fwdL, headX: -(chest + RUN_LEAN) * 0.7, grip: 0, lean: RUN_LEAN,
-      drop: 0.93 - runHip(uu),
+      chest, chestY: -0.1 * fwdL, headX: -pitch * 0.45, grip: 0, lean: RUN_LEAN,
+      // The lean pivots at the ground, which lowers the hips: lift them back to the fitted height.
+      drop: 0.93 * Math.cos(RUN_LEAN) - runHip(uu) - RUN_SMOOTH_LIFT,
     };
     for (const key of Object.keys(tg) as (keyof Tg)[]) tg[key] = tg[key] * walkW + run[key] * R;
   }
@@ -834,6 +886,7 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
     tg.kneeL = lerp(tg.kneeL, 1.1, air); tg.kneeR = lerp(tg.kneeR, 0.6, air);
     tg.armL = lerp(tg.armL, -0.9, air); tg.armR = lerp(tg.armR, -0.9, air);
     tg.drop *= 1 - air;
+    tg.lean *= 1 - air; // the tuck's leg angles are for an upright body: the run's lean would swing them back
   }
   // ---- winded: bent over, hands on knees, while standing; a heavier lean on the move
   if (tired > 0.001) {
@@ -852,6 +905,21 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   } else s.working = false;
   s.actW += ((work > 0 ? 1 : 0) - s.actW) * (1 - Math.exp(-dt * 10));
   if (s.actW > 0.001) blend(tg, actPart(s.act, s.clock, r.seed), s.actW, s.actW * (1 - a));
+
+  // ---- held postures: they belong to standing still, so walking fades them out of the legs
+  const kneel = pose.kneel ?? 0, squat = pose.squat ?? 0, fear = pose.fear ?? 0;
+  if (squat > 0.001) {
+    blend(tg, { ...SQUAT, chest: 0.35, headX: -0.1, armL: -0.75, armR: -0.7, elbowL: -1.05, elbowR: -1.1, armLz: -0.1, armRz: 0.1 }, squat, squat * (1 - a));
+  }
+  if (kneel > 0.001) {
+    blend(tg, {
+      legL: -0.05, legR: -0.05, kneeL: 1.75, kneeR: 1.75, footL: 0.9, footR: 0.9, drop: 0.47,
+      chest: 0.95, headX: 0.35, armL: -1.35, armR: -1.35, elbowL: -0.2, elbowR: -0.2, armLz: -0.15, armRz: 0.15,
+    }, kneel, kneel * (1 - a));
+  }
+  if (fear > 0.001) {
+    blend(tg, { armL: -1.5, armR: -1.4, elbowL: -1.8, elbowR: -1.85, armLz: 0.3, armRz: -0.3, chest: -0.22, headX: -0.18 }, fear, 0);
+  }
 
   // ---- one-shots, over everything
   const still = (1 - a) * (1 - air);
@@ -878,6 +946,8 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   r.hand.rotation.x += wrapPi(tg.grip - r.hand.rotation.x) * k;
   s.y += (-tg.drop - s.y) * k;
   r.body.position.y = s.y;
+  // The lean pivots at the feet; slide back by as much as it carries the hips forward, so they stay over the root.
+  r.body.position.z = -0.93 * Math.sin(r.body.rotation.x);
 
   // Idle life: breathing (hard after a sprint), glancing around; the head holds still against the shoulders' twist.
   const now = performance.now() / 1000;
@@ -893,16 +963,173 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
  * Walk/trot below about 3 m/s; above, a gallop: forelegs then hindlegs reach and gather in pairs (each pair a
  * little staggered), the body rocks nose-down as the forefeet land, and the whole deer floats between strides.
  */
-export function animateDeer(r: DeerRig, t: number, moving: boolean, gallop: number): void {
+export function animateDeer(r: DeerRig, t: number, moving: boolean, gallop: number, dt = 1 / 60): void {
   const walk = moving ? 1 - gallop : 0;
   const ws = Math.sin(t) * 0.5;
   const g = moving ? gallop : 0;
   const leg = (ph: number) => Math.sin(t + ph) * 1.0;
   const gl = [leg(0), leg(-0.4), leg(Math.PI * 0.85), leg(Math.PI * 0.85 - 0.4)];
   const wl = [ws, -ws, -ws, ws];
-  r.legs.forEach((l, i) => (l.rotation.x = wl[i] * walk + gl[i] * g));
-  r.body.rotation.x = Math.sin(t + 0.6) * 0.12 * g;
-  r.body.position.y = Math.max(0, Math.sin(t - 0.9)) * 0.22 * g;
+  // Eased, so setting off and pulling up don't snap the legs between standing and mid-stride.
+  const k = 1 - Math.exp(-dt * 16);
+  r.legs.forEach((l, i) => (l.rotation.x += (wl[i] * walk + gl[i] * g - l.rotation.x) * k));
+  r.body.rotation.x += (Math.sin(t + 0.6) * 0.12 * g - r.body.rotation.x) * k;
+  r.body.position.y += (Math.max(0, Math.sin(t - 0.9)) * 0.22 * g - r.body.position.y) * k;
+}
+
+/* ---------------------------------------------------------------- mammoths (Epoch I's time skip) */
+
+export interface MammothRig {
+  root: THREE.Group;
+  /** Everything but the root: tipped over when one is brought down. */
+  body: THREE.Group;
+  /** Hip pivots: front left, front right, back left, back right. */
+  legs: THREE.Group[];
+  /** Trunk joints, head end first. */
+  trunk: THREE.Group[];
+}
+
+/**
+ * A woolly mammoth facing +z (art/build_models.py build_mammoth): domed head, shoulder hump, sloping back, shaggy coat,
+ * long curling tusks. The calf is the same model, small and without tusks.
+ */
+export function makeMammoth(rng: () => number, calf = false): MammothRig {
+  const fur = [0xffffff, 0xe0d4cc, 0xc4bcb8][Math.floor(rng() * 3)];
+  const inst = instance('mammoth', { mammoth: fur }, {
+    fl: 'frontUpper.L', fr: 'frontUpper.R', bl: 'backUpper.L', br: 'backUpper.R',
+    flL: 'frontLower.L', frL: 'frontLower.R', blL: 'backLower.L', brL: 'backLower.R',
+    t0: 'trunk0', t1: 'trunk1', t2: 'trunk2', t3: 'trunk3',
+  });
+  const P = inst.proxies;
+  const legs = [P.fl, P.fr, P.bl, P.br];
+  const lows = [P.flL, P.frL, P.blL, P.brL];
+  // Knees give a little as each leg swings forward, so the heavy walk doesn't read as stilts.
+  const base = inst.root.updateMatrixWorld;
+  inst.root.updateMatrixWorld = (force?: boolean) => {
+    legs.forEach((l, i) => (lows[i].rotation.x = Math.max(0, -l.rotation.x) * (i < 2 ? 0.8 : -0.5)));
+    base(force);
+  };
+  if (calf) showPart(inst.meshes.tusks, false);
+  inst.root.scale.setScalar(calf ? 0.5 : 0.8 + rng() * 0.12);
+  return { root: inst.root, body: inst.body, legs, trunk: [P.t0, P.t1, P.t2, P.t3] };
+}
+
+/** The slow, heavy walk: diagonal pairs of legs together, a rolling bob, a swinging trunk. */
+export function animateMammoth(r: MammothRig, t: number, moving: boolean): void {
+  const s = moving ? Math.sin(t) : 0;
+  r.legs[0].rotation.x = r.legs[3].rotation.x = s * 0.32;
+  r.legs[1].rotation.x = r.legs[2].rotation.x = -s * 0.32;
+  r.body.position.y = moving ? Math.abs(Math.cos(t)) * 0.06 : 0;
+  r.body.rotation.z = moving ? Math.sin(t) * 0.025 : 0;
+  r.trunk.forEach((j, i) => (j.rotation.z = Math.sin(t * 0.5 - i * 0.6) * (0.08 + i * 0.05)));
+}
+
+/* ---------------------------------------------------------------- predators */
+
+export type PredatorKind = 'wolf' | 'cat';
+
+export interface PredatorRig {
+  root: THREE.Group;
+  /** Everything but the root: rocks with the gait, sinks for a stalk, rolls over when killed. */
+  body: THREE.Group;
+  /** Hip and shoulder pivots: front left, front right, back left, back right. */
+  legs: THREE.Group[];
+  /** The joint halfway down each leg. */
+  lows: THREE.Group[];
+  neck: THREE.Group;
+  jaw: THREE.Group;
+  tail: THREE.Group;
+  /** Unlit, so they catch the eye in the dark. */
+  eyes: THREE.Mesh[];
+  kind: PredatorKind;
+}
+
+/** The tail's modelled rest angle (art/build_models.py TAIL_REST): the game's tail angles are absolute. */
+const TAIL_REST: Record<PredatorKind, number> = { wolf: -2.35, cat: -1.9 };
+const _ax = new THREE.Vector3(1, 0, 0), _az = new THREE.Vector3(0, 0, 1), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+
+/**
+ * A grey wolf (about 0.8 m at the shoulder) or a sabre-tooth cat (heavier, about 1.1 m, short tail, long fangs),
+ * both facing +z (art/build_models.py build_predator), jointed alike so one gait drives either.
+ */
+export function makePredator(rng: () => number, kind: PredatorKind): PredatorRig {
+  const wolf = kind === 'wolf';
+  const tint = wolf ? [0xffffff, 0xe4e2de, 0xf0e8dc][Math.floor(rng() * 3)] : 0xffffff;
+  const inst = instance(wolf ? 'wolf' : 'sabrecat', { [kind]: tint }, {
+    fl: 'frontUpper.L', fr: 'frontUpper.R', bl: 'backUpper.L', br: 'backUpper.R',
+    flL: 'frontLower.L', frL: 'frontLower.R', blL: 'backLower.L', brL: 'backLower.R',
+    neck: 'neck', jaw: 'jaw', tail: 'tail',
+  });
+  const P = inst.proxies;
+  // The tail is set like the old one, as absolute angles from straight up; the bone turns by the difference.
+  const tail = new THREE.Group();
+  tail.rotation.x = TAIL_REST[kind];
+  const rest = TAIL_REST[kind];
+  const base = inst.root.updateMatrixWorld;
+  inst.root.updateMatrixWorld = (force?: boolean) => {
+    // Old: Rx(x)·Rz(z) on a tail pointing up. Modelled: Rx(rest) on one pointing up. So the bone turns by Rx(x)·Rz(z)·Rx(-rest).
+    P.tail.quaternion.setFromAxisAngle(_ax, tail.rotation.x).multiply(_qa.setFromAxisAngle(_az, tail.rotation.z)).multiply(_qb.setFromAxisAngle(_ax, -rest));
+    base(force);
+  };
+  inst.root.scale.setScalar(wolf ? 0.95 + rng() * 0.15 : 1.05);
+  const eyes = [inst.meshes.peyes];
+  return { root: inst.root, body: inst.body, legs: [P.fl, P.fr, P.bl, P.br], lows: [P.flL, P.frL, P.blL, P.brL], neck: P.neck, jaw: P.jaw, tail, eyes, kind };
+}
+
+export interface PredatorPose {
+  /** 0..1: belly to the ground, head low and level: stalking. */
+  crouch?: number;
+  /** 0..1: forelegs reaching, chest up: the spring at the end of a charge. */
+  lunge?: number;
+  /** Head down at a kill, tearing. */
+  eat?: boolean;
+  /** 0..1: lying on its side, dead. */
+  dead?: number;
+  /** 0..1: jaws open in a snarl. */
+  snarl?: number;
+}
+
+/**
+ * Walk: diagonal pairs. Run (`gallop`): a bounding gait, forelegs and hindlegs in near-pairs, the body rocking and
+ * floating between strides. Each lower leg folds back as its upper leg swings forward, so the paws lift clear.
+ */
+export function animatePredator(r: PredatorRig, t: number, moving: boolean, gallop: number, dt: number, p: PredatorPose = {}): void {
+  const k = 1 - Math.exp(-dt * 14);
+  const g = moving ? gallop : 0, w = moving ? 1 - gallop : 0;
+  const cr = p.crouch ?? 0, lunge = p.lunge ?? 0, dead = p.dead ?? 0;
+  const ws = Math.sin(t) * 0.55;
+  const walk = [ws, -ws, -ws, ws];
+  const bound = [Math.sin(t) * 0.95, Math.sin(t - 0.35) * 0.95, Math.sin(t + Math.PI * 0.9) * 0.95, Math.sin(t + Math.PI * 0.9 - 0.35) * 0.95];
+  // A stalk splays the legs out under a lowered body; a lunge throws the forelegs out ahead and the hindlegs back.
+  const crouchHip = [-0.55, -0.55, 0.6, 0.6], crouchLow = [1.1, 1.1, -1.15, -1.15];
+  const lungeHip = [-1.25, -1.15, 0.7, 0.75];
+  r.legs.forEach((l, i) => {
+    const front = i < 2;
+    const swing = walk[i] * w * (1 - cr * 0.4) + bound[i] * g;
+    const hip = swing + crouchHip[i] * cr + lungeHip[i] * lunge + (dead ? (front ? -0.5 : 0.4) * dead : 0);
+    l.rotation.x += (hip - l.rotation.x) * k;
+    const fold = front ? Math.max(0, -swing) * 1.3 : -Math.max(0, swing) * 1.0;
+    const low = fold * (moving ? 1 : 0) + crouchLow[i] * cr + (front ? 0.2 : -0.2) * lunge;
+    r.lows[i].rotation.x += (low - r.lows[i].rotation.x) * k;
+  });
+  const H = r.kind === 'wolf' ? 0.66 : 0.78;
+  const bob = Math.max(0, Math.sin(t - 0.9)) * 0.12 * g + (moving ? Math.abs(Math.cos(t)) * 0.025 * w : 0);
+  const y = bob - cr * H * 0.38 + lunge * 0.12 - dead * H * 0.62;
+  r.body.position.y += (y - r.body.position.y) * k;
+  const pitch = Math.sin(t + 0.6) * 0.1 * g - lunge * 0.28;
+  r.body.rotation.x += (pitch - r.body.rotation.x) * k;
+  r.body.rotation.z += (dead * Math.PI * 0.5 - r.body.rotation.z) * k;
+  // Head: up and alert at rest, level and low on the stalk, down to tear at a kill.
+  const now = performance.now() / 1000;
+  const head = p.eat ? 0.95 + Math.sin(now * 5) * 0.12 : cr > 0.1 ? 0.3 * cr : moving ? 0.15 + 0.15 * g : -0.15 + Math.sin(now * 0.5 + r.root.id) * 0.08;
+  r.neck.rotation.x += (head - r.neck.rotation.x) * k;
+  r.neck.rotation.y += ((moving || p.eat ? 0 : Math.sin(now * 0.31 + r.root.id) * 0.4) - r.neck.rotation.y) * Math.min(1, dt * 3);
+  const jawOpen = Math.max(p.snarl ?? 0, p.eat ? 0.3 + 0.3 * Math.sin(now * 10) : 0, lunge * 0.8);
+  r.jaw.rotation.x += (jawOpen * 0.6 - r.jaw.rotation.x) * k;
+  // Tail: low and swaying at a walk, out straight behind on the run and the stalk; a cat's twitches when it stalks.
+  const tailX = r.kind === 'wolf' ? (g > 0.3 || cr > 0.3 ? -1.55 : -2.35) : -1.9 + cr * 0.2;
+  r.tail.rotation.x += (tailX - r.tail.rotation.x) * k;
+  r.tail.rotation.z = Math.sin(now * (cr > 0.3 ? 7 : 1.6) + r.root.id) * (cr > 0.3 ? 0.18 : 0.25) * (1 - dead);
 }
 
 /* ---------------------------------------------------------------- items */

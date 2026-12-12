@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { snowy } from './snow';
 
 /**
  * Merges static scenery (valley trees, rocks and bushes, the town's buildings) into a few meshes per tile,
@@ -29,7 +30,7 @@ const mats = new Map<string, THREE.MeshLambertMaterial>();
 function mergedMat(flat: boolean, side: THREE.Side): THREE.MeshLambertMaterial {
   const key = `${flat}${side}`;
   let m = mats.get(key);
-  if (!m) { m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side }); mats.set(key, m); }
+  if (!m) { m = snowy(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side })); mats.set(key, m); }
   return m;
 }
 

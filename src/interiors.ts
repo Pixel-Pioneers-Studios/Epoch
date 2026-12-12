@@ -72,7 +72,8 @@ function furs(rng: () => number, x: number, z: number, n: number, g: THREE.Group
 
 /* ---------------------------------------------------------------- cave */
 
-export function buildCave(paintings: Painting[]): Interior {
+/** `lit`: the hearth burns. Before the tribe has fire it is a cold ring of stones, and the cave is dark. */
+export function buildCave(paintings: Painting[], lit = true): Interior {
   const rng = mulberry32(31);
   const root = new THREE.Group();
   root.position.copy(INTERIOR_ORIGIN);
@@ -121,6 +122,13 @@ export function buildCave(paintings: Painting[]): Interior {
 
   root.add(doorLight(0, 6.5, 14));
   const fire = hearth(rng, 2.6, 0.6, 0.8, 30);
+  if (!lit) {
+    fire.logs.visible = false;
+    fire.flames.visible = false;
+    fire.light.userData.base = 0;
+    fire.light.intensity = 0;
+    (fire.glow.material as THREE.MeshBasicMaterial).opacity = 0;
+  }
   root.add(fire.root);
   colliders.push({ x: INTERIOR_ORIGIN.x + 2.6, z: INTERIOR_ORIGIN.z + 0.6, r: 0.8 });
 

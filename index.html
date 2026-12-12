@@ -17,7 +17,7 @@
       <div id="prompt"></div>
       <div id="holdbar" class="hidden"><div id="holdfill"></div></div>
       <div id="inventory"></div>
-      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>Q</kbd> crouch <kbd>Click</kbd> throw / strike <kbd>E</kbd> interact <kbd>F</kbd> use 2879 tech <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Esc</kbd> stop a lesson <kbd>Scroll</kbd> zoom</div>
+      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>Q</kbd> crouch <kbd>Click</kbd> throw / strike <kbd>E</kbd> interact <kbd>F</kbd> use 2879 tech <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Scroll</kbd> zoom <kbd>Esc</kbd> pause</div>
       <div id="compass"></div>
       <div id="crosshair" class="hidden"></div>
       <div id="crouch-tag" class="hidden">Crouching</div>
@@ -42,8 +42,32 @@
         <h1>EPOCH</h1>
         <p class="tag">Year 2879. Humanity is losing.</p>
         <p class="tag" style="color:var(--dim)">One traveler. The whole of history.</p>
-        <button id="begin">Begin</button>
-        <button id="continue" class="hidden"></button>
+        <div id="title-menu" class="menu"></div>
+      </div>
+    </div>
+
+    <div id="pause" class="screen hidden">
+      <div class="panel menu-panel">
+        <p class="kicker">Paused</p>
+        <h2 id="pause-where"></h2>
+        <div class="menu">
+          <button id="pause-resume" class="menu-btn primary">Resume</button>
+          <button id="pause-save" class="menu-btn">Save game</button>
+          <button id="pause-load" class="menu-btn">Load game</button>
+          <button id="pause-settings" class="menu-btn">Settings</button>
+          <button id="pause-controls" class="menu-btn">Controls</button>
+          <button id="pause-quit" class="menu-btn">Quit to title</button>
+        </div>
+        <p id="pause-note" class="menu-note"></p>
+        <p class="menu-hint"><kbd>Esc</kbd> resume &nbsp; <kbd>F5</kbd> quicksave &nbsp; <kbd>F9</kbd> quickload</p>
+      </div>
+    </div>
+
+    <div id="sheet" class="screen hidden">
+      <div class="panel sheet-panel">
+        <h2 id="sheet-title"></h2>
+        <div class="sheet-body"></div>
+        <div class="sheet-foot"></div>
       </div>
     </div>
 
@@ -53,6 +77,7 @@
         <h1>FALLEN</h1>
         <p id="death-text"></p>
         <div class="row">
+          <button id="load-last" class="hidden">Load last save</button>
           <button id="retry">Try again from the start of this epoch</button>
         </div>
       </div>

@@ -4,13 +4,18 @@ import * as M from './models';
 import { heightAt, smoothstep, mulberry32, WATER_Y, ARRIVAL as ARRIVAL_XZ } from './noise';
 import { UI, DialogueOption } from './ui';
 import { Input } from './input';
+import { settings, onSettings, Settings } from './settings';
+import { writeSlot, SlotId } from './saves';
+import { Grass } from './grass';
+import { glacial, yearAt, ICE_SKIP } from './climate';
+import { snowLine, Snowfall } from './snow';
 import { Interior, InteriorKind, Painting, buildCave, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
 type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright';
-type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm' | 'assail' | 'flee';
+type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm' | 'assail' | 'flee' | 'shelter' | 'startle' | 'guard' | 'approach';
 type Skill = 'fire' | 'spear' | 'hide' | 'shelter' | 'sow' | 'grind' | 'pottery' | 'write' | 'smelt' | 'wheel';
-type Inv = {
+export type Inv = {
   stick: number; grass: number; flint: number; spear: number; raw: number; cooked: number; hide: number;
   grain: number; clay: number; digstick: number; bread: number;
   stylus: number; tablet: number; ore: number; copper: number;
@@ -52,7 +57,9 @@ const CAM_EYE_Y = 1.75;        // pivot height above the feet
 const CAM_FOV = 55;            // play view; the orbit shots keep 40
 const CAM_SENS = 0.0024;
 const PITCH_MIN = -0.35, PITCH_MAX = 1.05;
-const SKIP_LEN = 19; // seconds the time skip lasts
+const SKIP_LEN = 19; // seconds the time skip lasts (Epoch I's, with its ice ages, runs to the end of ICE_SKIP)
+const COLD_SKY = new THREE.Color(0xc4d0d8);
+interface Mammoth { rig: M.MammothRig; a: number; r: number; walkT: number; grow: number; down: number }
 const TRUST_SOW = 25;
 const TRUST_GRIND = 35;
 const TRUST_POT = 45;
@@ -107,6 +114,8 @@ export interface SaveData {
   path: Path;
   awe?: number;
   dressed?: 'coat' | 'hide';
+  /** Lights left in the 2879 lighter you carry into this epoch (0: spent, or left behind in the pack). */
+  lighter?: number;
   divergence: number;
   dependence: number;
   progress: number[];
@@ -114,6 +123,36 @@ export interface SaveData {
   roles: string[];
 }
 export const SAVE_KEY = 'epoch.save';
+/** How many times the 2879 lighter can be used, ever. */
+const LIGHTER_MAX = 5;
+
+/** A full save: everything needed to put you back mid-epoch (see Game.snapshot / Game.loadSnapshot). */
+export interface Snapshot {
+  v: 2;
+  savedAt: number;
+  playTime: number;
+  epoch: EpochNo;
+  path: Path;
+  /** The start-of-epoch checkpoint that rebuilds the valley before the rest is laid over it (Epochs II and III). */
+  base: SaveData;
+  player: { x: number; z: number; face: number; pitch: number; hp: number; dressed: 'coat' | 'hide' };
+  day: number;
+  phase: number;
+  stats: Record<string, number>;
+  flags: Record<string, boolean>;
+  inv: Inv;
+  done: string[];
+  npcs: { role: string; knowsFire: boolean; cloaked: boolean; talked: boolean; hp: number; x: number; z: number }[];
+  huts: [number, number][];
+  fields: { x: number; z: number; growth: number; sown: boolean }[];
+  pots: number;
+  carts: number;
+  pack: [number, number] | null;
+}
+/** Numbers a Snapshot keeps by name. */
+const SNAP_STATS = ['trust', 'awe', 'envy', 'divergence', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge'] as const;
+const SNAP_FLAGS = ['met', 'seen', 'contacted', 'meatDelivered', 'cooked', 'feasted', 'hunted', 'fireBuilt', 'fireLit', 'everLit',
+  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn'] as const;
 
 interface CoachStep { cue: string; hint: string; ok: string; miss: string }
 interface SkillDef {
@@ -297,7 +336,62 @@ class Npc {
   farmT = Math.random() * 10;
   crouch = 0;
   hp = 100;
+  /** Gone in to sleep: 'cave' (rig hidden, or lying inside while you are in there too) or a hut. */
+  inside: 'cave' | Hut | null = null;
+  /** Running for shelter from a predator, not just turning in for the night. */
+  scared = false;
+  /** Held reaction postures (see M.Pose), eased toward what the task wants each frame. */
+  fear = 0;
+  kneel = 0;
+  squat = 0;
+  /** Height off the ground in a jump, and the tuck that goes with it. */
+  hop = 0;
+  air = 0;
+  /** The lighter: they go down on their knees instead of backing off. */
+  awed = false;
+  /** What a startle jumps back from (the fire if null), and what they do once they have landed. */
+  scareFrom: THREE.Vector3 | null = null;
+  after: 'shelter' | 'guard' | null = null;
+  /** Coming over to you with something to say (null: the first meeting). */
+  ask: string | null = null;
+  /** Seconds left standing and staring at you. */
+  gawk = 0;
   constructor(public name: string, public rig: M.HumanRig, public pos: THREE.Vector3, public label: HTMLDivElement) {}
+}
+
+type PredState = 'off' | 'roam' | 'stalk' | 'charge' | 'recover' | 'eat' | 'flee' | 'dead';
+
+/** Wolves come down from the hills in a pack at night; a sabre-tooth cat hunts the eastern grassland by day. */
+class Predator {
+  face = Math.random() * TAU;
+  walkT = Math.random() * 10;
+  gallop = 0;
+  target: THREE.Vector3 | null = null;
+  wait = 0;
+  state: PredState = 'off';
+  /** Seconds left in the current state (stalk, charge, recover, eat, flee). */
+  t = 0;
+  hp: number;
+  crouch = 0;
+  lunge = 0;
+  snarl = 0;
+  dead = 0;
+  deadT = 0;
+  /** What it is after: you, or a deer. */
+  prey: 'you' | Deer | null = null;
+  /** Its place in the ring a pack keeps around the fire. */
+  slot = 0;
+  /** Seconds until it may hunt a deer again (the cat). */
+  huntCd = 40 + Math.random() * 40;
+  /** Seconds until it may bite again. */
+  cool = 0;
+  /** Set by predGo each frame it moves. */
+  moving = false;
+  speed = 0;
+  readonly maxHp: number;
+  constructor(public kind: M.PredatorKind, public rig: M.PredatorRig, public pos: THREE.Vector3) {
+    this.maxHp = this.hp = kind === 'cat' ? 110 : 40;
+  }
 }
 
 class Deer {
@@ -358,6 +452,19 @@ export class Game {
   mode: 'title' | 'play' | 'skip' | 'end' = 'title';
   /** True while the intro cutscene runs with its own renderer: skip updating and drawing the valley. */
   suspended = false;
+  /** The pause menu is open: the valley holds still behind it. */
+  paused = false;
+  /** Asked for the pause menu (lost the mouse grab, or pressed Esc / P with nothing else to close). */
+  onPauseRequest: (() => void) | null = null;
+  /** Seconds actually played across every session of this run. */
+  playTime = 0;
+  /** Set before a deliberate reload, so leaving the page does not autosave over what is being loaded. */
+  skipExitSave = false;
+  onDeathShown: (() => void) | null = null;
+  private autosaveT = 0;
+  private fov = CAM_FOV;
+  private sens = CAM_SENS;
+  private invertY = false;
   path: Path = 'wanderer';
 
   player: M.HumanRig;
@@ -386,6 +493,10 @@ export class Game {
   awe = 0;
   /** How much someone resents that. High enough and they come for you. */
   envy = 0;
+  /** Lights left in the 2879 plasma lighter. It never recharges. */
+  lighterCharge = LIGHTER_MAX;
+  /** Carried (true) or left in the pack (false). The pack stays in Epoch I's valley, and the lighter with it. */
+  lighterOn = true;
   private rival: Rival | null = null;
   private rivalCd = 90;
   /** First contact in this epoch: a choice about how you present yourself. */
@@ -405,6 +516,12 @@ export class Game {
 
   npcs: Npc[] = [];
   deer: Deer[] = [];
+  preds: Predator[] = [];
+  /** The day whose night the wolves have already come down on. */
+  private wolfNight = -1;
+  /** The day the cat was driven off or killed: it stays away until the next. */
+  private catGone = -1;
+  private catWarnT = 0;
   fire: M.FireRig;
   fireBuilt = false;
   fireLit = false;
@@ -463,11 +580,23 @@ export class Game {
   private extraFires: M.FireRig[] = [];
   private palisade: { shafts: THREE.InstancedMesh; tips: THREE.InstancedMesh; total: number; from: number } | null = null;
   private skipEvents: [number, () => void][] = [];
+  private grass!: Grass;
+  private snowfall!: Snowfall;
+  /** 0..1: how deep in an ice age the time skip is (tints the sky). */
+  private chill = 0;
+  private mammoths: Mammoth[] = [];
+  private mammothsGone = false;
   trust = 10;
   divergence = 0;
   dependence = 0;
 
   met = false;
+  /** Someone in the tribe has laid eyes on you (before you have spoken to anyone). */
+  seen = false;
+  /** Seconds the guards hold their ground before the bravest comes to find out what you are. */
+  private panicT = 0;
+  /** Until someone comes over to talk to you of their own accord. */
+  private askT = 70;
   meatDelivered = false;
   cooked = false;
   feasted = false;
@@ -520,8 +649,11 @@ export class Game {
 
     this.scene.add(this.outdoor);
     this.world = new World(this.outdoor);
+    // The settlement wears the grass away around the camp as it grows.
+    this.grass = new Grass(this.outdoor, this.world, () => (this.epoch >= 3 ? 34 : this.epoch === 2 ? 20 : 0));
+    this.snowfall = new Snowfall(this.outdoor);
 
-    this.coatRig = M.makeHuman({ skin: 0xd9a77c, fur: 0, hair: 0x1c1a18, traveler: true });
+    this.coatRig = M.makeHuman({ skin: 0xd9a77c, fur: 0, hair: 0x1c1a18, traveler: true, pack: false });
     this.hideRig = M.makeHuman({ skin: 0xd9a77c, fur: 0x7a5a3c, hair: 0x1c1a18, beard: false });
     M.addCloak(this.hideRig, 0x8a6a48);
     this.player = this.coatRig;
@@ -555,12 +687,23 @@ export class Game {
       }
     }
 
+    // Three wolves and one sabre-tooth, kept out of sight until their time of day (see updatePredators).
+    for (const kind of ['wolf', 'wolf', 'wolf', 'cat'] as M.PredatorKind[]) {
+      const rig = M.makePredator(this.rng, kind);
+      rig.root.visible = false;
+      this.outdoor.add(rig.root);
+      const p = new Predator(kind, rig, new THREE.Vector3());
+      p.slot = this.preds.length;
+      this.preds.push(p);
+    }
+
     addEventListener('resize', () => {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(innerWidth, innerHeight);
     });
     this.setupMouseLook();
+    onSettings((s) => this.applySettings(s));
     addEventListener('mousedown', (e) => {
       if (e.button === 0 && this.mode === 'play' && document.pointerLockElement === this.renderer.domElement) this.attackQueued = true;
     });
@@ -600,16 +743,19 @@ export class Game {
     this.outdoor.add(portal.root);
     this.arrival = { t: 0, portal };
     // The pack lands a few steps from where you do.
-    const pk = M.makePack();
-    const px = ARRIVAL.x + 2.2, pz = ARRIVAL.z - 1.2;
-    pk.position.set(px, heightAt(px, pz), pz);
-    this.outdoor.add(pk);
-    this.pack = { obj: pk, pos: pk.position.clone() };
+    this.placePack(ARRIVAL.x + 2.2, ARRIVAL.z - 1.2);
     this.ppos.copy(at);
     this.pface = portal.root.rotation.y;
     this.yaw = this.pface;
     this.pitch = 0.2;
     this.player.root.visible = false;
+  }
+
+  private placePack(x: number, z: number): void {
+    const pk = M.makePack();
+    pk.position.set(x, heightAt(x, z), z);
+    this.outdoor.add(pk);
+    this.pack = { obj: pk, pos: pk.position.clone() };
   }
 
   /** Six seconds: the gate tears open, throws you out onto the grass, and closes behind you for good. */
@@ -653,7 +799,7 @@ export class Game {
     const look = base.clone().addScaledVector(fwd, 2.4).setY(base.y - 0.6);
     const blend = smoothstep(4.2, 6, t);
     this.yaw = this.pface;
-    this.setFov(CAM_FOV);
+    this.setFov(this.fov);
     if (blend > 0) {
       this.placeCamera(dt, false);
       const pp = this.camera.position.clone(), pq = this.camera.quaternion.clone();
@@ -667,7 +813,7 @@ export class Game {
     }
     if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. The machine can only send you back. You will not age, and you will live through every year until 2879.', 'big');
     if (t > 5.6 && t - dt <= 5.6) {
-      this.ui.toast('A small tribe shelters in a cave to the north. <b>Your pack landed beside you.</b> How you walk in there is up to you.');
+      this.ui.toast('A small tribe shelters in a cave in the valley over the ridge, to the north. <b>Your pack landed beside you.</b> How you walk in there is up to you. <i>(The compass at the top marks where to go.)</i>');
       setTimeout(() => this.ui.toast('They see what you do. Act like one of them and they will trust you. Use 2879 in front of them, and they will kneel, and someone will come to hate you for it.'), 4200);
     }
     const skip = this.input.wasPressed('enter') || this.input.wasPressed('escape');
@@ -678,29 +824,41 @@ export class Game {
       this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
       this.grounded = true;
       this.crouchAmt = 0;
-      if (skip && t < 5.6) this.ui.toast('A small tribe shelters in a cave to the north. <b>Your pack landed beside you.</b>');
+      if (skip && t < 5.6) this.ui.toast('A small tribe shelters in a cave in the valley over the ridge, to the north. <b>Your pack landed beside you.</b>');
     }
   }
+
+  /** Set by the playtester (src/playtest.ts): the clock stops and frames run only when it calls frame(). */
+  manual = false;
 
   private loop = (): void => {
     requestAnimationFrame(this.loop);
     this.clock.update();
     const dt = Math.min(this.clock.getDelta(), 0.05);
+    if (this.manual) return;
+    this.frame(dt);
+  };
+
+  /** One frame: simulate `dt` seconds, then draw (unless `draw` is false: the playtester skips drawing frames nobody sees). */
+  frame(dt: number, draw = true): void {
     if (this.suspended) { this.input.endFrame(); return; } // the intro has the screen
     this.syncPointerLock();
-    if (this.mode === 'play') this.update(dt);
+    if (this.paused) { /* hold still; keep drawing */ }
+    else if (this.mode === 'play') this.update(dt);
     else if (this.mode === 'skip') this.updateSkip(dt);
     else this.idle(dt);
     this.input.endFrame();
     this.world.statics.update(dt, this.camera.position);
+    this.grass.update(dt, this.camera);
     M.updateLods(this.camera.position);
-    this.renderer.render(this.scene, this.camera);
-  };
+    if (draw) this.renderer.render(this.scene, this.camera);
+  }
 
   /** Title / end screen: the world keeps living behind the menu. */
   private idle(dt: number): void {
     this.orbit += dt * 0.05;
     this.updateLighting();
+    this.predatorsAway();
     for (const n of this.npcs) this.updateNpc(n, dt);
     for (const d of this.deer) this.updateDeer(d, dt);
     this.updateFire(dt);
@@ -718,6 +876,10 @@ export class Game {
 
   private update(dt: number): void {
     this.elapsed += dt;
+    this.playTime += dt;
+    this.tickAutosave(dt);
+    // Esc stops a lesson first (handleKeys); with nothing to stop it opens the pause menu, as P always does.
+    if (((this.input.wasPressed('escape') && !this.lesson) || this.input.wasPressed('p')) && this.wantsPause()) this.onPauseRequest?.();
     this.updateTime(dt);
     this.updateLighting();
     this.world.update(dt);
@@ -732,6 +894,8 @@ export class Game {
     this.attackQueued = false;
     this.updateSpears(dt);
     this.updateDanger(dt);
+    this.updatePredators(dt);
+    this.updateMeeting(dt);
     for (const n of this.npcs) this.updateNpc(n, dt);
     for (const d of this.deer) this.updateDeer(d, dt);
     this.updateFire(dt);
@@ -811,6 +975,12 @@ export class Game {
     this.hemi.intensity = 0.2 + dl * 0.9;
     const bg = this.scene.background as THREE.Color;
     bg.copy(this.sky.night).lerp(this.sky.dusk, smoothstep(0, 0.35, dl)).lerp(this.sky.day, smoothstep(0.3, 1, dl));
+    if (this.chill > 0) {
+      // Ice-age skies: paler and greyer, with snow throwing light back up.
+      bg.lerp(COLD_SKY, this.chill * 0.55 * (0.3 + 0.7 * dl));
+      this.sun.color.lerp(COLD_SKY, this.chill * 0.3);
+      this.hemi.intensity *= 1 + this.chill * 0.2;
+    }
     (this.scene.fog as THREE.Fog).color.copy(bg);
   }
 
@@ -1002,7 +1172,7 @@ export class Game {
       if (p.active) cand(p.pos.distanceTo(this.ppos), 2.0, () => this.pickupInteraction(p, i), 'p' + i);
     });
     this.npcs.forEach((n, i) => {
-      if (n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee') cand(n.pos.distanceTo(this.ppos) - 0.2, 2.4, () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }));
+      if (!n.inside && n.rig.root.visible && n.task !== 'startle' && n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee') cand(n.pos.distanceTo(this.ppos) - 0.2, 2.4, () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }));
     });
     const L = this.lesson;
     if (L && L.stage === 'demo' && L.skill !== 'spear' && this.hasItems(SKILLS[L.skill].needs)) {
@@ -1023,6 +1193,9 @@ export class Game {
       }), 'demo');
       }
     }
+    this.preds.forEach((p, i) => {
+      if (p.state === 'dead') cand(p.pos.distanceTo(this.ppos) - 0.5, 2.6, () => ({ id: 'pred' + i, label: `Skin the ${p.kind === 'cat' ? 'sabre-tooth' : 'wolf'}`, hold: 1.8, act: 'carve', action: () => this.skinPred(p) }), 'pred' + i);
+    });
     for (const d of this.deer) {
       if (d.carcass) cand(d.pos.distanceTo(this.ppos) - 0.5, 2.4, () => ({ id: 'deer', label: 'Butcher the deer', hold: 1.6, act: 'carve', action: () => this.butcher(d) }), 'deer');
     }
@@ -1220,7 +1393,7 @@ export class Game {
         hold: 2.5, act: 'flint',
         disabled: inv.flint < 1 ? 'needs 1 flint' : undefined,
         action: () => this.lightFire('you', 'flint'),
-        alt: { label: this.everLit ? 'Rekindle it with your 2879 lighter (they will see)' : 'Light it with your 2879 plasma lighter (they will see)', action: () => this.lightFire('you', 'tech') },
+        alt: this.lighterAlt(this.everLit ? 'Rekindle it with your 2879 lighter' : 'Light it with your 2879 plasma lighter'),
       };
     }
     if (inv.raw > 0) {
@@ -1308,6 +1481,14 @@ export class Game {
 
   /* ============================================================ fire */
 
+  /** The F option to use the lighter: missing once it is gone, greyed out while it sits in the pack or is spent. */
+  private lighterAlt(label: string): Interaction['alt'] {
+    if (!this.lighterOn) return this.pack ? { label, disabled: 'it is in your pack', action: () => {} } : undefined;
+    if (this.lighterCharge <= 0) return { label, disabled: 'its charge is spent', action: () => {} };
+    const n = this.lighterCharge;
+    return { label: `${label} (they will see; ${n} light${n === 1 ? '' : 's'} left)`, action: () => this.lightFire('you', 'tech') };
+  }
+
   private lightFire(by: 'you' | Npc, how: 'flint' | 'tech' = 'flint'): void {
     this.fireLit = true;
     this.fuel = Math.max(this.fuel, 70);
@@ -1325,14 +1506,20 @@ export class Game {
         this.divergence += 8;
         this.addAwe(4);
         this.ui.toast('Sparks catch the dry grass… <b>FIRE.</b> The tribe cries out and backs away, then slowly creeps closer. They saw you do it with stones they could pick up themselves. (+30 Trust)', 'big');
+        this.startleAtFire(false);
       }
     } else {
+      this.lighterCharge = Math.max(0, this.lighterCharge - 1);
       this.divergence += first ? 18 : 3;
       this.dependence += first ? 15 : 3;
       this.addAwe(first ? 30 : 4);
       this.envy = Math.min(100, this.envy + (first ? 12 : 2));
       for (let i = 0; i < 60; i++) this.spark(this.world.firePos, 0x9ffbff, 3);
       if (first) this.ui.toast('You thumb the lighter. A blue-white tongue of plasma licks the grass and it goes up at once. <b>FIRE.</b> The tribe falls to its knees. Nobody here will ever think they could do that themselves.', 'big');
+      if (first) this.startleAtFire(true);
+      else for (const n of this.npcs) if (n.pos.distanceTo(this.world.firePos) < 10 && !n.inside) n.flinch = 0.7; // still makes them jump
+      if (this.lighterCharge === 0) setTimeout(() => this.ui.toast('The lighter sputters, flickers and goes cold. <b>Its charge is spent.</b> From now on it is a lump of metal, and fire comes from flint.'), first ? 1800 : 0);
+      else if (this.lighterCharge === 1) this.ui.toast('The lighter\'s charge strip blinks red: <b>one light left.</b>');
     }
     this.refreshHeld();
   }
@@ -1416,9 +1603,37 @@ export class Game {
     n.work = 0;
     n.gait = 0;
     n.flinch = Math.max(0, n.flinch - dt * 3);
+    n.hop = 0;
+    n.air = 0;
+    let fear = 0, kneel = 0, squat = 0;
+    // Reactions only belong to live play: the title screen and the time skip run their own crowd.
+    if (this.mode !== 'play' && (n.task === 'shelter' || n.task === 'startle' || n.task === 'guard' || n.task === 'approach')) {
+      this.unshelter(n);
+      this.setNpcHeld(n, this.roleItem(n.role));
+    }
+    // Asleep inside: nothing to move. In the cave with you, they lie on the floor (see enter); otherwise unseen.
+    if (n.inside && n.task === 'shelter' && n.phase === 3) {
+      if (n.rig.root.parent !== this.outdoor) {
+        M.animateHuman(n.rig, 0, 0, dt, 0, this.hidingFromYou() ? { crouch: 0.35, fear: 1 } : { crouch: 0.55 });
+        n.label.style.display = 'none';
+        return;
+      }
+      n.rig.root.visible = false;
+      n.label.style.display = 'none';
+      if (!this.wantsShelter(n)) { n.phase = 4; n.timer = Math.random() * 4; }
+      return;
+    }
 
     switch (n.task) {
       case 'wander':
+        if (this.mode === 'play' && this.dialogueNpc !== n && this.wantsShelter(n)) { this.beginShelter(n); break; }
+        if (n.gawk > 0) {
+          // Stopped dead to stare at the stranger.
+          n.gawk -= dt;
+          n.target = null;
+          n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 5 * dt);
+          break;
+        }
         if (n.role === 'firekeeper' && this.fireBuilt) {
           if (!this.fireLit) { n.task = 'relight'; n.phase = 0; break; }
           if (this.fuel < 55) {
@@ -1432,8 +1647,52 @@ export class Game {
           if (go(n.target)) { n.target = null; n.wait = 2 + Math.random() * 5; }
         } else if ((n.wait -= dt) <= 0) {
           n.target = this.homePoint();
+        } else if (this.isNight() && this.fireLit && n.pos.distanceTo(this.world.firePos) < 6.5) {
+          // Night round the fire: sit on their heels and look into it, a little longer each time.
+          squat = 1;
+          n.face = lerpAngle(n.face, Math.atan2(this.world.firePos.x - n.pos.x, this.world.firePos.z - n.pos.z), 4 * dt);
+          n.wait = Math.max(n.wait, 1);
+          if (Math.random() < dt * 0.04) n.wait = 0; // now and then someone gets up and shifts round
         }
         break;
+      case 'shelter':
+        this.shelter(n, dt, go);
+        break;
+      case 'startle': {
+        const r = this.startle(n, dt);
+        fear = r.fear; kneel = r.kneel;
+        if (r.moving) moving = true;
+        break;
+      }
+      case 'guard': {
+        // Standing between you and the cave, stone raised higher the closer you come.
+        const d = n.pos.distanceTo(this.ppos);
+        if (this.dialogueNpc !== n) n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 6 * dt);
+        fear = 0.35 + 0.55 * (1 - smoothstep(3, 16, d));
+        n.crouch = 0.2;
+        if (this.met) {
+          n.task = 'wander'; n.wait = 2; n.target = null;
+          this.setNpcHeld(n, this.roleItem(n.role));
+        } else if (this.panicT <= 0 && this.dialogueNpc !== n) {
+          // Nothing terrible has happened yet. The bravest one comes closer to find out what you are.
+          if (!this.npcs.some((o) => o.task === 'approach') && this.npcs.find((o) => o.task === 'guard') === n) this.approach(n, null);
+        }
+        break;
+      }
+      case 'approach': {
+        const d = n.pos.distanceTo(this.ppos);
+        if (!this.met && n.held === 'stick') fear = 0.3; // still holding the stone where you can see it
+        if (d > 2.7) {
+          if (this.interior || d > 50 || (n.timer -= dt) <= 0) { this.giveUpApproach(n); break; }
+          go(this.ppos, d > 10 ? n.speed * 1.5 : n.speed * (this.met ? 1 : 0.7), 2.4);
+        } else {
+          n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 8 * dt);
+          const free = !this.talking() && !this.lesson && !this.busy && !this.coaching() && !this.interior && !this.dead && !this.arrival;
+          if (free) this.npcSpeaksFirst(n);
+          else if ((n.timer -= dt) <= 0) this.giveUpApproach(n);
+        }
+        break;
+      }
       case 'tend':
         if (n.phase === 0) {
           if (go(n.target!)) { n.phase = 1; n.timer = 2; }
@@ -1550,11 +1809,18 @@ export class Game {
     if (this.dialogueNpc === n) {
       n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 10 * dt);
     }
-    this.world.resolve(n.pos, 0.35);
+    // Stepping through the cave mouth or a doorway goes past the colliders that keep everyone else out.
+    const threshold = n.task === 'shelter' && (n.phase === 2 || n.phase === 4);
+    if (!threshold) this.world.resolve(n.pos, 0.35);
     n.pos.y = heightAt(n.pos.x, n.pos.z);
-    if (n.task !== 'watch' && n.task !== 'practice') n.crouch = 0;
+    if (n.task !== 'watch' && n.task !== 'practice' && n.task !== 'startle' && n.task !== 'guard') n.crouch = 0;
+    const ease = 1 - Math.exp(-dt * 5);
+    n.fear += (fear - n.fear) * ease;
+    n.kneel += (kneel - n.kneel) * (1 - Math.exp(-dt * 3.5));
+    n.squat += (squat - n.squat) * (1 - Math.exp(-dt * 2.5));
     n.rig.root.position.copy(n.pos);
     n.rig.root.position.y -= n.crouch * M.CROUCH_DROP * n.rig.root.scale.y;
+    n.rig.root.position.y += n.hop;
     n.rig.root.rotation.y = n.face;
     // The rival's swing: wind-up to 0.5 of the motion, then the blow and recovery after it lands.
     const rv = this.rival;
@@ -1565,8 +1831,339 @@ export class Game {
     }
     M.animateHuman(n.rig, n.walkT, moving ? 1 : 0, dt, swingP === undefined ? n.work : 0, {
       crouch: n.crouch, act: n.act, run: npcRun(n.gait), swingP, hit: n.flinch,
+      air: n.air, fear: n.fear, kneel: n.kneel, squat: n.squat,
     });
     this.updateLabel(n);
+  }
+
+  /* ---------------------------------------------------------- meeting the tribe */
+
+  /** In the coat, in the first age, after they have seen you and before anyone has spoken to you. */
+  private hidingFromYou(): boolean {
+    return this.epoch === 1 && this.seen && !this.met && this.dressed === 'coat';
+  }
+
+  /**
+   * They notice you before you reach them: the coat from far off (it catches the light), a hide wrap only closer,
+   * and less if you crouch. After that, every so often someone comes over with something to say.
+   */
+  private updateMeeting(dt: number): void {
+    if (this.arrival || this.dead || this.mode !== 'play') return;
+    this.panicT = Math.max(0, this.panicT - dt);
+    if (!this.seen && !this.met) {
+      if (this.interior) return;
+      const r = (this.dressed === 'coat' ? 36 : 24) * (this.crouching ? 0.55 : 1);
+      let spotter: Npc | null = null, best = r;
+      for (const n of this.npcs) {
+        if (n.inside || !n.rig.root.visible || n.task === 'hunt') continue;
+        const d = n.pos.distanceTo(this.ppos);
+        if (d < best) { best = d; spotter = n; }
+      }
+      if (spotter) this.spotted(spotter);
+      return;
+    }
+    if ((this.askT -= dt) > 0) return;
+    this.askT = this.met ? 20 : 12; // look again soon if nobody can come right now
+    if (this.talking() || this.lesson || this.busy || this.coaching() || this.rival || this.interior) return;
+    if (this.npcs.some((n) => n.task === 'approach' || n.task === 'guard')) return;
+    const pool = this.npcs.filter((n) => n.task === 'wander' && n.rig.root.visible && !n.inside && n !== this.dialogueNpc
+      && n.pos.distanceTo(this.ppos) < (this.met ? 35 : 30) && n.pos.distanceTo(this.ppos) > 3.5);
+    if (!pool.length) return;
+    if (!this.met) {
+      // Still a stranger: the nearest one comes over to find out who you are.
+      pool.sort((a, b) => a.pos.distanceTo(this.ppos) - b.pos.distanceTo(this.ppos));
+      this.approach(pool[0], null);
+      this.askT = 30;
+      return;
+    }
+    const n = pool[Math.floor(Math.random() * pool.length)];
+    this.approach(n, this.askLine(n));
+    this.askT = 80 + Math.random() * 70;
+  }
+
+  private spotted(spotter: Npc): void {
+    this.seen = true;
+    const coat = this.dressed === 'coat';
+    if (coat && this.epoch === 1) {
+      // Panic: they scatter into the cave, and the two nearest stand their ground with stones.
+      const near = this.npcs.filter((o) => !o.inside && o.rig.root.visible && o.task !== 'hunt' && o.pos.distanceTo(this.ppos) < 55)
+        .sort((a, b) => a.pos.distanceTo(this.ppos) - b.pos.distanceTo(this.ppos));
+      const guards = [spotter, ...near.filter((o) => o !== spotter)].slice(0, 2);
+      this.panicT = 45;
+      for (const o of near) this.scareNpc(o, guards.includes(o) ? 'guard' : 'shelter', o.pos.distanceTo(spotter.pos) * 0.03);
+      const who = guards.length > 1 ? `${guards[0].name} and ${guards[1].name} stay out front` : `${guards[0].name} stays out front`;
+      this.ui.toast(`<b>${spotter.name}</b> sees you and shrieks. The tribe scatters into the cave. ${who}, stones raised. Nothing in this valley shines like your coat.`, 'big');
+      return;
+    }
+    for (const o of this.npcs) if (o !== spotter && o.task === 'wander' && o.pos.distanceTo(this.ppos) < 55) o.gawk = 5 + Math.random() * 6;
+    this.approach(spotter, null);
+    const place = this.epoch === 1 ? 'tribe' : this.epoch === 2 ? 'village' : 'town';
+    this.ui.toast(coat
+      ? `<b>${spotter.name}</b> sees you and stops dead. A whisper runs through the ${place}. Then ${spotter.name} comes over, slowly.`
+      : `<b>${spotter.name}</b> spots you and calls out. Heads turn your way, and ${spotter.name} comes over to see who you are.`);
+  }
+
+  /** They jump back from you; once they land, `after` says what they do. */
+  private scareNpc(n: Npc, after: 'shelter' | 'guard', delay: number): void {
+    if (n.held) this.setNpcHeld(n, this.roleItem(n.role));
+    if (after === 'guard') this.setNpcHeld(n, 'stick');
+    n.task = 'startle';
+    n.awed = false;
+    n.after = after;
+    n.scareFrom = this.ppos.clone();
+    n.phase = 0;
+    n.target = null;
+    n.timer = delay + Math.random() * 0.2;
+  }
+
+  private approach(n: Npc, ask: string | null): void {
+    n.task = 'approach';
+    n.ask = ask;
+    n.timer = 35;
+    n.target = null;
+    n.gawk = 0;
+  }
+
+  private giveUpApproach(n: Npc): void {
+    n.ask = null;
+    if (this.hidingFromYou()) { n.task = 'guard'; this.panicT = 30; return; }
+    n.task = 'wander';
+    n.target = null;
+    n.wait = 2;
+    if (!this.met) this.setNpcHeld(n, this.roleItem(n.role));
+  }
+
+  /** They have come over and start the talking. */
+  private npcSpeaksFirst(n: Npc): void {
+    const ask = n.ask;
+    n.ask = null;
+    n.task = 'wander';
+    this.openNpc(n, ask ?? undefined, true);
+    if (this.met && n.held === 'stick') this.setNpcHeld(n, this.roleItem(n.role));
+  }
+
+  /** What someone comes over to ask you, from what is going on right now. */
+  private askLine(n: Npc): string {
+    const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    if (this.epoch !== 1) return `${n.name} comes over to you. ${this.line(n)}`;
+    const asc = this.path === 'ascendant', you = asc ? 'Sky-one' : 'Stranger';
+    const now: string[] = [];
+    if (this.isNight() && !this.fireLit && this.done.has('wolves')) now.push(`"${you}… you hear them? Wolves. Come in the cave. Outside, they eat you."`);
+    if (this.done.has('cat') && !this.isNight()) now.push('"You go on the big grass? The cat with the long teeth is there. It takes our deer. It takes people too."');
+    if (!this.fireBuilt && (this.inv.stick > 0 || this.inv.grass > 0)) now.push('"Why you carry sticks and dry grass? For a bed?"');
+    if (this.fireBuilt && !this.everLit) now.push('"You put sticks in the stone ring. Why? What happens now?"');
+    if (this.everLit && !this.npcs.some((o) => o.knowsFire) && !n.knowsFire) now.push('"The hot light. Show me how the stones bite. I want to make it too."');
+    if (this.inv.spear > 0 && !this.npcs.some((o) => o.role === 'hunter')) now.push('"Your stick has a stone tooth. It kills better? Show me."');
+    if (this.food < 30) now.push(`"Bellies are empty, ${you}. You hunt with us? You are clever."`);
+    if (asc) now.push(`"${you}. The deer run from us. Make them come to us?"`, `"${you}, are you hungry? Do sky-people eat?"`);
+    const always = [
+      `"${you}, where is your tribe? Why you walk alone?"`,
+      `"Why are your hands so soft, ${you}? You never dig?"`,
+      ...(this.dressed === 'coat' && this.awe < 45 ? ['"Your skin is strange. Is it skin? I touch it?"'] : []),
+      ...(this.everLit ? ['"Since the fire, the children sleep. No more crying in the dark."'] : []),
+    ];
+    const line = now.length && Math.random() < 0.75 ? pick(now) : pick(always);
+    return `${n.name} comes over to you. ${line}`;
+  }
+
+  /* ---------------------------------------------------------- shelter */
+
+  /**
+   * In for the night when it is dark and there is no fire (the Firekeeper stays out to rekindle it), and at any
+   * hour when a predator is prowling close by.
+   */
+  private wantsShelter(n: Npc): boolean {
+    // They have seen a shining stranger and nobody has spoken to it yet: they stay in the cave.
+    if (this.hidingFromYou()) return true;
+    // Inside the firelight they feel safe: the wolves will not come in there.
+    const lit = this.fireLit && n.pos.distanceTo(this.world.firePos) < 9;
+    if (!lit && this.predatorNear(n.pos, n.inside ? 22 : 16)) return true;
+    if (!this.isNight() || this.fireLit) return false;
+    return !(n.role === 'firekeeper' && this.fireBuilt);
+  }
+
+  /** Where they sleep: the cave in the first age, their own huts after that (the cave if there are none yet). */
+  private shelterFor(n: Npc): { door: THREE.Vector3; inner: THREE.Vector3; place: 'cave' | Hut } {
+    const i = this.npcs.indexOf(n);
+    if (this.epoch >= 2 && this.huts.length) {
+      const h = this.huts[i % this.huts.length];
+      return { door: h.door.clone(), inner: h.pos.clone(), place: h };
+    }
+    // Spread along the mouth, so they file in side by side instead of through one point.
+    const x = this.world.cavePos.x + ((i % 5) - 2) * 0.45;
+    return { door: new THREE.Vector3(x, 0, this.world.cavePos.z + 0.5), inner: new THREE.Vector3(x * 0.6, 0, this.world.cavePos.z - 1.5), place: 'cave' };
+  }
+
+  private beginShelter(n: Npc): void {
+    n.scared = this.predatorNear(n.pos, 16);
+    n.task = 'shelter';
+    n.target = null;
+    // Turning in for the night happens in ones and twos; running from a wolf happens now.
+    n.phase = 0;
+    n.timer = n.scared ? 0 : Math.random() * 7;
+    if (n.held === 'stick') this.setNpcHeld(n, this.roleItem(n.role));
+  }
+
+  /** Phases: 0 waiting to go, 1 walking to the door, 2 stepping through it, 3 inside, 4 coming back out. */
+  private shelter(n: Npc, dt: number, go: (t: THREE.Vector3, sp?: number, reach?: number) => boolean): void {
+    const s = this.shelterFor(n);
+    if (this.dialogueNpc === n && n.phase < 2) return; // they hear you out first
+    if (n.phase === 0) {
+      if (!this.wantsShelter(n)) { n.task = 'wander'; n.wait = 1; return; }
+      if ((n.timer -= dt) <= 0) n.phase = 1;
+      return;
+    }
+    if (n.phase === 1) {
+      if (!this.wantsShelter(n)) { n.task = 'wander'; n.wait = 1; return; }
+      n.scared ||= this.predatorNear(n.pos, 16);
+      if (go(s.door, n.scared ? 5.6 : n.speed * 1.15, 0.45)) n.phase = 2;
+      return;
+    }
+    if (n.phase === 2) {
+      // Into the dark of the cave mouth (or through the hut door), then out of sight.
+      if (go(s.inner, 1.4, 0.3)) {
+        n.phase = 3;
+        n.inside = s.place;
+        n.scared = false;
+        n.rig.root.visible = false;
+      }
+      return;
+    }
+    if (n.phase === 4) {
+      if ((n.timer -= dt) > 0) return;
+      if (this.wantsShelter(n)) { n.phase = 3; return; }
+      n.rig.root.visible = true;
+      n.inside = null;
+      if (go(s.door, 1.3, 0.3)) { n.task = 'wander'; n.target = null; n.wait = 1 + Math.random() * 3; }
+    }
+  }
+
+  /** Straight back out into the world, wherever they were in going in. */
+  private unshelter(n: Npc): void {
+    if (n.rig.root.parent !== this.outdoor) {
+      this.outdoor.add(n.rig.root);
+      n.rig.root.rotation.set(0, n.face, 0);
+    }
+    if (n.inside || n.task === 'shelter') n.pos.copy(this.shelterFor(n).door);
+    n.inside = null;
+    n.scared = false;
+    n.rig.root.visible = true;
+    n.task = 'wander';
+    n.target = null;
+    n.wait = Math.random() * 3;
+  }
+
+  /* ---------------------------------------------------------- startle */
+
+  /** Everyone close enough to see the fire catch reacts to it, nearest first. */
+  private startleAtFire(awed: boolean): void {
+    const f = this.world.firePos;
+    for (const n of this.npcs) {
+      const d = n.pos.distanceTo(f);
+      if (d > 22 || n.inside || n === this.dialogueNpc) continue;
+      if (n.task !== 'wander' && n.task !== 'feast' && n.task !== 'tend') continue;
+      if (n.task === 'tend' && n.held) this.setNpcHeld(n, this.roleItem(n.role));
+      n.task = 'startle';
+      n.awed = awed;
+      n.phase = 0;
+      n.target = null;
+      // Sound and light reach the near ones first; and nobody flinches in perfect step with anyone else.
+      n.timer = d * 0.012 + Math.random() * 0.2;
+    }
+  }
+
+  /**
+   * The fire catches: they jump back with their hands up, back off with their eyes on it, stand and stare, then
+   * creep in close. Lit with the lighter, they jump, then drop to their knees facing you.
+   * Phases: 0 reaction delay, 1 the jump, 2 backing off (or kneeling), 3 staring, 4 creeping closer, 5 settling.
+   */
+  private startle(n: Npc, dt: number): { fear: number; kneel: number; moving: boolean } {
+    const f = n.scareFrom ?? this.world.firePos;
+    const away = n.pos.clone().sub(f).setY(0);
+    const dist = away.length();
+    away.divideScalar(Math.max(0.01, dist));
+    const faceFire = (k: number) => { n.face = lerpAngle(n.face, Math.atan2(-away.x, -away.z), k * dt); };
+    const out = { fear: 0, kneel: 0, moving: false };
+    n.timer -= dt;
+    switch (n.phase) {
+      case 0:
+        faceFire(3);
+        if (n.timer <= 0) { n.phase = 1; n.timer = 0.5; }
+        break;
+      case 1: {
+        // A hop straight back from it, still facing it.
+        const k = 1 - Math.max(0, n.timer) / 0.5;
+        n.hop = Math.sin(Math.PI * k) * 0.42;
+        n.air = Math.sin(Math.PI * k);
+        n.pos.addScaledVector(away, (dist < 9 ? 4 : 2) * dt);
+        n.flinch = Math.max(n.flinch, 0.8);
+        out.fear = 1;
+        faceFire(8);
+        if (n.timer <= 0) {
+          if (n.after) {
+            // Seeing you, not the fire: once they land they run for the cave, or stand their ground.
+            const next = n.after;
+            n.after = null;
+            n.scareFrom = null;
+            if (next === 'shelter') { this.beginShelter(n); n.scared = true; n.timer = 0; }
+            else { n.task = 'guard'; n.phase = 0; }
+            break;
+          }
+          n.phase = 2;
+          n.timer = n.awed ? 4.5 + Math.random() * 2 : 1.4 + Math.random() * 0.8;
+        }
+        break;
+      }
+      case 2:
+        if (n.awed) {
+          // Down on their knees to whoever made it.
+          n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 4 * dt);
+          out.kneel = 1;
+          if (n.timer <= 0) { n.phase = 5; n.timer = 1.2; }
+        } else {
+          // Backing off step by step without turning their back on it.
+          out.fear = 0.85;
+          n.crouch = 0.25;
+          faceFire(6);
+          if (dist < 8) {
+            n.pos.addScaledVector(away, 1.15 * dt);
+            n.walkT -= dt * 1.15 * 1.8;
+            out.moving = true;
+          }
+          if (n.timer <= 0) { n.phase = 3; n.timer = 1.2 + Math.random() * 1.4; }
+        }
+        break;
+      case 3:
+        out.fear = 0.35;
+        n.crouch = 0.3;
+        faceFire(4);
+        if (n.timer <= 0) {
+          n.phase = 4;
+          n.target = f.clone().addScaledVector(away, 3.4 + Math.random() * 1.4);
+          n.timer = 8;
+        }
+        break;
+      case 4: {
+        // Slow, low, and with one hand still half up.
+        n.crouch = 0.45;
+        out.fear = 0.15;
+        const to = n.target!.clone().sub(n.pos).setY(0);
+        const d = to.length();
+        if (d > 0.3 && n.timer > 0) {
+          n.pos.addScaledVector(to.divideScalar(d), Math.min(d, 0.75 * dt));
+          n.walkT += dt * 0.75 * 1.8;
+          n.gait = 0.75;
+          out.moving = true;
+          faceFire(5);
+        } else { n.phase = 5; n.timer = 1.5 + Math.random(); }
+        break;
+      }
+      default:
+        faceFire(3);
+        n.crouch = Math.max(0, n.crouch - dt);
+        if (n.timer <= 0) { n.task = 'wander'; n.target = null; n.wait = 2 + Math.random() * 3; n.awed = false; }
+    }
+    return out;
   }
 
   private roleItem(r: Role): M.ItemKind | null {
@@ -1580,13 +2177,13 @@ export class Game {
 
   private updateLabel(n: Npc): void {
     const el = n.label;
-    if (this.mode !== 'play') { el.style.display = 'none'; return; }
+    if (this.mode !== 'play' || !n.rig.root.visible || n.rig.root.parent !== this.outdoor) { el.style.display = 'none'; return; }
     const p = n.pos.clone().setY(n.pos.y + 2.4).project(this.camera);
     const far = n.pos.distanceTo(this.ppos) > 22;
     if (p.z > 1 || far) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.style.transform = `translate(-50%,-100%) translate(${((p.x + 1) / 2) * innerWidth}px,${((1 - p.y) / 2) * innerHeight}px)`;
-    const icon = this.rival?.n === n && this.rival.stage !== 'flee' ? '😠 ' : n.task === 'watch' || n.task === 'practice' ? '👀 ' : ROLE_ICON[n.role] || (n.knowsFire && this.epoch === 1 ? '✦ ' : '');
+    const icon = this.rival?.n === n && this.rival.stage !== 'flee' ? '😠 ' : n.task === 'guard' ? '❗ ' : n.task === 'approach' ? '💬 ' : n.task === 'watch' || n.task === 'practice' ? '👀 ' : ROLE_ICON[n.role] || (n.knowsFire && this.epoch === 1 ? '✦ ' : '');
     const html = `${icon}${n.name}`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
@@ -1652,7 +2249,7 @@ export class Game {
       : pick([`${n.name} looks you over. "Trader? We have grain. Too much grain, and too many arguments."`, '"You count well, stranger? We could use someone who counts."', '"There is green stone in the north-west hills. Pretty. Useless."', `${n.name} is drawing marks in the dirt with a stick, then rubbing them out.`]);
   }
 
-  private openNpc(n: Npc): void {
+  private openNpc(n: Npc, opener?: string, theyCame = false): void {
     this.dialogueNpc = n;
     if (n.task === 'wander') { n.target = null; n.wait = 999; }
     if (!n.talked) {
@@ -1662,13 +2259,15 @@ export class Game {
       if (this.dressed === 'hide') this.trust = Math.min(100, this.trust + 6);
       else { this.trust = Math.min(100, this.trust + 2); this.addAwe(4); }
     }
-    if (!this.contacted) { this.contacted = true; this.firstContact(n); return; }
-    this.renderDialogue(n, this.line(n));
+    if (!this.contacted) { this.contacted = true; this.firstContact(n, theyCame); return; }
+    this.renderDialogue(n, opener ?? this.line(n));
   }
 
   /** The first person you meet in each epoch: how do you present yourself? */
-  private firstContact(n: Npc): void {
+  private firstContact(n: Npc, theyCame = false): void {
     const coat = this.dressed === 'coat';
+    // Whoever stood guard is still holding the stone.
+    const armed = coat || n.held === 'stick';
     const humble = (text: string, trust: number, awe: number) => () => {
       this.trust = Math.min(100, this.trust + trust);
       this.addAwe(awe);
@@ -1684,11 +2283,16 @@ export class Game {
     let text: string, opts: DialogueOption[];
     if (this.epoch === 1) {
       text = coat
-        ? `${n.name} freezes. Their eyes go to your coat, which catches the light in a way nothing in this valley does. They grip a rock.`
-        : `${n.name} squints at you. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. They grip a rock.`;
+        ? theyCame
+          ? `${n.name} edges toward you with a stone raised, ready to run, and stops an arm's length away. Their eyes go up and down your coat, which catches the light in a way nothing in this valley does. "What… are you?"`
+          : `${n.name} freezes. Their eyes go to your coat, which catches the light in a way nothing in this valley does. They grip a rock.`
+        : theyCame
+          ? `${n.name} walks right up to you and looks you over. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. "You. Which people? Why you walk alone?"`
+          : `${n.name} squints at you. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. They grip a rock.`;
+      const calm = armed ? `${n.name} lowers the rock, slowly.` : `${n.name}'s shoulders drop.`;
       opts = [
-        { label: 'Crouch down and show your empty hands <small>(they will see a stranger)</small>', fn: humble(`${n.name} lowers the rock, slowly. Then they hand you a strip of dried meat and watch you eat it. <b>(+8 Trust)</b>`, 8, -3) },
-        { label: 'Let the link on your wrist flare with light <small>(they will see something more)</small>', fn: flare(`Cyan light spills from your wrist. ${n.name} drops the rock and throws themselves flat on the ground. By nightfall, the whole tribe has heard. <b>(Awe +20)</b>`) },
+        { label: 'Crouch down and show your empty hands <small>(they will see a stranger)</small>', fn: humble(`${calm} Then they hand you a strip of dried meat and watch you eat it. <b>(+8 Trust)</b>`, 8, -3) },
+        { label: 'Let the link on your wrist flare with light <small>(they will see something more)</small>', fn: flare(`Cyan light spills from your wrist. ${n.name} ${armed ? 'drops the rock and ' : ''}throws themselves flat on the ground. By nightfall, the whole tribe has heard. <b>(Awe +20)</b>`) },
       ];
     } else if (this.path === 'ascendant') {
       text = `${n.name} sees you and goes pale. "${this.epoch === 2 ? 'The Fire-Giver' : 'The one from the old songs'}…" They drop to their knees, and the people behind them do the same.`;
@@ -1697,7 +2301,9 @@ export class Game {
         { label: 'Lift them up: you are only a traveler <small>(let the story fade)</small>', fn: humble(`You pull ${n.name} to their feet. "Just a traveler," you say. They do not quite believe you, but they want to. <b>(Awe −15, +6 Trust)</b>`, 6, -15) },
       ];
     } else {
-      text = `${n.name} squints at you. "A stranger. We have not had one in a long time."`;
+      text = theyCame
+        ? `${n.name} breaks off from the others and comes straight over. "A stranger. We have not had one in a long time. Where from?"`
+        : `${n.name} squints at you. "A stranger. We have not had one in a long time."`;
       opts = [
         { label: 'Trade news like any traveler would', fn: humble(`You swap stories of the road. ${n.name} laughs at one of them. <b>(+6 Trust)</b>`, 6, -2) },
         { label: 'Let the link on your wrist flare with light', fn: flare(`${n.name} stumbles back from the light and falls to their knees. "The old stories…" <b>(Awe +20)</b>`) },
@@ -2014,12 +2620,7 @@ export class Game {
     if (skill === 'grind') {
       n.role = 'baker';
       this.setNpcHeld(n, null);
-      const q = M.makeQuern(this.rng);
-      const x = this.world.firePos.x + 2.6, z = this.world.firePos.z + 2.2;
-      q.position.set(x, heightAt(x, z), z);
-      this.outdoor.add(q);
-      this.world.statics.add(q);
-      this.grow(q);
+      this.addQuern();
       return `${n.name} bakes their first flatbread. <b>${n.name} is now the Baker</b> and will turn the village's stored grain into bread.`;
     }
     if (skill === 'pottery') {
@@ -2037,6 +2638,15 @@ export class Game {
     n.role = 'hideworker';
     this.giveCloak(n);
     return `${n.name} wears the first cloak. <b>${n.name} is now the Hide-worker.</b> Bring hides from hunts and they will make cloaks for everyone.`;
+  }
+
+  private addQuern(): void {
+    const q = M.makeQuern(this.rng);
+    const x = this.world.firePos.x + 2.6, z = this.world.firePos.z + 2.2;
+    q.position.set(x, heightAt(x, z), z);
+    this.outdoor.add(q);
+    this.world.statics.add(q);
+    this.grow(q);
   }
 
   private bestow(n: Npc, skill: Skill): void {
@@ -2106,7 +2716,7 @@ export class Game {
     rig.root.position.set(x, heightAt(x, z) - 0.04, z);
     rig.root.rotation.y = Math.atan2(this.world.firePos.x - x, this.world.firePos.z - z);
     this.outdoor.add(rig.root);
-    this.world.soft.push({ x, z, r: 1.7 });
+    this.world.addSoft(x, z, 1.7);
     this.world.clearPickups(x, z, 2);
     const f: Field = { rig, pos: new THREE.Vector3(x, heightAt(x, z), z), growth: 0, sown: false };
     this.fields.push(f);
@@ -2384,14 +2994,21 @@ export class Game {
       const shelter = this.npcs.some((n) => n.role === 'builder');
       if (this.epoch === 3) this.skipLines = this.skipLines3(wand);
       else if (this.epoch === 2) this.skipLines = this.skipLines2(wand);
-      else this.skipLines = [
-        [0, 'Days become seasons. Seasons become years.'],
-        [3.5, wand ? `${keeper} grows grey beside the fire. You do not.` : `${keeper} grows grey. You do not. To them, that proves everything.`],
-        [7, shelter ? 'Hut by hut, the camp becomes a village.' : 'Without shelter, they never stray far from the cave.'],
-        [10.5, wand ? 'The whispers start. Before they turn to fear, you walk away, and return generations later as a stranger.' : 'Children are born, grow old and die, all of them kneeling to you.'],
-        [14, 'There is no machine to carry you forward. You live through every one of those years.'],
-        [17, 'The ice is retreating. Something new is beginning.'],
-      ];
+      else {
+        const spear = this.npcs.some((n) => n.role === 'hunter');
+        this.skipLines = [
+          [0, 'Days become seasons. Seasons become years.'],
+          [2.6, 'The ice comes and goes. Every hundred thousand years or so, the winters win for a while.'],
+          [5.5, wand ? `${keeper} grows grey beside the fire. You do not.` : `${keeper} grows grey. You do not. To them, that proves everything.`],
+          [8.5, shelter ? 'Hut by hut, the camp becomes a village.' : 'Without shelter, they never stray far from the cave.'],
+          [11.5, wand ? 'The whispers start. Before they turn to fear, you walk away, and return generations later as a stranger.' : 'Children are born, grow old and die, all of them kneeling to you.'],
+          [14.5, 'There is no machine to carry you forward. You live through every one of those years.'],
+          [18, 'A warm age, as warm as your own. Then the cold creeps back, one last time.'],
+          [20.6, 'The last great cold. Woolly mammoths come down across the frozen grass.'],
+          [22.6, spear ? 'The stone-tipped spear has outlived ten thousand generations. With it, the hunters bring down a mammoth.' : 'The tribe watches them pass. With sharpened sticks, nobody dares go near one.'],
+          [25, 'The ice is retreating, and the mammoths go with it. Something new is beginning.'],
+        ];
+      }
       if (this.epoch === 3) this.planTimelapse3();
       else if (this.epoch === 2) this.planTimelapse2();
       else this.planTimelapse();
@@ -2402,7 +3019,9 @@ export class Game {
 
   private updateSkip(dt: number): void {
     this.skipT += dt;
-    const k = Math.min(1, this.skipT / SKIP_LEN);
+    const k = Math.min(1, this.skipT / this.skipLen());
+    const year = this.skipYear();
+    if (this.epoch === 1) this.updateIceAge(year, dt);
     // Days speed up, but gently: no strobing.
     this.phase = (this.phase + dt * (0.06 + 0.3 * smoothstep(0, 0.5, k))) % 1;
     if (this.fireBuilt) { this.fireLit = true; this.fuel = 100; }
@@ -2423,6 +3042,7 @@ export class Game {
     });
     this.updateLighting();
     this.world.update(dt);
+    this.predatorsAway();
     for (const n of this.npcs) this.updateNpc(n, dt);
     for (const d of this.deer) this.updateDeer(d, dt);
     this.updateFire(dt);
@@ -2438,17 +3058,99 @@ export class Game {
     this.setFov(40);
     this.camera.position.set(c.x + Math.cos(this.orbit) * r, c.y + 9 + town * 15 + grow * 12, c.z + Math.sin(this.orbit) * r);
     this.camera.lookAt(c.x, c.y + 1, c.z);
-    const era = ERAS[this.epoch], ease = e2 ? k : k * k * k;
-    const year = Math.round((era.from - (era.from - era.to) * ease) / 100) * 100;
     const line = [...this.skipLines].reverse().find(([t]) => t <= this.skipT)![1];
-    this.ui.setSkip(`c. ${year.toLocaleString('en-US')} BCE`, line);
+    const shown = Math.round(year / 100) * 100;
+    const age = this.epoch !== 1 ? '' : this.chill > 0.5 ? ' · glacial' : this.chill < 0.15 ? ' · interglacial' : '';
+    this.ui.setSkip(`c. ${shown.toLocaleString('en-US')} BCE${age}`, line);
     if (k >= 1 || this.input.wasPressed(' ') || this.input.wasPressed('escape')) this.finishSkip();
+  }
+
+  private skipLen(): number { return this.epoch === 1 ? ICE_SKIP[ICE_SKIP.length - 1][0] : SKIP_LEN; }
+
+  private skipYear(): number {
+    if (this.epoch === 1) return yearAt(ICE_SKIP, this.skipT);
+    const era = ERAS[this.epoch], k = Math.min(1, this.skipT / SKIP_LEN);
+    return era.from - (era.from - era.to) * k;
+  }
+
+  /**
+   * Epoch I's skip runs through eight ice ages. The snow line comes down off the mountains and back up, the lake
+   * freezes and thaws, and in the last glacial a herd of woolly mammoths crosses the valley.
+   */
+  private updateIceAge(year: number, dt: number): void {
+    const g = glacial(year);
+    this.chill = g;
+    snowLine.value = g < 0.03 ? 1000 : 30 - 36 * smoothstep(0.05, 0.75, g);
+    this.world.setFrozen(smoothstep(0.55, 0.8, g));
+    this.snowfall.update(dt, smoothstep(0.45, 0.8, g), this.world.firePos);
+    const want = year < 115e3 && g > 0.4 && !this.mammothsGone;
+    if (want && !this.mammoths.length) this.spawnMammoths();
+    if (!want && this.mammoths.length) this.mammothsGone = true;
+    for (const m of this.mammoths) {
+      m.grow = want ? Math.min(1, m.grow + dt * 1.5) : Math.max(0, m.grow - dt * 1.2);
+      const r = m.rig;
+      if (m.down > 0) {
+        // Brought down: it sinks onto its side and stays there.
+        m.down += dt;
+        r.body.rotation.z += (1.45 - r.body.rotation.z) * Math.min(1, dt * 3);
+        r.body.position.y += (0.85 - r.body.position.y) * Math.min(1, dt * 3);
+        for (const l of r.legs) l.rotation.x *= 1 - Math.min(1, dt * 3);
+      } else {
+        m.a += (3.2 / m.r) * dt;
+        m.walkT += dt * 3.2;
+        M.animateMammoth(r, m.walkT, true);
+      }
+      const x = this.world.firePos.x + Math.cos(m.a) * m.r, z = this.world.firePos.z + Math.sin(m.a) * m.r;
+      r.root.position.set(x, heightAt(x, z), z);
+      if (m.down === 0) r.root.rotation.y = Math.atan2(-Math.sin(m.a), Math.cos(m.a));
+      r.root.visible = m.grow > 0.01;
+      r.root.scale.setScalar((r.root.userData.size as number) * Math.max(0.01, m.grow));
+    }
+    if (this.mammothsGone && this.mammoths.every((m) => m.grow === 0)) this.clearMammoths();
+  }
+
+  /** A herd walking in a loose line around the far side of the village from the camera, so the shot shows it. */
+  private spawnMammoths(): void {
+    const rng = mulberry32(12000);
+    const a0 = this.orbit + Math.PI - 0.35;
+    for (let i = 0; i < 8; i++) {
+      const calf = i === 2 || i === 5;
+      const rig = M.makeMammoth(rng, calf);
+      rig.root.userData.size = rig.root.scale.x;
+      this.outdoor.add(rig.root);
+      this.mammoths.push({ rig, a: a0 - i * 0.12 + (calf ? 0.07 : 0), r: 42 + (rng() - 0.5) * 4 + (calf ? 2.5 : 0), walkT: rng() * 6, grow: 0, down: 0 });
+    }
+  }
+
+  /** The hunters bring one down (only if the tribe has the spear). */
+  private mammothHunt(): void {
+    const m = this.mammoths.find((x, i) => i === 3 && x.down === 0);
+    if (m) m.down = 0.001;
+  }
+
+  private clearMammoths(): void {
+    for (const m of this.mammoths) {
+      m.rig.root.removeFromParent();
+      m.rig.root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if ((o as THREE.Mesh).isMesh && !g.userData.shared) g.dispose(); });
+    }
+    this.mammoths = [];
+  }
+
+  /** Back to the warm world we live in. */
+  private endIceAge(): void {
+    this.chill = 0;
+    snowLine.value = 1000;
+    this.world.setFrozen(0);
+    this.snowfall.update(0, 0, this.world.firePos);
+    this.clearMammoths();
+    this.mammothsGone = false;
   }
 
   /** Skipping early still builds everything the timelapse would have. */
   private finishSkip(): void {
     for (const [, fn] of this.skipEvents) fn();
     this.skipEvents = [];
+    this.endIceAge();
     if (this.palisade) this.palisade.shafts.count = this.palisade.tips.count = this.palisade.total;
     if (this.cityWall) for (const m of this.cityWall.meshes) m.count = this.cityWall.total;
     if (this.roads) this.roads.mesh.count = this.roads.total;
@@ -2565,8 +3267,8 @@ export class Game {
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas || this.mode !== 'play') return;
       const mx = Math.max(-150, Math.min(150, e.movementX || 0)), my = Math.max(-150, Math.min(150, e.movementY || 0));
-      this.yaw -= mx * CAM_SENS;
-      this.pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, this.pitch + my * CAM_SENS));
+      this.yaw -= mx * this.sens;
+      this.pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, this.pitch + my * this.sens * (this.invertY ? -1 : 1)));
     });
     const onInput = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key === 'Escape') return;
@@ -2579,12 +3281,15 @@ export class Game {
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement === canvas) return;
       // Lost the lock while nothing asked for the cursor: the player pressed Esc (or left the window).
-      if (this.canLock()) this.userFreed = true;
+      if (this.canLock()) {
+        this.userFreed = true;
+        if (this.wantsPause()) this.onPauseRequest?.();
+      }
     });
   }
 
   private canLock(): boolean {
-    return this.mode === 'play' && !this.talking() && !this.busy && !this.dead;
+    return this.mode === 'play' && !this.talking() && !this.busy && !this.dead && !this.paused;
   }
 
   private tryLock(): void {
@@ -2598,14 +3303,14 @@ export class Game {
 
   /** Free the cursor while a dialogue or menu needs it; grab it back as soon as play resumes. */
   private syncPointerLock(): void {
-    if (document.pointerLockElement && (this.mode !== 'play' || this.talking() || this.dead)) { document.exitPointerLock(); return; }
+    if (document.pointerLockElement && (this.mode !== 'play' || this.talking() || this.dead || this.paused)) { document.exitPointerLock(); return; }
     const act = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (!this.userFreed && (act?.isActive ?? false)) this.tryLock();
   }
 
   /** Where the aim camera wants to be. `smooth` eases back out after being pushed in by a tree or wall. */
   private placeCamera(dt: number, smooth: boolean): void {
-    this.setFov(CAM_FOV);
+    this.setFov(this.fov);
     const yaw = this.yaw, p = this.pitch;
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
     const cp = Math.cos(p), sp = Math.sin(p);
@@ -2660,7 +3365,8 @@ export class Game {
         this.returnPos.set(this.world.cavePos.x, 0, this.world.cavePos.z + 3.6);
         this.returnFace = 0;
       }
-      this.interior = kind === 'cave' ? buildCave(this.paintings()) : buildHut(hut?.seed ?? 0);
+      this.interior = kind === 'cave' ? buildCave(this.paintings(), this.epoch > 1 || this.everLit) : buildHut(hut?.seed ?? 0);
+      if (kind === 'cave') this.bedDownSleepers(this.interior);
       this.scene.remove(this.outdoor);
       this.scene.add(this.interior.root);
       this.ppos.copy(this.interior.spawn);
@@ -2673,8 +3379,49 @@ export class Game {
     this.transition(() => this.unloadInterior());
   }
 
+  /** The tribe members asleep in the cave are in there when you walk in: curled up on the floor around the hearth. */
+  private bedDownSleepers(i: Interior): void {
+    if (this.hidingFromYou()) {
+      // Not asleep: hiding from you, pressed against the back wall, watching the way in.
+      const spots: [number, number][] = [[-3.2, -2.4], [-1.4, -2.9], [1.5, -2.9], [3.5, -2.3], [5.3, -1.1], [-5.0, -0.9], [0.1, -3.1], [-4.4, 0.6]];
+      let k = 0;
+      for (const n of this.npcs) {
+        if (n.inside !== 'cave' || n.task !== 'shelter' || n.phase !== 3 || k >= spots.length) continue;
+        const [x, z] = spots[k++];
+        const r = n.rig.root;
+        i.root.add(r);
+        r.visible = true;
+        r.position.set(x, -0.35 * M.CROUCH_DROP * r.scale.y, z);
+        r.rotation.set(0, Math.atan2(0 - x, 6 - z), 0);
+        i.colliders.push({ x: INTERIOR_ORIGIN.x + x, z: INTERIOR_ORIGIN.z + z, r: 0.5 });
+      }
+      return;
+    }
+    const beds: [number, number][] = [[0.6, -0.6], [4.7, -0.4], [2.9, -1.7], [-1.4, 0.4], [-2.6, -0.9], [5.0, 1.8], [-0.6, 2.0], [-2.9, 1.6]];
+    const hearth = new THREE.Vector2(2.6, 0.6);
+    let k = 0;
+    for (const n of this.npcs) {
+      if (n.inside !== 'cave' || n.task !== 'shelter' || n.phase !== 3 || k >= beds.length) continue;
+      const [x, z] = beds[k++];
+      const head = new THREE.Vector2(x, z).sub(hearth).normalize(); // feet to the fire
+      const r = n.rig.root;
+      i.root.add(r);
+      r.visible = true;
+      r.position.set(x - head.x * 0.75, 0.17, z - head.y * 0.75);
+      r.rotation.set(0, Math.atan2(head.y, -head.x), Math.PI / 2);
+      i.colliders.push({ x: INTERIOR_ORIGIN.x + x, z: INTERIOR_ORIGIN.z + z, r: 0.6 });
+    }
+  }
+
   private unloadInterior(): void {
     if (!this.interior) return;
+    // Sleepers go back to the valley before the cave is thrown away (it disposes everything still inside it).
+    for (const n of this.npcs) {
+      if (n.rig.root.parent !== this.interior.root) continue;
+      this.outdoor.add(n.rig.root);
+      n.rig.root.rotation.set(0, n.face, 0);
+      n.rig.root.visible = false;
+    }
     disposeInterior(this.interior);
     this.interior = null;
     this.scene.add(this.outdoor);
@@ -2711,6 +3458,12 @@ export class Game {
           ? { id: 'rest', label: 'Rest on the furs: let the years pass…', action: () => this.askTimeSkip() }
           : { id: 'rest', label: 'Rest on the furs', disabled: 'not yet: the tribe still needs you', action: () => {} };
       } else best = { id: 'paintings', label: 'Look at the cave paintings', action: () => this.describePaintings() };
+    }
+    // The tribe pressed against the back wall, hiding from you: the nearest one can be spoken to.
+    for (const n of this.npcs) {
+      if (n.rig.root.parent !== i.root || !this.hidingFromYou()) continue;
+      const d = n.rig.root.getWorldPosition(new THREE.Vector3()).setY(0).distanceTo(this.ppos.clone().setY(0));
+      if (d < 2.6 && d < bd) { bd = d; best = { id: 'cower' + n.name, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }; }
     }
     return best;
   }
@@ -2917,6 +3670,7 @@ export class Game {
         ev.push([7 + i * 2.5, () => { const s = this.hutSpot(8, 22); if (s) this.addHearth(s[0], s[1]); }]);
       }
     }
+    if (hunters >= 1) ev.push([22.6, () => this.mammothHunt()]);
     const people = shelter ? 12 : 4;
     for (let i = 0; i < people; i++) {
       ev.push([4.5 + i * (shelter ? 0.9 : 2.5), () => {
@@ -3117,7 +3871,7 @@ export class Game {
     }
     // Keep later houses and fields off the road (added after, so tiles don't block each other).
     const p = new THREE.Vector3();
-    for (const m of mats) { p.setFromMatrixPosition(m); this.world.soft.push({ x: p.x, z: p.z, r: 1.1 }); }
+    for (const m of mats) { p.setFromMatrixPosition(m); this.world.addSoft(p.x, p.z, 1.1); }
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 0.08, 2.3), M.mat(0x8b7150), mats.length);
     mats.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.receiveShadow = true;
@@ -3207,7 +3961,7 @@ export class Game {
     r.root.position.set(d.pos.x, heightAt(d.pos.x, d.pos.z), d.pos.z);
     r.root.rotation.y = d.face;
     d.gallop += ((moving && sp > 3 ? 1 : 0) - d.gallop) * Math.min(1, dt * 6);
-    M.animateDeer(r, d.walkT, moving, d.gallop);
+    M.animateDeer(r, d.walkT, moving, d.gallop, dt);
     // A deer that half-notices you stops grazing and stands with its head up, watching.
     const wary = this.mode === 'play' && !d.held && !moving && pd < this.noticeRange() * 1.7;
     if (wary) d.face = lerpAngle(d.face, Math.atan2(this.ppos.x - d.pos.x, this.ppos.z - d.pos.z), 1.5 * dt);
@@ -3391,6 +4145,7 @@ export class Game {
     this.transition(() => {
       if (this.epoch === 1) this.setupEpoch2(); else this.setupEpoch3();
       this.save();
+      this.autosave(true);
     });
   }
 
@@ -3398,8 +4153,177 @@ export class Game {
     const data: SaveData = {
       epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
       progress: this.progressHist, roles: this.inherited, awe: this.awe, dressed: this.dressed,
+      lighter: this.lighterOn ? this.lighterCharge : 0,
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode: no saves */ }
+  }
+
+  /* ---------------------------------------------------------- settings, pause, full saves */
+
+  applySettings(s: Settings): void {
+    this.sens = CAM_SENS * s.sensitivity;
+    this.invertY = s.invertY;
+    this.fov = s.fov;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, s.resolution));
+    this.renderer.setSize(innerWidth, innerHeight);
+    const size = s.shadows === 'high' ? 2048 : 1024;
+    this.sun.castShadow = s.shadows !== 'off';
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null as unknown as THREE.WebGLRenderTarget;
+    }
+    document.getElementById('labels')!.classList.toggle('hidden', !s.showLabels);
+    document.getElementById('help')!.classList.toggle('hidden', !s.showControls);
+    document.getElementById('compass')!.classList.toggle('hidden', !s.showCompass);
+  }
+
+  /** Whether the pause menu can open now (not mid-dialogue, mid-arrival, dead or behind a fade). */
+  wantsPause(): boolean {
+    return this.mode === 'play' && !this.paused && !this.talking() && !this.dead && !this.busy && !this.arrival && !this.suspended;
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.holdT = 0;
+    this.ui.setHold(null);
+    document.exitPointerLock?.();
+  }
+
+  resumePlay(): void {
+    this.paused = false;
+    this.input.endFrame(); // the Esc / P that closed the menu must not reopen it next frame
+    this.userFreed = false;
+    this.lockTry = 0;
+    this.tryLock();
+  }
+
+  /** Why you can't save right now, or null if you can. `force` skips the fade check (saving inside a transition). */
+  saveBlock(force = false): string | null {
+    if (this.mode === 'skip') return 'The years are passing. Save once you are back in the valley.';
+    if (this.mode !== 'play') return 'There is nothing to save yet.';
+    if (this.dead) return 'You cannot save after you have died.';
+    if (this.arrival) return 'Wait until you have landed.';
+    if (this.busy && !force) return 'Wait a moment.';
+    if (this.lesson) return 'Finish or stop the lesson first.';
+    if (this.talking()) return 'Close the conversation first.';
+    return null;
+  }
+
+  snapshot(): Snapshot {
+    const pos = this.interior ? this.returnPos : this.ppos;
+    const num = (k: string) => (this as unknown as Record<string, number>)[k];
+    const flag = (k: string) => (this as unknown as Record<string, boolean>)[k];
+    return {
+      v: 2, savedAt: Date.now(), playTime: this.playTime, epoch: this.epoch, path: this.path,
+      base: {
+        epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
+        progress: [...this.progressHist], roles: [...this.inherited], awe: this.awe, dressed: this.dressed,
+        lighter: this.lighterOn ? this.lighterCharge : 0,
+      },
+      player: { x: pos.x, z: pos.z, face: this.interior ? this.returnFace : this.pface, pitch: this.pitch, hp: this.hp, dressed: this.dressed },
+      day: this.day, phase: this.phase,
+      stats: Object.fromEntries(SNAP_STATS.map((k) => [k, num(k)])),
+      flags: Object.fromEntries(SNAP_FLAGS.map((k) => [k, flag(k)])),
+      inv: { ...this.inv },
+      done: [...this.done],
+      npcs: this.npcs.map((n) => ({ role: n.role, knowsFire: n.knowsFire, cloaked: n.cloaked, talked: n.talked, hp: n.hp, x: n.pos.x, z: n.pos.z })),
+      huts: this.epoch === 1 ? this.huts.map((h) => [h.pos.x, h.pos.z] as [number, number]) : [],
+      fields: this.fields.map((f) => ({ x: f.pos.x, z: f.pos.z, growth: f.growth, sown: f.sown })),
+      pots: this.pots,
+      carts: this.carts.length,
+      pack: this.pack && this.epoch === 1 ? [this.pack.pos.x, this.pack.pos.z] : null,
+    };
+  }
+
+  /** Write a full save. Returns an error message, or null when it worked. */
+  saveTo(slot: SlotId, force = false): string | null {
+    const why = this.saveBlock(force);
+    if (why) return why;
+    return writeSlot(slot, this.snapshot()) ? null : 'The browser refused to store the save (storage full or private mode).';
+  }
+
+  /** Autosave now if it can, and say so. Called on a timer, at each new epoch and when the page closes. */
+  autosave(force = false, quiet = false): void {
+    if (!settings.autosave) return;
+    if (this.saveTo('auto', force)) return;
+    this.autosaveT = 0;
+    if (!quiet) this.ui.toast('<small>Autosaved</small>', 'save');
+  }
+
+  private tickAutosave(dt: number): void {
+    if (!settings.autosave) return;
+    this.autosaveT += dt;
+    if (this.autosaveT < settings.autosave * 60) return;
+    // Not a good moment (a lesson, a conversation...): try again in a few seconds.
+    if (this.saveBlock()) { this.autosaveT -= 5; return; }
+    this.autosave();
+  }
+
+  /** Rebuild the valley from a full save. Only on a fresh Game, still at the title. */
+  loadSnapshot(s: Snapshot): void {
+    if (s.epoch === 1) this.start(true, s.path, s.stats.awe ?? 0);
+    else this.resume(s.epoch, s.path, s.base, true);
+    const before = new Set(this.npcs.map((n) => n.role));
+    this.path = s.path;
+    const rec = this as unknown as Record<string, number | boolean>;
+    for (const k of SNAP_STATS) if (typeof s.stats[k] === 'number') rec[k] = s.stats[k];
+    for (const k of SNAP_FLAGS) if (typeof s.flags[k] === 'boolean') rec[k] = s.flags[k];
+    this.playTime = s.playTime || 0;
+    this.day = s.day;
+    this.phase = s.phase;
+    this.wasNight = this.isNight();
+    this.inv = { ...EMPTY_INV, ...s.inv };
+    this.done = new Set(s.done);
+    this.setDressed(s.player.dressed);
+    this.hp = s.player.hp;
+
+    // The fire pit.
+    this.fire.logs.visible = this.fireBuilt;
+    this.world.fireCollider = this.fireBuilt ? { x: this.world.firePos.x, z: this.world.firePos.z, r: 0.9 } : null;
+
+    // The people, in the order this epoch made them.
+    s.npcs.forEach((d, i) => {
+      const n = this.npcs[i];
+      if (!n) return;
+      n.role = d.role as Role;
+      n.knowsFire = d.knowsFire;
+      n.talked = d.talked;
+      n.hp = d.hp;
+      if (d.cloaked) this.giveCloak(n);
+      n.pos.set(d.x, 0, d.z);
+      this.world.resolve(n.pos, 0.35);
+      n.pos.y = heightAt(n.pos.x, n.pos.z);
+      this.setNpcHeld(n, this.roleItem(n.role));
+    });
+
+    // What they built.
+    if (s.epoch === 1) for (const [x, z] of s.huts) this.placeHut(x, z);
+    else {
+      s.fields.forEach((f, i) => {
+        const field = this.fields[i] ?? this.addField(f.x, f.z);
+        field.sown = f.sown;
+        field.growth = f.growth;
+        M.setFieldGrowth(field.rig, f.sown ? f.growth : 0);
+      });
+      if (this.npcs.some((n) => n.role === 'baker') && !before.has('baker')) this.addQuern();
+      while (this.pots < s.pots) this.addPot();
+    }
+    if (s.epoch === 3) for (let i = this.carts.length; i < s.carts; i++) this.addCart();
+    if (s.pack) this.placePack(s.pack[0], s.pack[1]);
+    for (const g of this.growing) g.o.scale.setScalar(1);
+    this.growing = [];
+
+    // You.
+    this.ppos.set(s.player.x, 0, s.player.z);
+    this.world.resolve(this.ppos, 0.45);
+    this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
+    this.pface = s.player.face;
+    this.pitch = s.player.pitch;
+    this.snapCamera();
+    this.refreshHeld();
+    this.updateLighting();
+    this.autosaveT = 0;
   }
 
   /** Roles the previous generation handed down at the start of this epoch (saved so a reload can rebuild it). */
@@ -3444,21 +4368,23 @@ export class Game {
    * Rebuild the valley as it would stand at the start of `epoch`, then start it. Used by Continue (with a save)
    * and by the ?epoch= dev shortcut (without one, a typical run is faked).
    */
-  resume(epoch: 2 | 3, path: Path, save?: SaveData): void {
+  resume(epoch: 2 | 3, path: Path, save?: SaveData, quiet = false): void {
     this.start(true, path, save?.awe ?? (path === 'ascendant' ? 65 : 10));
     if (save?.dressed) this.setDressed(save.dressed);
     const typical1: Role[] = ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder', 'none'];
     const typical2: Role[] = ['farmer', 'farmer', 'baker', 'potter', 'builder', 'firekeeper', 'hunter', 'none'];
     if (save) this.progressHist = [...save.progress];
     this.fakeEpoch1(epoch === 2 && save ? save.roles as Role[] : typical1);
-    this.setupEpoch2(epoch === 3);
+    this.setupEpoch2(epoch === 3 || quiet);
     if (epoch === 3) {
       this.fakeEpoch2(save ? save.roles as Role[] : typical2);
-      this.setupEpoch3();
+      this.setupEpoch3(quiet);
     }
     if (save) {
       this.path = save.path;
       this.awe = save.awe ?? (save.path === 'ascendant' ? 65 : 10);
+      this.lighterCharge = save.lighter ?? LIGHTER_MAX;
+      this.lighterOn = this.lighterCharge > 0;
       this.divergence = save.divergence;
       this.dependence = save.dependence;
       this.progressHist = [...save.progress];
@@ -3546,6 +4472,8 @@ export class Game {
     for (const g of this.groundSpears) g.obj.removeFromParent();
     this.groundSpears = [];
     if (this.pack) { this.pack.obj.removeFromParent(); this.pack = null; }
+    // The pack stays behind in Epoch I's valley, with whatever was left in it.
+    if (!this.lighterOn) this.lighterCharge = 0;
     for (const d of this.deer) {
       d.alive = true; d.carcass = d.held = d.spearIn = false;
       d.rig.root.visible = true; d.rig.body.rotation.z = 0; d.rig.body.position.y = 0;
@@ -3580,7 +4508,7 @@ export class Game {
       : 'They have kept the story of the Fire-Giver for thirty thousand generations. When they see you, they drop to their knees.'), 3400);
   }
 
-  private setupEpoch3(): void {
+  private setupEpoch3(quiet = false): void {
     this.newGeneration(TRIBE3, ['farmer', 'farmer', 'farmer', 'baker', 'potter', 'builder', 'firekeeper', 'hunter'], true);
     this.beginEpoch(3, 55);
     this.wrote = this.recorded = this.smelted = false;
@@ -3620,6 +4548,7 @@ export class Game {
     this.kiln = { obj: kiln, pos: new THREE.Vector3(kx, heightAt(kx, kz), kz) };
     document.getElementById('craft-help')!.textContent = 'craft stylus / digging stick / spear';
     this.arrive(-5, 21);
+    if (quiet) return;
     const wand = this.path === 'wanderer';
     setTimeout(() => this.ui.toast('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.', 'big'), 300);
     setTimeout(() => this.ui.toast(wand
@@ -3635,15 +4564,16 @@ export class Game {
     const i = this.inv;
     const wand = this.path === 'wanderer';
     const hunters = this.npcs.some((n) => n.role === 'hunter');
+    const lighter = this.lighterOn && this.lighterCharge > 0;
     return [
       { id: 'meet', text: 'Approach the tribe and speak with one of them (the cave, north)', done: this.met },
       {
         id: 'gather',
-        text: this.fireBuilt ? 'Gather materials for a fire' : `Gather materials: sticks ${Math.min(i.stick, 3)}/3 · dry grass ${Math.min(i.grass, 1)}/1 (meadow, SE) · flint ${Math.min(i.flint, 1)}/1 (rocks, W) <small>or use your 2879 lighter instead</small>`,
+        text: this.fireBuilt ? 'Gather materials for a fire' : `Gather materials: sticks ${Math.min(i.stick, 3)}/3 · dry grass ${Math.min(i.grass, 1)}/1 (meadow, SE) · flint ${Math.min(i.flint, 1)}/1 (rocks, W)${lighter ? ' <small>(or skip the flint and use your 2879 lighter)</small>' : ''}`,
         done: this.fireBuilt || (i.stick >= 3 && i.grass >= 1),
       },
       { id: 'build', text: 'Build a fire pit in the stone circle at camp', done: this.fireBuilt },
-      { id: 'light', text: 'Light the fire: strike flint (hold E), or use your 2879 lighter (F) and let them see it', done: this.everLit },
+      { id: 'light', text: lighter ? 'Light the fire: strike flint (hold E), or use your 2879 lighter (F) and let them see it' : 'Light the fire: strike flint (hold E)', done: this.everLit },
       { id: 'teach', text: wand ? `Teach a tribe member to make fire (Trust ${TRUST_FIRE})` : 'Pass the secret of fire to a tribe member', done: this.npcs.some((n) => n.role === 'firekeeper') },
       { id: 'spear', text: 'They hunt with plain sharpened sticks and rarely catch anything. Make a stone-tipped spear: press C with 1 stick + 1 flint', done: i.spear > 0 || this.hunted || hunters },
       { id: 'hunt', text: 'Hunt a deer yourself: Q to crouch and creep close, click to throw (meadow, SE; a bigger herd grazes on the grassland, E)', done: this.hunted || hunters },
@@ -3806,6 +4736,14 @@ export class Game {
       this.strikeRival(this.inv.spear ? 45 : 22);
       return;
     }
+    // A wolf or the cat at arm's length: a thrust with the spear, or whatever you can do with bare hands.
+    const beast = this.preds.find((p) => p.state !== 'off' && p.state !== 'dead' && inFront(p.pos, p.kind === 'cat' ? 3 : 2.6));
+    if (beast) {
+      this.throwT = THROW_T;
+      this.throwKind = 'stab';
+      this.damagePred(beast, this.inv.spear ? 45 : 12);
+      return;
+    }
     if (!this.inv.spear) {
       if (!this.done.has('nospear')) { this.done.add('nospear'); this.ui.toast('You need a spear to hunt: press <b>C</b> with 1 stick + 1 flint.'); }
       return;
@@ -3826,6 +4764,7 @@ export class Game {
       p.copy(cam.position).addScaledVector(dir, t);
       if (p.y < heightAt(p.x, p.z)) aim = p.clone();
       for (const d of this.deer) if (d.alive && d.pos.clone().setY(d.pos.y + 0.9).distanceTo(p) < 0.9) { aim = d.pos.clone().setY(d.pos.y + 0.9); break; }
+      for (const q of this.preds) if (!aim && q.state !== 'off' && q.state !== 'dead' && q.pos.clone().setY(q.pos.y + 0.6).distanceTo(p) < 0.9) aim = q.pos.clone().setY(q.pos.y + 0.6);
     }
     aim ??= cam.position.clone().addScaledVector(dir, 80);
     const right = new THREE.Vector3(-Math.cos(this.pface), 0, Math.sin(this.pface));
@@ -3872,6 +4811,14 @@ export class Game {
         done();
         this.killDeer(deer, s.by);
         deer.spearIn = s.by === 'you';
+        continue;
+      }
+      const beast = s.by === 'you' && this.preds.find((q) => q.state !== 'off' && q.state !== 'dead'
+        && segDist(prev, s.pos, c.copy(q.pos).setY(q.pos.y + (q.kind === 'cat' ? 0.8 : 0.6))) < (q.kind === 'cat' ? 0.8 : 0.6));
+      if (beast) {
+        this.damagePred(beast, 55);
+        this.dropSpear(s.pos.clone().setY(heightAt(s.pos.x, s.pos.z)), s.obj);
+        this.spears.splice(i, 1);
         continue;
       }
       const r = this.rival;
@@ -3956,6 +4903,435 @@ export class Game {
   private noticeRange(): number {
     const base = this.crouchAmt > 0.5 ? 3.2 : this.running ? 12 : this.pmoving ? 7 : 5.5;
     return base * (this.dressed === 'coat' ? 1.3 : 1);
+  }
+
+  /* ============================================================ predators */
+
+  /** Somewhere a predator is on the prowl near p (not fleeing, feeding or dead). */
+  private predatorNear(p: THREE.Vector3, r: number): boolean {
+    for (const q of this.preds) {
+      if ((q.state === 'roam' || q.state === 'stalk' || q.state === 'charge' || q.state === 'recover') && q.pos.distanceTo(p) < r) return true;
+    }
+    return false;
+  }
+
+  /** You are out of reach: indoors, or inside the circle of a lit fire. */
+  private safeFromPredators(): boolean {
+    return !!this.interior || this.dead || (this.fireLit && this.ppos.distanceTo(this.world.firePos) < 10.5);
+  }
+
+  private packBiteT = 0;
+
+  /**
+   * Wolves come down from the hills once a night and go back at dawn; they will not come into firelight. The
+   * sabre-tooth keeps to the far side of the eastern grassland by day, hunting the herd, and only hunts you if you
+   * get close. The third age has a city wall and no wild beasts near it.
+   */
+  private updatePredators(dt: number): void {
+    if (this.arrival || this.epoch > 2) { this.predatorsAway(); return; }
+    const night = this.isNight();
+    // The dark hours after midnight belong to the night before: the day counter turning over at phase 1 must not send
+    // the pack in a second time (it teleported every wolf back to the hills and revived the ones you had killed).
+    const nightOf = this.phase < 0.5 ? this.day - 1 : this.day;
+    if (night && this.wolfNight !== nightOf) this.wolvesArrive(nightOf);
+    this.packBiteT -= dt;
+    this.catWarnT -= dt;
+    for (const p of this.preds) {
+      if (p.state === 'off') {
+        if (p.kind === 'cat' && !night && this.daylight() > 0.4 && this.catGone !== this.day) this.catArrives(p);
+        continue;
+      }
+      p.moving = false;
+      p.crouch = 0;
+      p.lunge = 0;
+      p.snarl = 0;
+      p.cool -= dt;
+      if (p.state === 'dead') {
+        p.dead = Math.min(1, p.dead + dt * 2.5);
+        if ((p.deadT += dt) > 300) { this.predOff(p); continue; }
+      } else if (p.kind === 'wolf') this.updateWolf(p, dt, night);
+      else this.updateCat(p, dt, night);
+      if ((p.state as PredState) === 'off') continue;
+      this.world.resolve(p.pos, p.kind === 'cat' ? 0.6 : 0.45);
+      p.pos.y = heightAt(p.pos.x, p.pos.z);
+      p.rig.root.position.copy(p.pos);
+      p.rig.root.rotation.y = p.face;
+      p.gallop += ((p.moving && p.speed > 3.2 ? 1 : 0) - p.gallop) * Math.min(1, dt * 6);
+      M.animatePredator(p.rig, p.walkT, p.moving, p.gallop, dt, { crouch: p.crouch, lunge: p.lunge, eat: p.state === 'eat', dead: p.dead, snarl: p.snarl });
+    }
+  }
+
+  /** Out of the world (a cutscene, the title screen, the third age). */
+  private predatorsAway(): void {
+    for (const p of this.preds) if (p.state !== 'off') this.predOff(p);
+  }
+
+  private predOff(p: Predator): void {
+    p.state = 'off';
+    p.prey = null;
+    p.target = null;
+    p.rig.root.visible = false;
+  }
+
+  private predGo(p: Predator, t: THREE.Vector3, sp: number, reach: number, dt: number): boolean {
+    const dx = t.x - p.pos.x, dz = t.z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d < reach) return true;
+    const s = Math.min(d, sp * dt);
+    p.pos.x += (dx / d) * s;
+    p.pos.z += (dz / d) * s;
+    p.face = lerpAngle(p.face, Math.atan2(dx, dz), 7 * dt);
+    p.walkT += dt * sp * (sp > 3.2 ? 1.45 : 2.6);
+    p.speed = sp;
+    p.moving = true;
+    return false;
+  }
+
+  private predFace(p: Predator, t: THREE.Vector3, k: number, dt: number): void {
+    p.face = lerpAngle(p.face, Math.atan2(t.x - p.pos.x, t.z - p.pos.z), k * dt);
+  }
+
+  /** Step back from t without turning away from it. */
+  private predBackOff(p: Predator, t: THREE.Vector3, sp: number, dt: number): void {
+    const away = p.pos.clone().sub(t).setY(0).normalize();
+    p.pos.addScaledVector(away, sp * dt);
+    p.walkT -= dt * sp * 2.6;
+    p.speed = sp;
+    p.moving = true;
+    this.predFace(p, t, 8, dt);
+  }
+
+  /** A clear spot on a ring of radius d around c, near angle a. */
+  private ringSpot(c: THREE.Vector3, a: number, d: number): THREE.Vector3 {
+    for (let i = 0; i < 12; i++) {
+      const b = a + i * 0.35 * (i % 2 ? 1 : -1);
+      const x = c.x + Math.cos(b) * d, z = c.z + Math.sin(b) * d;
+      if (this.world.isClear(x, z, 0.5)) return new THREE.Vector3(x, heightAt(x, z), z);
+    }
+    return new THREE.Vector3(c.x + Math.cos(a) * d, 0, c.z + Math.sin(a) * d);
+  }
+
+  private wolvesArrive(night: number): void {
+    this.wolfNight = night;
+    const a0 = Math.random() * TAU;
+    let k = 0;
+    for (const p of this.preds) {
+      if (p.kind !== 'wolf') continue;
+      p.pos.copy(this.ringSpot(this.world.camp, a0 + (k - 1) * 0.12, 64 + k * 3));
+      p.state = 'roam';
+      p.hp = p.maxHp;
+      p.dead = 0;
+      p.deadT = 0;
+      p.target = null;
+      p.prey = null;
+      p.slot = k++;
+      p.rig.root.visible = true;
+    }
+    if (!this.done.has('wolves')) {
+      this.done.add('wolves');
+      this.ui.toast(this.fireBuilt
+        ? 'Howls drift down from the hills. <b>Wolves hunt at night.</b> They will not come into firelight: keep the fire burning and stay close to it, or get into the cave.'
+        : 'Howls drift down from the hills. <b>Wolves hunt at night.</b> Get into the cave with the tribe, or keep moving. (They would never come near a fire.)', 'big');
+    } else if (!this.fireLit) this.ui.toast('Wolves are howling in the hills, and there is no fire tonight.');
+  }
+
+  private updateWolf(p: Predator, dt: number, night: boolean): void {
+    const fire = this.world.firePos, lit = this.fireLit;
+    // Dawn sends them back up into the hills.
+    if (!night && p.state !== 'flee') { p.state = 'flee'; p.target = null; }
+    if (p.state === 'flee') {
+      p.target ??= this.ringSpot(this.world.camp, Math.atan2(p.pos.z - this.world.camp.z, p.pos.x - this.world.camp.x), 85);
+      if (this.predGo(p, p.target, 6.5, 2, dt)) this.predOff(p);
+      return;
+    }
+    const pd = p.pos.distanceTo(this.ppos);
+    const safe = this.safeFromPredators();
+    if (p.state === 'charge') {
+      // The lunge: a burst straight at you, jaws open.
+      p.lunge = 1;
+      p.t -= dt;
+      p.pos.addScaledVector(new THREE.Vector3(Math.sin(p.face), 0, Math.cos(p.face)), 8.5 * dt);
+      p.walkT += dt * 12;
+      p.moving = true;
+      p.speed = 8.5;
+      if (p.t <= 0) {
+        if (pd < 1.8 && !safe) this.predBite(p, 9, 'Wolves dragged you down in the dark');
+        p.state = 'recover';
+        p.t = 1.3;
+      }
+      return;
+    }
+    if (p.state === 'recover') {
+      p.snarl = 0.6;
+      this.predBackOff(p, this.ppos, 2.4, dt);
+      if ((p.t -= dt) <= 0) p.state = 'roam';
+      return;
+    }
+    if (p.state === 'eat') {
+      const d = p.prey as Deer;
+      if (!d || !d.carcass) { p.state = 'roam'; p.prey = null; return; }
+      this.predFace(p, d.pos, 4, dt);
+      if (!safe && pd < 9) { p.state = 'roam'; return; } // you come close: leave the meat and deal with you
+      if ((p.t -= dt) <= 0) this.carcassEaten(d);
+      return;
+    }
+    // Hunting you: the nearest wolf closes in and lunges while the others circle and snap, one bite at a time.
+    if (!safe && pd < 30) {
+      p.state = 'stalk';
+      if (!this.done.has('wolfnear')) {
+        this.done.add('wolfnear');
+        this.ui.toast('Eyes in the dark. <b>Wolves.</b> Get into the firelight or the cave, or fight: click to strike.', 'big');
+      }
+      const wolves = this.preds.filter((o) => o.kind === 'wolf' && o.state === 'stalk');
+      const lead = wolves.reduce((a, b) => (a.pos.distanceTo(this.ppos) < b.pos.distanceTo(this.ppos) ? a : b), p);
+      p.snarl = pd < 8 ? 0.7 : 0;
+      if (lead === p) {
+        if (pd > 2.4) { this.predGo(p, this.ppos, pd > 9 ? 6.5 : 3.4, 2.3, dt); p.crouch = pd < 9 ? 0.5 : 0; }
+        else {
+          this.predFace(p, this.ppos, 9, dt);
+          p.crouch = 0.35;
+          if (this.packBiteT <= 0 && p.cool <= 0) {
+            p.state = 'charge';
+            p.t = 0.32;
+            p.cool = 1.5;
+            this.packBiteT = 2.2;
+          }
+        }
+      } else {
+        const a = p.slot * 2.1 + this.elapsed * 0.35;
+        const spot = this.ppos.clone().add(new THREE.Vector3(Math.cos(a) * 5.5, 0, Math.sin(a) * 5.5));
+        if (this.predGo(p, spot, p.pos.distanceTo(spot) > 4 ? 6 : 2.6, 0.8, dt)) this.predFace(p, this.ppos, 6, dt);
+      }
+      return;
+    }
+    p.state = 'roam';
+    // Meat left lying out draws them before anything else.
+    const meal = this.deer.find((d) => !d.alive && d.carcass && d.pos.distanceTo(p.pos) < 70 && !(lit && d.pos.distanceTo(fire) < 15));
+    if (meal) {
+      if (this.predGo(p, meal.pos, p.pos.distanceTo(meal.pos) > 12 ? 5 : 1.8, 1.4, dt)) { p.state = 'eat'; p.prey = meal; p.t = 25; }
+      return;
+    }
+    // Prowling: just outside the firelight if the fire burns; right into the camp, nosing at the cave, if it does not.
+    const c = lit ? fire : this.world.cavePos.clone().setZ(this.world.cavePos.z + 6);
+    const r = lit ? 15.5 : 6;
+    const a = p.slot * (TAU / 3) + this.elapsed * (lit ? 0.04 : 0.07);
+    let spot = new THREE.Vector3(c.x + Math.cos(a) * r, 0, c.z + Math.sin(a) * r);
+    if (lit && p.pos.distanceTo(fire) < 24) {
+      // Never across the light: work round its edge toward their place in the ring.
+      const now = Math.atan2(p.pos.z - fire.z, p.pos.x - fire.x);
+      const diff = ((((a - now + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+      const b = now + Math.max(-0.5, Math.min(0.5, diff));
+      spot = new THREE.Vector3(fire.x + Math.cos(b) * r, 0, fire.z + Math.sin(b) * r);
+    }
+    const d = p.pos.distanceTo(spot);
+    // Caught inside the light (a fire just lit beside them): out of it, fast.
+    const inLight = lit && p.pos.distanceTo(fire) < 13;
+    if (d > 0.8) this.predGo(p, spot, inLight ? 6.5 : d > 20 ? 5 : 1.4, 0.8, dt);
+    else this.predFace(p, lit ? fire : this.world.cavePos, 2, dt);
+  }
+
+  /** The sabre-tooth's ground, on the far side of the eastern grassland. */
+  private catHome(): THREE.Vector3 {
+    return new THREE.Vector3(this.world.steppe.x + 14, 0, this.world.steppe.z - 30);
+  }
+
+  private catArrives(p: Predator): void {
+    const home = this.catHome();
+    p.pos.copy(this.ringSpot(home, Math.random() * TAU, 10 + Math.random() * 10));
+    p.state = 'roam';
+    p.hp = p.maxHp;
+    p.dead = 0;
+    p.deadT = 0;
+    p.target = null;
+    p.prey = null;
+    // Placed now: the frame it arrives skips the usual position copy, and it would show for a frame where it last was.
+    p.rig.root.position.copy(p.pos);
+    p.rig.root.visible = true;
+  }
+
+  private updateCat(p: Predator, dt: number, night: boolean): void {
+    const home = this.catHome();
+    const pd = p.pos.distanceTo(this.ppos);
+    const safe = this.safeFromPredators();
+    // Dusk: back to its den. Driven off: it limps away and does not come back today.
+    if ((night || this.daylight() < 0.3) && p.state !== 'flee' && p.state !== 'charge') { p.state = 'flee'; p.target = null; }
+    if (p.state === 'flee') {
+      p.target ??= this.ringSpot(home, Math.atan2(home.z - this.world.camp.z, home.x - this.world.camp.x), 40);
+      if (this.predGo(p, p.target, 6, 2, dt) || (pd > 70 && p.pos.distanceTo(p.target) < 25)) this.predOff(p);
+      return;
+    }
+    if (!this.done.has('cat') && pd < 45 && !safe) {
+      this.done.add('cat');
+      this.ui.toast('A <b>sabre-tooth cat</b> is stalking the herd. Give it room: it will leave you alone unless you come close.', 'big');
+    }
+    const prey = p.prey;
+    switch (p.state) {
+      case 'roam': {
+        if (!safe && pd < 15) { this.catStalksYou(p); return; }
+        if ((p.huntCd -= dt) <= 0) {
+          const d = this.deer.filter((o) => o.alive && !o.held && o.pos.distanceTo(p.pos) < 55)
+            .sort((a, b) => a.pos.distanceTo(p.pos) - b.pos.distanceTo(p.pos))[0];
+          if (d) { p.state = 'stalk'; p.prey = d; p.t = 30; return; }
+          p.huntCd = 20;
+        }
+        if (p.wait > 0) { p.wait -= dt; return; } // sitting up, looking over the grass
+        if (!p.target || p.pos.distanceTo(home) > 34) p.target = this.ringSpot(home, Math.random() * TAU, Math.random() * 24);
+        if (this.predGo(p, p.target, 1.3, 0.8, dt)) { p.target = null; p.wait = 3 + Math.random() * 6; }
+        return;
+      }
+      case 'stalk':
+        p.crouch = 1;
+        if (prey === 'you') {
+          // Low, eyes locked, edging in. Back away and it loses interest; stand there or come closer and it charges.
+          if (safe || pd > 21) { p.state = 'roam'; p.prey = null; p.target = null; return; }
+          p.snarl = 0.8;
+          this.predFace(p, this.ppos, 6, dt);
+          if (pd > 9) this.predGo(p, this.ppos, 0.9, 8, dt);
+          if ((p.t -= dt) <= 0 || pd < 8) { p.state = 'charge'; p.t = 3; }
+          return;
+        }
+        if (!prey || !prey.alive || prey.held) { p.state = 'roam'; p.prey = null; p.huntCd = 30; return; }
+        if (!safe && pd < 12) { this.catStalksYou(p); return; }
+        if (this.predGo(p, prey.pos, 2, 13, dt) === true || (p.t -= dt) <= 0) {
+          p.state = 'charge';
+          p.t = 3.2;
+        }
+        return;
+      case 'charge': {
+        const target = prey === 'you' ? this.ppos : prey?.pos;
+        if (!target || (prey !== 'you' && (!prey!.alive || prey!.held)) || (prey === 'you' && safe)) { p.state = 'recover'; p.t = 1.5; return; }
+        if (prey !== 'you') this.scare(prey!, p.pos);
+        p.snarl = 1;
+        const d = p.pos.distanceTo(target);
+        p.lunge = d < 3 ? 1 - d / 3 : 0;
+        if (this.predGo(p, target, 10.5, 1.5, dt)) {
+          if (prey === 'you') {
+            if (p.cool <= 0) this.predBite(p, 28, 'A sabre-tooth cat mauled you');
+            p.state = 'recover';
+            p.t = 1.8;
+          } else this.catKills(p, prey!);
+          return;
+        }
+        if ((p.t -= dt) <= 0) {
+          // Cats sprint, they do not chase: out of breath, it gives up.
+          p.state = 'recover';
+          p.t = 2.5;
+          if (prey !== 'you') { p.prey = null; p.huntCd = 60 + Math.random() * 40; }
+        }
+        return;
+      }
+      case 'recover':
+        if (prey === 'you') { p.snarl = 0.5; this.predBackOff(p, this.ppos, 1.6, dt); }
+        if ((p.t -= dt) <= 0) {
+          if (prey === 'you' && !safe && pd < 15) { p.state = 'stalk'; p.t = 1.2; }
+          else { p.state = 'roam'; p.prey = null; p.target = null; }
+        }
+        return;
+      case 'eat': {
+        const d = prey as Deer;
+        if (!d || !d.carcass) { p.state = 'roam'; p.prey = null; return; }
+        this.predFace(p, d.pos, 4, dt);
+        // It defends its kill.
+        if (!safe && pd < 11) { this.catStalksYou(p, 1.5); return; }
+        if ((p.t -= dt) <= 0) { this.carcassEaten(d); p.state = 'roam'; p.prey = null; p.huntCd = 90 + Math.random() * 60; }
+        return;
+      }
+    }
+  }
+
+  private catStalksYou(p: Predator, t = 3.5): void {
+    if (p.state === 'eat' && p.prey && p.prey !== 'you') (p.prey as Deer).held = false;
+    p.state = 'stalk';
+    p.prey = 'you';
+    p.t = t;
+    if (this.catWarnT <= 0) {
+      this.catWarnT = 45;
+      this.ui.toast('The sabre-tooth drops low and fixes its eyes on you. <b>Back away now</b>, or stand your ground with a spear.');
+    }
+  }
+
+  private catKills(p: Predator, d: Deer): void {
+    d.alive = false;
+    d.carcass = true;
+    d.held = false;
+    d.deadT = 0;
+    for (const o of this.deer) if (o !== d && o.alive && o.pos.distanceTo(d.pos) < 20) this.scare(o, d.pos);
+    p.state = 'eat';
+    p.prey = d;
+    p.t = 35;
+    if (p.pos.distanceTo(this.ppos) < 70) this.ui.toast('The sabre-tooth brings down a deer, and settles over it to feed.');
+  }
+
+  /** Picked clean: nothing left to butcher. A spear in it falls out where it lay. */
+  private carcassEaten(d: Deer): void {
+    d.carcass = false;
+    d.deadT = 20;
+    if (d.spearIn) {
+      d.spearIn = false;
+      const obj = M.makeItem('spear');
+      obj.children.forEach((c) => (c.position.y -= 0.8));
+      obj.rotation.z = 1.3;
+      this.outdoor.add(obj);
+      this.dropSpear(d.pos.clone(), obj);
+    }
+  }
+
+  private predBite(p: Predator, dmg: number, cause: string): void {
+    p.cool = p.kind === 'cat' ? 2.5 : 1.5;
+    this.hurt(dmg, cause);
+    for (let i = 0; i < 6; i++) this.spark(this.ppos.clone().setY(this.ppos.y + 1), 0xb0303a, 1);
+  }
+
+  /** Your blow or spear lands. Wolves yelp and back off (a hurt one runs); the cat gives way when it is badly hurt. */
+  private damagePred(p: Predator, dmg: number): void {
+    if (p.state === 'dead' || p.state === 'off') return;
+    p.hp -= dmg;
+    const away = p.pos.clone().sub(this.ppos).setY(0).normalize();
+    p.pos.addScaledVector(away, 0.9);
+    for (let i = 0; i < 6; i++) this.spark(p.pos.clone().setY(p.pos.y + 0.7), 0x8a2a20, 1);
+    if (p.hp <= 0) { this.killPred(p); return; }
+    if (p.kind === 'wolf') {
+      p.state = p.hp < p.maxHp * 0.5 ? 'flee' : 'recover';
+      p.t = 2.5;
+      p.target = null;
+      return;
+    }
+    if (p.hp <= 55) {
+      p.state = 'flee';
+      p.target = null;
+      this.catGone = this.day;
+      this.ui.toast('The sabre-tooth snarls, wheels and limps away into the long grass. It will not come back today.');
+    } else {
+      p.state = 'recover';
+      p.prey = 'you';
+      p.t = 0.9;
+    }
+  }
+
+  private killPred(p: Predator): void {
+    p.state = 'dead';
+    p.deadT = 0;
+    p.prey = null;
+    const seen = this.npcs.some((n) => n.rig.root.visible && n.pos.distanceTo(p.pos) < 30);
+    if (p.kind === 'wolf') {
+      for (const o of this.preds) if (o.kind === 'wolf' && o.state !== 'dead' && o.state !== 'off') { o.state = 'flee'; o.target = null; }
+      this.ui.toast('The wolf goes down. The rest of the pack scatters into the dark, and does not come back tonight.' + (seen ? ' The tribe saw it.' : ''));
+    } else {
+      this.catGone = this.day;
+      this.ui.toast('<b>The sabre-tooth is dead.</b>' + (seen ? ' The tribe has watched the whole thing, and they will be telling it for years.' : ' Nobody saw it but you.'), 'big');
+    }
+    if (seen) {
+      this.addAwe(p.kind === 'cat' ? 5 : 2);
+      if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + (p.kind === 'cat' ? 6 : 3));
+    }
+  }
+
+  private skinPred(p: Predator): void {
+    const n = p.kind === 'cat' ? 2 : 1;
+    this.inv.hide += n;
+    this.predOff(p);
+    for (let i = 0; i < 10; i++) this.spark(p.pos, 0x7a3a2a, 1);
+    this.ui.toast(`You skin the ${p.kind === 'cat' ? 'sabre-tooth' : 'wolf'}. <b>(+${n} hide)</b>`);
+    this.refreshHeld();
   }
 
   /* ============================================================ awe, envy, danger */
@@ -4123,6 +5499,7 @@ export class Game {
         + 'Without you, the valley goes on the way history always went. '
         + `<b>In 2879, the last fortress falls.</b>`;
       this.ui.show('death');
+      this.onDeathShown?.();
     }, 2600);
   }
 
@@ -4163,15 +5540,37 @@ export class Game {
   private openPack(): void {
     this.modal = true;
     const coat = this.dressed === 'coat';
-    const text = 'Inside: a hide wrap the 2879 team stitched to blend in, the lighter, the wrist link, and rations you will never need. '
+    const n = this.lighterCharge;
+    const charge = n > 0 ? `${n} of ${LIGHTER_MAX} lights left, and it never recharges` : 'spent';
+    const text = 'Inside: a hide wrap the 2879 team stitched to blend in, rations you will never need, and '
+      + (this.lighterOn ? `room where the plasma lighter goes (it is on you: ${charge}). ` : `the plasma lighter (${charge}). `)
       + (coat ? 'Your coat shimmers faintly. Nothing in this valley looks like it.' : 'Your coat lies folded at the bottom, still faintly shimmering.')
-      + (this.met ? '' : '<br><br><i>First impressions matter. What they see when they first meet you is what they will tell each other.</i>');
-    this.ui.openDialogue('Your pack from 2879', text, [
-      coat
-        ? { label: 'Change into the hide wrap <small>(blend in: they will see a stranger, not a marvel)</small>', fn: () => { this.setDressed('hide'); this.closeDialogue(); this.ui.toast('The hide is stiff and smells of smoke. From a distance, you could be anyone.'); } }
-        : { label: 'Put the 2879 coat back on <small>(they will stare)</small>', fn: () => { this.setDressed('coat'); this.closeDialogue(); this.ui.toast('The coat catches the light. Nobody here will mistake you for one of them.'); } },
-      { label: 'Close the pack', fn: () => this.closeDialogue() },
-    ]);
+      + '<br><br>The wrist link is not in here. It is grafted into your forearm, and it is the reason you will not age. It does not come off.'
+      + '<br><br><i>Whatever you leave in the pack stays in this valley when the years move on.</i>'
+      + (this.met ? '' : '<br><i>First impressions matter. What they see when they first meet you is what they will tell each other.</i>');
+    const toHide = (keep: boolean) => () => {
+      this.setDressed('hide');
+      if (!keep) this.lighterOn = false;
+      this.closeDialogue();
+      this.ui.toast('The hide is stiff and smells of smoke. From a distance, you could be anyone.'
+        + (this.lighterOn ? ' The lighter sits in a fold of the wrap, out of sight.' : ''));
+    };
+    const opts: { label: string; fn: () => void }[] = [];
+    if (coat && this.lighterOn) {
+      opts.push({ label: 'Change into the hide wrap and tuck the lighter into it <small>(blend in, but keep it to hand)</small>', fn: toHide(true) });
+      opts.push({ label: 'Change into the hide wrap and leave the lighter in the pack <small>(blend in all the way)</small>', fn: toHide(false) });
+    } else if (coat) {
+      opts.push({ label: 'Change into the hide wrap <small>(blend in: they will see a stranger, not a marvel)</small>', fn: toHide(false) });
+    } else {
+      opts.push({ label: 'Put the 2879 coat back on <small>(they will stare)</small>', fn: () => { this.setDressed('coat'); this.closeDialogue(); this.ui.toast('The coat catches the light. Nobody here will mistake you for one of them.'); } });
+    }
+    if (this.lighterOn) {
+      opts.push({ label: 'Leave the lighter in the pack <small>(it stays here when you move on)</small>', fn: () => { this.lighterOn = false; this.closeDialogue(); this.ui.toast('You bury the lighter under the rations. Fire, from now on, comes from stones.'); } });
+    } else if (!this.lighterOn) {
+      opts.push({ label: `Take the lighter <small>(${n > 0 ? `${n} light${n === 1 ? '' : 's'} left` : 'spent'})</small>`, fn: () => { this.lighterOn = true; this.closeDialogue(); this.ui.toast('The lighter is cold and heavy in your hand.'); } });
+    }
+    opts.push({ label: 'Close the pack', fn: () => this.closeDialogue() });
+    this.ui.openDialogue('Your pack from 2879', text, opts);
   }
 
   /* ============================================================ compass */
@@ -4202,8 +5601,68 @@ export class Game {
       if (!it.card && shown.some((o) => Math.abs(o.pos - pos) < (o.card ? 5 : 13))) continue;
       shown.push({ pos, card: it.card, html: `<span class="${it.card ? 'card' : ''}" style="left:${pos}%">${it.label}${it.card ? '' : `<small>${Math.round(it.d)}m</small>`}</span>` });
     }
+    const g = this.goal();
+    if (g) {
+      const dx = g.pos.x - this.ppos.x, dz = g.pos.z - this.ppos.z, d = Math.hypot(dx, dz);
+      const a = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+      if (d > 4) {
+        const behind = Math.abs(a) > 1.4;
+        const pos = behind ? (a > 0 ? 95 : 5) : 50 + (a / 1.4) * 50;
+        const label = behind ? (a > 0 ? `${g.label} ▸` : `◂ ${g.label}`) : `◆ ${g.label}`;
+        shown.push({ pos, card: false, html: `<span class="goal" style="left:${pos}%">${label}<small>${Math.round(d)}m</small></span>` });
+      }
+    }
     const html = shown.map((o) => o.html).join('');
     if (this.compassHtml !== html) { el.innerHTML = html; this.compassHtml = html; }
+  }
+
+  /** Where the current step of the mission happens, for the compass (nothing for steps done anywhere, like crafting). */
+  private goal(): { label: string; pos: THREE.Vector3 } | null {
+    const w = this.world, i = this.inv;
+    const L = this.lesson;
+    if (L) return { label: L.student.name, pos: L.student.pos };
+    if (this.feasted) return { label: 'Cave', pos: w.cavePos };
+    const cur = this.objectives().find((o) => !o.done);
+    if (!cur) return null;
+    const near = (k: string, fallback: THREE.Vector3) => {
+      let best: THREE.Vector3 | null = null, bd = 1e9;
+      for (const p of w.pickups) {
+        if (!p.active || p.kind !== k) continue;
+        const d = p.pos.distanceTo(this.ppos);
+        if (d < bd) { bd = d; best = p.pos; }
+      }
+      return best ?? fallback;
+    };
+    const fire = { label: 'Fire', pos: w.firePos }, camp = { label: 'Camp', pos: w.firePos };
+    switch (cur.id) {
+      case 'meet': {
+        if (this.epoch > 1) return { label: this.epoch === 2 ? 'Village' : 'Town', pos: w.firePos };
+        const seen = this.npcs.filter((n) => n.rig.root.visible && !n.inside)
+          .sort((a, b) => a.pos.distanceTo(this.ppos) - b.pos.distanceTo(this.ppos))[0];
+        return { label: 'Tribe', pos: seen && seen.pos.distanceTo(w.cavePos) < 40 ? seen.pos : w.cavePos };
+      }
+      case 'gather': {
+        const lighter = this.lighterOn && this.lighterCharge > 0;
+        if (i.stick < 3) return { label: 'Sticks', pos: near('stick', w.camp) };
+        if (i.grass < 1) return { label: 'Dry grass', pos: near('grass', w.meadow) };
+        if (i.flint < 1 && !lighter) return { label: 'Flint', pos: near('flint', w.flintArea) };
+        return fire;
+      }
+      case 'build': case 'light': case 'feast': case 'bake': return fire;
+      case 'cook': return i.raw > 0 ? fire : { label: 'Deer', pos: w.meadow };
+      case 'hunt': return { label: 'Deer', pos: w.meadow };
+      case 'teach': case 'hunter': case 'allfire': case 'hunters': case 'hides': case 'shelter': case 'farmer': case 'baker': case 'scribe':
+        return camp;
+      case 'plant': return { label: 'Meadow', pos: w.meadow };
+      case 'harvest': {
+        const ripe = this.fields.find((f) => f.sown && f.growth >= 1);
+        return { label: 'Field', pos: ripe ? ripe.pos : w.meadow };
+      }
+      case 'write': case 'count': return this.store ? { label: 'Storehouse', pos: this.store.door } : camp;
+      case 'smith': return i.ore > 0 && this.kiln ? { label: 'Kiln', pos: this.kiln.pos } : { label: 'Copper ore', pos: w.oreArea };
+      case 'potter': return i.clay > 0 ? camp : { label: 'Clay', pos: near('clay', w.flintArea) };
+      default: return null;
+    }
   }
 
   private compassHtml = '';

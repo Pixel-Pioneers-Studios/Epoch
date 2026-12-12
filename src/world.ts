@@ -3,6 +3,7 @@ import { heightAt, mulberry32, smoothstep, vnoise, MEADOW, FLINT_AREA, ORE_AREA,
 import * as M from './models';
 import { Statics } from './statics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { snowy } from './snow';
 
 export interface Collider { x: number; z: number; r: number }
 export type PickKind = 'stick' | 'grass' | 'flint' | 'grain' | 'clay' | 'ore';
@@ -18,6 +19,33 @@ export interface Pickup {
   maxUses: number;
 }
 
+const G = {
+  grass: new THREE.Color(0x5f8a3a), grass2: new THREE.Color(0x4d7a33), dry: new THREE.Color(0xb3a450), dirt: new THREE.Color(0x8b7150),
+  stone: new THREE.Color(0x8c8478), rock: new THREE.Color(0x857d72), steppe: new THREE.Color(0xa89c52), sand: new THREE.Color(0xc2b38a),
+  mud: new THREE.Color(0x5e5a48), snow: new THREE.Color(0xe8ecef), pine: new THREE.Color(0x3f6a34),
+};
+
+/**
+ * The ground's colour at (x, z) (height y), written into `c`. Returns how grassy the spot is, 0..1: bare dirt,
+ * stone, rock, sand, mud and snow have none. The grass (grass.ts) uses both so its blades match the ground.
+ */
+export function groundColor(x: number, z: number, y: number, c: THREE.Color): number {
+  const wDry = 1 - smoothstep(10, 22, Math.hypot(x - MEADOW.x, z - MEADOW.z));
+  const wStone = 1 - smoothstep(5, 11, Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z));
+  const wDirt = 1 - smoothstep(5, 13, Math.hypot(x, z - 1));
+  const wPine = smoothstep(0.55, 0.8, vnoise(x * 0.018 + 40, z * 0.018)) * smoothstep(100, 125, Math.hypot(x, z)) * 0.7;
+  const wSteppe = 1 - smoothstep(STEPPE.r * 0.6, STEPPE.r + 18, Math.hypot(x - STEPPE.x, z - STEPPE.z));
+  const wRock = smoothstep(5, 11, y);
+  const wSand = 1 - smoothstep(WATER_Y + 0.5, WATER_Y + 1.1, y);
+  const wMud = 1 - smoothstep(WATER_Y - 1.2, WATER_Y - 0.2, y);
+  const wSnow = smoothstep(30, 40, y + vnoise(x * 0.2, z * 0.2) * 4);
+  c.copy(G.grass).lerp(G.grass2, vnoise(x * 0.15, z * 0.15));
+  c.lerp(G.dry, wDry).lerp(G.stone, wStone).lerp(G.dirt, wDirt).lerp(G.pine, wPine).lerp(G.steppe, wSteppe);
+  c.lerp(G.rock, wRock).lerp(G.sand, wSand).lerp(G.mud, wMud).lerp(G.snow, wSnow);
+  return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow);
+}
+
+const ICE = new THREE.Color(0xd9e6ee);
 const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70, ore: 90 };
 
 export class World {
@@ -36,6 +64,9 @@ export class World {
   readonly oreArea = new THREE.Vector3(ORE_AREA.x, 0, ORE_AREA.z);
   readonly steppe = new THREE.Vector3(STEPPE.x, 0, STEPPE.z);
   readonly lake = new THREE.Vector3(LAKE.x, WATER_Y, LAKE.z);
+  /** Called when something solid or a field is put down, so the grass under it can go (grass.ts). */
+  onGroundTaken: ((x: number, z: number, r: number) => void) | null = null;
+  private water!: THREE.MeshPhongMaterial;
   /** Colliders bucketed into 8 m cells, so a big world stays cheap to walk around in. */
   private grid = new Map<number, Collider[]>();
 
@@ -87,30 +118,16 @@ export class World {
     const pos = geo.attributes.position;
     const colors: number[] = [];
     const c = new THREE.Color();
-    const grass = new THREE.Color(0x5f8a3a), grass2 = new THREE.Color(0x4d7a33);
-    const dry = new THREE.Color(0xb3a450), dirt = new THREE.Color(0x8b7150);
-    const stone = new THREE.Color(0x8c8478), rock = new THREE.Color(0x857d72);
-    const steppe = new THREE.Color(0xa89c52), sand = new THREE.Color(0xc2b38a), mud = new THREE.Color(0x5e5a48);
-    const snow = new THREE.Color(0xe8ecef), pine = new THREE.Color(0x3f6a34);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const y = heightAt(x, z);
       pos.setY(i, y);
-      c.copy(grass).lerp(grass2, vnoise(x * 0.15, z * 0.15));
-      c.lerp(dry, 1 - smoothstep(10, 22, Math.hypot(x - MEADOW.x, z - MEADOW.z)));
-      c.lerp(stone, 1 - smoothstep(5, 11, Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z)));
-      c.lerp(dirt, 1 - smoothstep(5, 13, Math.hypot(x, z - 1)));
-      c.lerp(pine, smoothstep(0.55, 0.8, vnoise(x * 0.018 + 40, z * 0.018)) * smoothstep(100, 125, Math.hypot(x, z)) * 0.7);
-      c.lerp(steppe, 1 - smoothstep(STEPPE.r * 0.6, STEPPE.r + 18, Math.hypot(x - STEPPE.x, z - STEPPE.z)));
-      c.lerp(rock, smoothstep(5, 11, y));
-      c.lerp(sand, 1 - smoothstep(WATER_Y + 0.5, WATER_Y + 1.1, y));
-      c.lerp(mud, 1 - smoothstep(WATER_Y - 1.2, WATER_Y - 0.2, y));
-      c.lerp(snow, smoothstep(30, 40, y + vnoise(x * 0.2, z * 0.2) * 4));
+      groundColor(x, z, y, c);
       colors.push(c.r, c.g, c.b);
     }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    const ground = new THREE.Mesh(geo, snowy(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
     ground.receiveShadow = true;
     this.scene.add(ground);
   }
@@ -294,8 +311,8 @@ export class World {
         (isGrass ? t.grass : t.solid).push(g);
       });
     }
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const grassMat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
     for (const t of tiles.values()) {
       for (const [list, shadow] of [[t.solid, true], [t.grass, false]] as const) {
         if (!list.length) continue;
@@ -333,14 +350,19 @@ export class World {
   }
 
   private buildLake(): void {
-    const water = new THREE.Mesh(
-      new THREE.CircleGeometry(LAKE.r + 17, 64),
-      new THREE.MeshPhongMaterial({ color: 0x3f7f9a, transparent: true, opacity: 0.82, shininess: 90, specular: 0x9fd0ea, depthWrite: false }),
-    );
+    this.water = new THREE.MeshPhongMaterial({ color: 0x3f7f9a, transparent: true, opacity: 0.82, shininess: 90, specular: 0x9fd0ea, depthWrite: false });
+    const water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 17, 64), this.water);
     water.rotation.x = -Math.PI / 2;
     water.position.set(LAKE.x, WATER_Y, LAKE.z);
     water.receiveShadow = true;
     this.scene.add(water);
+  }
+
+  /** 0..1: how much of the lake is iced over (the time skip's glacials). */
+  setFrozen(f: number): void {
+    this.water.color.setHex(0x3f7f9a).lerp(ICE, f);
+    this.water.opacity = 0.82 + 0.16 * f;
+    this.water.shininess = 90 - 60 * f;
   }
 
   /** Epoch II: wild grain around the meadow's edge and clay by the rocks to the west. */
@@ -456,6 +478,22 @@ export class World {
 
   block(x: number, z: number, r: number): void {
     this.addCollider({ x, z, r });
+    this.onGroundTaken?.(x, z, r);
+  }
+
+  /** Ground you can walk across (a field, a road) that new buildings and the grass must still avoid. */
+  addSoft(x: number, z: number, r: number): void {
+    this.soft.push({ x, z, r });
+    this.onGroundTaken?.(x, z, r);
+  }
+
+  /** True when grass can grow at (x, z): nothing solid, no field or road, not the cave mouth or a pickup. */
+  grassOk(x: number, z: number): boolean {
+    if (Math.hypot(x - this.cavePos.x, z - this.cavePos.z) < 6) return false;
+    for (const c of this.near(x, z, 4)) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.15) return false;
+    for (const c of this.soft) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.2) return false;
+    for (const p of this.pickups) if (Math.abs(p.pos.x - x) < 1 && Math.abs(p.pos.z - z) < 1 && Math.hypot(p.pos.x - x, p.pos.z - z) < 0.9) return false;
+    return true;
   }
 
   /** Permanently remove pickups that something was built on top of. */

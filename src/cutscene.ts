@@ -6,6 +6,7 @@
  * Procedural geometry and WebAudio only, no assets beyond the traveler model (which also plays the people of 2879).
  * Controls: Space/Enter/click = next shot, Esc or Skip = end.
  */
+import { settings } from './settings';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -31,7 +32,7 @@ class Score {
     const c = this.ctx;
     this.master = c.createGain();
     this.master.gain.setValueAtTime(0, c.currentTime);
-    this.master.gain.linearRampToValueAtTime(0.55, c.currentTime + 2);
+    this.master.gain.linearRampToValueAtTime(0.55 * settings.volume, c.currentTime + 2);
     this.master.connect(c.destination);
 
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);

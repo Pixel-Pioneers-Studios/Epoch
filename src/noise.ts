@@ -23,8 +23,11 @@ export const FLINT_AREA = { x: -36, z: 12 };
 /** Copper ore outcrop, north-west of the cave hill (Epoch III). */
 export const ORE_AREA = { x: -34, z: -30 };
 export const CAVE_HILL = { x: 0, z: -24 };
-/** Where the time gate drops you in Epoch I (kept clear of trees so you can see it happen). */
-export const ARRIVAL = { x: -7, z: 30 };
+/**
+ * Where the time gate drops you in Epoch I (kept clear of trees so you can see it happen): outside the valley,
+ * behind its southern rim, so nobody in camp sees the gate open, and you walk in over the ridge.
+ */
+export const ARRIVAL = { x: -8, z: 112 };
 /** Open grassland east of the valley, where the big herd grazes. */
 export const STEPPE = { x: 128, z: -6, r: 38 };
 /** A lake in the south-west, past a gap in the valley rim. */
