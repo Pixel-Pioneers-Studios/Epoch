@@ -57,6 +57,14 @@ const latest = join(ROOT, 'playtest-out', 'latest');
 rmSync(latest, { force: true });
 try { symlinkSync(stamp, latest); } catch { /* not fatal */ }
 
+// Each run can be tens of MB of pictures, so only the newest few are kept.
+const KEEP_RUNS = 10;
+const oldRuns = readdirSync(join(ROOT, 'playtest-out'))
+  .filter((name) => /^\d{4}(-\d\d){5}$/.test(name)).sort().slice(0, -KEEP_RUNS);
+for (const name of oldRuns) {
+  try { rmSync(join(ROOT, 'playtest-out', name), { recursive: true, force: true }); } catch { /* not fatal */ }
+}
+
 /* ------------------------------------------------------------------ the game server */
 
 const { createServer } = await import(pathToFileURL(join(ROOT, 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);

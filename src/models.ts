@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { leafMap, leafy, setLeafPicture } from './foliage';
 import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
 import { Body, skinMaps } from './bodies';
+import { loadKit } from './citykit';
 import { air } from './air';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
@@ -111,6 +112,8 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
   // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py);
   // epoch4.glb: the bloomery, the raiders' ships, arms and armour (art/build_epoch4.py); birds.glb: art/build_birds.py.
   const props = Promise.all(['props.glb', 'structures.glb', 'epoch4.glb', 'birds.glb'].map(async (f) => loadProps(loader, await file(f))));
+  // city.glb: the parts of 2879's streets (art/build_city.py).
+  const city = file('city.glb').then(async (d) => loadKit((await loader.parseAsync(d, '')).scene));
   await Promise.all(PROTOS.map(async (n) => {
     const g = await loader.parseAsync(await file(`${n}.glb`), '');
     g.scene.traverse((o) => {
@@ -126,6 +129,7 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
     protos.set(n, g.scene);
   }));
   await props;
+  await city;
   // Each full prop knows its light version (`pine0_hi` -> `pine0_lo`, `house0` -> `house0_lo`) for far tiles (statics.ts).
   for (const [name, geo] of propGeos) {
     if (name.includes('_lo')) continue;
@@ -1176,6 +1180,24 @@ export function animateDeer(r: DeerRig, t: number, moving: boolean, gallop: numb
   r.body.position.y += (Math.max(0, Math.sin(t - 0.9)) * 0.22 * g - r.body.position.y) * k;
 }
 
+/** A deer brought down: over on its side, on the ground, where it stood. */
+export function layDeer(r: DeerRig, dt: number): void {
+  const k = Math.min(1, dt * 4);
+  r.body.rotation.z += (Math.PI / 2 - r.body.rotation.z) * k;
+  r.body.rotation.x += (0 - r.body.rotation.x) * k;
+  r.body.position.y += (0.17 - r.body.position.y) * k;
+  r.body.position.x += (0.7 - r.body.position.x) * k;
+  r.legs.forEach((l, i) => (l.rotation.x += ((i < 2 ? -0.35 : 0.3) + (i % 2 ? 0.12 : 0) - l.rotation.x) * k));
+  r.neck.rotation.x += (-0.1 - r.neck.rotation.x) * k;
+}
+
+const _n = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _tilt = new THREE.Quaternion();
+/** Turn an animal to `face`, its feet (or its side, once dead) along ground that slopes by (sx, sz), as far as `lean` (0..1) says. */
+export function settle(root: THREE.Object3D, face: number, sx = 0, sz = 0, lean = 0): void {
+  root.rotation.set(0, face, 0);
+  if (lean > 0) root.quaternion.premultiply(_tilt.setFromUnitVectors(_y, _n.set(-sx * lean, 1, -sz * lean).normalize()));
+}
+
 /* ---------------------------------------------------------------- mammoths (Epoch I's time skip) */
 
 export interface MammothRig {
@@ -1313,8 +1335,11 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
   });
   const H = r.kind === 'wolf' ? 0.66 : 0.78;
   const bob = Math.max(0, Math.sin(t - 0.9)) * 0.12 * g + (moving ? Math.abs(Math.cos(t)) * 0.025 * w : 0);
-  const y = bob - cr * H * 0.38 + lunge * 0.12 - dead * H * 0.62;
+  // The body turns about the ground between its paws, so on its side it has to come UP by half its own thickness (and
+  // across, to lie where it stood). Lowering it instead buried it.
+  const y = bob - cr * H * 0.38 + lunge * 0.12 + dead * (r.kind === 'wolf' ? 0.13 : 0.2);
   r.body.position.y += (y - r.body.position.y) * k;
+  r.body.position.x += (dead * H * 0.75 - r.body.position.x) * k;
   const pitch = Math.sin(t + 0.6) * 0.1 * g - lunge * 0.28;
   r.body.rotation.x += (pitch - r.body.rotation.x) * k;
   r.body.rotation.z += (dead * Math.PI * 0.5 - r.body.rotation.z) * k;
@@ -1328,6 +1353,8 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
   // Tail: low and swaying at a walk, out straight behind on the run and the stalk; a cat's twitches when it stalks.
   const tailX = r.kind === 'wolf' ? (g > 0.3 || cr > 0.3 ? -1.55 : -2.35) : -1.9 + cr * 0.2;
   r.tail.rotation.x += (tailX - r.tail.rotation.x) * k;
+  // The lit eyes go out (and come back with the next one this body is used for).
+  r.eyes[0].visible = dead < 0.5;
   r.tail.rotation.z = Math.sin(now * (cr > 0.3 ? 7 : 1.6) + r.root.id) * (cr > 0.3 ? 0.18 : 0.25) * (1 - dead);
 }
 

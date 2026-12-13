@@ -4821,9 +4821,8 @@ export class Game {
     const r = d.rig;
     if (!d.alive) {
       d.deadT += dt;
-      r.body.rotation.z += (Math.PI / 2 - r.body.rotation.z) * Math.min(1, dt * 4);
-      r.body.position.y += (-0.35 - r.body.position.y) * Math.min(1, dt * 4);
-      r.body.rotation.x += (0 - r.body.rotation.x) * Math.min(1, dt * 4);
+      M.layDeer(r, dt);
+      this.layOnSlope(r.root, d.pos, d.face, Math.min(1, d.deadT * 2.5));
       // Nobody came to butcher it: the scavengers do.
       if (d.carcass && d.deadT > 240) { d.carcass = false; d.spearIn = false; d.deadT = 20; }
       if (!d.carcass && d.deadT > 20) r.root.visible = false;
@@ -4831,7 +4830,8 @@ export class Game {
         d.alive = true;
         d.pos.copy(this.herdPoint(d, 0.8));
         r.body.rotation.z = 0;
-        r.body.position.y = 0;
+        r.body.position.set(0, 0, 0);
+        M.settle(r.root, d.face);
         r.root.visible = true;
       }
       r.root.position.set(d.pos.x, heightAt(d.pos.x, d.pos.z), d.pos.z);
@@ -4872,7 +4872,7 @@ export class Game {
     }
     this.world.resolve(d.pos, 0.6);
     r.root.position.set(d.pos.x, heightAt(d.pos.x, d.pos.z), d.pos.z);
-    r.root.rotation.y = d.face;
+    M.settle(r.root, d.face);
     d.gallop += ((moving && sp > 3 ? 1 : 0) - d.gallop) * Math.min(1, dt * 6);
     M.animateDeer(r, d.walkT, moving, d.gallop, dt);
     // A deer that half-notices you stops grazing and stands with its head up, watching.
@@ -5483,7 +5483,7 @@ export class Game {
     if (!this.lighterOn) this.lighterCharge = 0;
     for (const d of this.deer) {
       d.alive = true; d.carcass = d.held = d.spearIn = false;
-      d.rig.root.visible = true; d.rig.body.rotation.z = 0; d.rig.body.position.y = 0;
+      d.rig.root.visible = true; d.rig.body.rotation.z = 0; d.rig.body.position.set(0, 0, 0);
     }
     for (const v of this.villagers) v.rig.root.scale.setScalar(1);
   }
@@ -6045,10 +6045,17 @@ export class Game {
       this.world.resolve(p.pos, p.kind === 'cat' ? 0.6 : 0.45);
       p.pos.y = heightAt(p.pos.x, p.pos.z);
       p.rig.root.position.copy(p.pos);
-      p.rig.root.rotation.y = p.face;
+      if (p.dead > 0) this.layOnSlope(p.rig.root, p.pos, p.face, p.dead);
+      else M.settle(p.rig.root, p.face);
       p.gallop += ((p.moving && p.speed > 3.2 ? 1 : 0) - p.gallop) * Math.min(1, dt * 6);
       M.animatePredator(p.rig, p.walkT, p.moving, p.gallop, dt, { crouch: p.crouch, lunge: p.lunge, eat: p.state === 'eat', dead: p.dead, snarl: p.snarl });
     }
+  }
+
+  /** A body lies along the hillside, not level in the air or half inside it. */
+  private layOnSlope(root: THREE.Object3D, at: THREE.Vector3, face: number, lean: number): void {
+    const e = 0.5;
+    M.settle(root, face, (heightAt(at.x + e, at.z) - heightAt(at.x - e, at.z)) / (2 * e), (heightAt(at.x, at.z + e) - heightAt(at.x, at.z - e)) / (2 * e), lean);
   }
 
   /** Out of the world (a cutscene, the title screen, the third age). */

@@ -129,6 +129,9 @@ export class Playtest {
   /** Time of day: 0 dawn, NIGHT_START (0.7) dusk; night runs to 1. */
   setPhase(phase: number): void { this.G.phase = phase; this.G.wasNight = this.G.isNight(); }
 
+  /** How high the ground is at (x, z). */
+  ground(x: number, z: number): number { return heightAt(x, z); }
+
   /** Put the player at (x, z) on the ground, facing `yaw`. */
   teleport(x: number, z: number, yaw?: number): void {
     this.G.ppos.set(x, heightAt(x, z), z);

@@ -3,6 +3,7 @@ import { air, AIR_GLSL } from './air';
 import { snowLine, SNOW_GLSL } from './snow';
 import { LAKE } from './noise';
 import { detail, LAYER, SLOPE } from './textures';
+import { hairMap } from './hair';
 
 /**
  * What things are made of. Patches the game's plain Lambert materials so that a painted colour becomes a surface: grain
@@ -34,7 +35,7 @@ interface Spec {
   along?: boolean;
 }
 const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body' | 'leaves'>, Spec> = {
-  skin: { layer: 'skin', scale: 6, bump: 0.15, tone: 0.75, spec: 0.22, gloss: 14, wrap: [0.2, 0.11, 0.08] },
+  skin: { layer: 'skin', scale: 9, bump: 0.07, tone: 0.5, spec: 0.22, gloss: 14, wrap: [0.2, 0.11, 0.08] },
   hair: { layer: 'fur', scale: 5.5, bump: 1.1, tone: 1, spec: 0.13, gloss: 22, wrap: [0.15, 0.12, 0.1] },
   fur: { layer: 'fur', scale: 2.6, bump: 1, tone: 1, spec: 0.04, gloss: 8, wrap: [0.2, 0.18, 0.15] },
   pelt: { layer: 'fur', scale: 2.4, bump: 0.7, tone: 0.9, spec: 0.07, gloss: 10, wrap: [0.18, 0.16, 0.14], along: true },
@@ -85,6 +86,8 @@ Tex triTex(vec3 p, vec3 w, float layer) {
 export const LIGHT_GLSL = /* glsl */ `
 float sSpec = 0.0, sGloss = 10.0, sThrough = 0.0;
 vec3 sWrap = vec3(0.0);
+vec3 sStrand = vec3(0.0); // along the hair, where there is any
+float sShift = 0.0;       // and how far up or down it this strand's shine sits
 void RE_Direct_Surface(const in IncidentLight light, const in vec3 pos, const in vec3 n, const in vec3 v, const in vec3 cn, const in LambertMaterial m, inout ReflectedLight r) {
   // Out of a lamp's reach, or a lamp that is not lit: most of the screen, most of the time.
   if (max(light.color.r, max(light.color.g, light.color.b)) < 1e-4) return;
@@ -94,6 +97,16 @@ void RE_Direct_Surface(const in IncidentLight light, const in vec3 pos, const in
   // Leaves and grass: light arriving on the far side comes through, strongest looking toward it.
   float through = sThrough * (0.35 * max(0.0, 0.35 - nl) + 0.6 * pow(max(0.0, dot(-v, light.direction)), 5.0));
   r.directDiffuse += through * light.color * BRDF_Lambert(m.diffuseColor * vec3(1.1, 1.15, 0.6));
+  if (dot(sStrand, sStrand) > 0.5) {
+    // A strand is a thin cylinder: it shines in a band across the hair, not in a spot. Twice: once off its surface, and once,
+    // further down and in its own colour, from the light that has been through it.
+    vec3 h = normalize(light.direction + v);
+    float facing = smoothstep(-0.25, 0.45, nl);
+    float a = dot(normalize(sStrand + n * (0.10 + sShift)), h), b = dot(normalize(sStrand + n * (sShift - 0.16)), h);
+    float one = pow(sqrt(max(0.0, 1.0 - a * a)), 90.0), two = pow(sqrt(max(0.0, 1.0 - b * b)), 22.0);
+    r.directDiffuse += light.color * facing * (one * sSpec + two * m.diffuseColor * 0.22);
+    return;
+  }
   if (sSpec > 0.0) {
     vec3 h = normalize(light.direction + v);
     float fr = 0.25 + 0.75 * pow(1.0 - max(0.0, dot(v, h)), 5.0);
@@ -102,6 +115,14 @@ void RE_Direct_Surface(const in IncidentLight light, const in vec3 pos, const in
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Surface
+void RE_Indirect_Surface(const in vec3 irradiance, const in vec3 pos, const in vec3 n, const in vec3 v, const in vec3 cn, const in LambertMaterial m, inout ReflectedLight r) {
+  r.indirectDiffuse += irradiance * BRDF_Lambert(m.diffuseColor);
+  // Black hair in the shade is not black: every strand mirrors a little of the sky, most where it lies across the view.
+  float along = dot(sStrand, v);
+  r.indirectDiffuse += irradiance * RECIPROCAL_PI * sSpec * dot(sStrand, sStrand) * (0.35 + 0.65 * (1.0 - along * along)) * (1.0 + 4.0 * max(0.0, sShift + 0.1));
+}
+#undef RE_IndirectDiffuse
+#define RE_IndirectDiffuse RE_Indirect_Surface
 `;
 
 /** Haze and mist instead of three.js's single flat fog colour. Needs `vWorldP`. */
@@ -253,7 +274,7 @@ const vec2 BODY_B[${N}] = vec2[${N}](${all.map((s) => `vec2(${f(s.spec)}, ${f(s.
 const vec3 BODY_W[${N}] = vec3[${N}](${all.map((s) => `vec3(${s.wrap.map(f).join(', ')})`).join(', ')});
 flat varying float vPart;
 varying vec2 vSkinUv;
-uniform sampler2D uSkin;
+uniform sampler2D uSkin, uHair;
 `,
     use: /* glsl */ `
   int part = int(vPart + 0.5);
@@ -269,6 +290,23 @@ uniform sampler2D uSkin;
     diffuseColor.rgb *= pic / ${f(SKIN_MID)};
     // Lips are smoother and wetter than cheeks.
     sSpec *= 1.0 + 1.2 * smoothstep(1.25, 1.7, pic.r / max(pic.g, 0.02));
+  }
+  // Hair up close is cards cut out along the strands (hair.ts). What has no place in that picture (brows, lashes, the light version) is solid.
+  vec4 lock = texture(uHair, vSkinUv);
+  float crisp = fwidth(lock.a);
+  vec3 ex = dFdx(-vViewPosition), ey = dFdy(-vViewPosition);
+  vec2 ux = dFdx(vSkinUv), uy = dFdy(vSkinUv);
+  if (part == ${BODY_PARTS.indexOf('hair')} && vSkinUv.x > 0.001) {
+    diffuseColor.a = clamp((lock.a - 0.5) / max(crisp, 0.02) + 0.5, 0.0, 1.0);
+    if (diffuseColor.a < 0.1) discard;
+    normal *= faceDirection; // both sides of a card are the outside of the head
+    tone = lock.r * 2.0 * (0.85 + 0.15 * t.tone);
+    bump = 0.0;
+    // The card is flat between its corners, but the normal is not: square the strand to it, or every facet would shine by itself.
+    vec3 run = normalize((ey * ux.x - ex * uy.x) * sign(ux.x * uy.y - uy.x * ux.y) + 1e-9);
+    sStrand = normalize(run - normal * dot(run, normal) + 1e-6);
+    sShift = (lock.r - 0.42) * 0.9;
+    sSpec = 0.012 + 0.022 * lock.r;
   }
 `,
   };
@@ -288,7 +326,7 @@ const SWAY_GLSL = /* glsl */ `{
 export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', moves = false): T {
   m.onBeforeCompile = (sh) => {
     airUniforms(sh);
-    if (kind === 'body') { sh.uniforms.uTint = { value: m.userData.tints }; sh.uniforms.uSkin = { value: m.userData.skin }; }
+    if (kind === 'body') { sh.uniforms.uTint = { value: m.userData.tints }; sh.uniforms.uSkin = { value: m.userData.skin }; sh.uniforms.uHair = { value: hairMap }; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vP; varying vec3 vNg; varying vec3 vWorldP; varying float vSnowUp;
