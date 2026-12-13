@@ -4811,6 +4811,7 @@ export class Game {
     const merlons = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.5, 1.2), M.mat(0xa47e58), tops.length);
     body.forEach((m, i) => { walls.setMatrixAt(i, m); merlons.setMatrixAt(i, tops[i]); });
     for (const im of [walls, merlons]) { im.castShadow = true; im.receiveShadow = true; im.count = 0; this.outdoor.add(im); }
+    this.world.lop(f.x, f.z, radius);
     this.cityWall = { meshes: [walls, merlons], total: body.length, from: this.skipT, height };
   }
 

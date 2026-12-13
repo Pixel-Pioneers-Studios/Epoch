@@ -15,7 +15,8 @@ down from the hills; no fire glows in the cave (era consistency).`,
     if (n1) await t.film('to-cave', `${n1.name} going to the cave at dusk`, { focus: 'npc:' + n1.name, frames: 6, every: 0.5, caption: 'npc:' + n1.name });
     await t.step(25);
     const s2 = await t.state();
-    t.check('by full dark they are all inside', s2.npcs.every((n) => n.inside), s2.npcs.map((n) => `${n.name}${n.inside ? '(in)' : ':' + n.task}`).join(', '));
+    // The black wolf may already have dragged one of them out (src/days.ts), and two may be coming to help: that is the story, not a stray.
+    t.check('by full dark they are all inside, but for the wolf\'s doing', s2.npcs.every((n) => n.inside || n.task === 'prey') && s2.npcs.filter((n) => n.inside).length >= 3, s2.npcs.map((n) => `${n.name}${n.inside ? '(in)' : ':' + n.task}`).join(', '));
     const wolves = s2.preds.filter((p) => p.kind === 'wolf' && p.state !== 'off');
     t.check('wolves come down at night', wolves.length > 0, s2.preds.map((p) => `${p.kind}:${p.state}`).join(', '));
     await t.shot('cave-at-night', 'The cave mouth at night: should be dark, no fire inside before fire is discovered', { focus: 'cave', dist: 12, height: 4, angle: 0 });

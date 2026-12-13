@@ -1,5 +1,6 @@
 import { animateFace, likeness, newFace, type FaceRig, type FaceState, type Mood } from './face';
 import * as THREE from 'three';
+import { leafMap, leafy, setLeafPicture } from './foliage';
 import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
 import { Body, skinMaps } from './bodies';
 import { air } from './air';
@@ -127,8 +128,8 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
   await props;
   // Each full prop knows its light version (`pine0_hi` -> `pine0_lo`, `house0` -> `house0_lo`) for far tiles (statics.ts).
   for (const [name, geo] of propGeos) {
-    if (name.endsWith('_lo')) continue;
-    const lo = propGeos.get(name.replace(/_hi$/, '') + '_lo');
+    if (name.includes('_lo')) continue;
+    const lo = propGeos.get(name.includes('_hi') ? name.replace('_hi', '_lo') : name + '_lo');
     if (lo) geo.userData.lo = lo;
   }
 }
@@ -150,6 +151,12 @@ async function loadProps(loader: Loader, data: ArrayBuffer): Promise<void> {
     if (!m.isMesh) return;
     const src = m.geometry;
     const geo = new THREE.BufferGeometry();
+    // Leaves are cut out of a picture (foliage.ts): they keep their place in it.
+    if (m.name.endsWith('_leaf')) {
+      geo.setAttribute('uv', src.attributes.uv.clone());
+      const map = (m.material as THREE.MeshStandardMaterial).map;
+      if (map && leafMap.image.width === 1) setLeafPicture(map.image as ImageBitmap);
+    }
     geo.setAttribute('position', src.attributes.position.clone());
     geo.setAttribute('normal', src.attributes.normal.clone());
     const c = src.attributes.color as THREE.BufferAttribute | undefined;
@@ -182,7 +189,8 @@ export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = fals
   const key = c.getHexString() + (doubleSide ? 'd' : '') + kind;
   let m = propMats.get(key);
   if (!m) {
-    m = surface(new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }), kind, true);
+    m = surface(new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }), kind, kind !== 'leaves');
+    if (kind === 'leaves') leafy(m);
     propMats.set(key, m);
     sharedMats.add(m);
   }
@@ -190,7 +198,9 @@ export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = fals
 }
 
 export function prop(name: string, tint: number | THREE.Color = 0xffffff, doubleSide = false, kind: Kind = 'scenery'): THREE.Mesh {
-  const m = new THREE.Mesh(propGeo(name), propMat(tint, doubleSide, kind));
+  const leaf = name.endsWith('_leaf');
+  const m = new THREE.Mesh(propGeo(name), propMat(tint, doubleSide || leaf, leaf ? 'leaves' : kind));
+  m.userData.prop = name;
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
@@ -1439,10 +1449,15 @@ export function setArmour(r: HumanRig, kind: 'raider' | 'city' | null, helmet = 
 
 /* ---------------------------------------------------------------- nature */
 
+/** The wood of a tree or bush, and its leaves. */
+function plant(g: THREE.Group, name: string, tint: number): void {
+  g.add(prop(name, tint), prop(name + '_leaf', tint));
+}
+
 export function makeTree(rng: () => number): THREE.Group {
   const g = new THREE.Group();
   const kind = rng() < 0.55 ? 'pine' : 'broad';
-  g.add(prop(`${kind}${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]));
+  plant(g, `${kind}${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]);
   g.scale.setScalar(0.85 + rng() * 0.6);
   g.rotation.y = rng() * 6;
   return g;
@@ -1458,10 +1473,9 @@ export function makeRock(rng: () => number, size = 1, color = 0x8a857c): THREE.M
 
 export function makeBush(rng: () => number): THREE.Group {
   const g = new THREE.Group();
-  const b = prop(`bush${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]);
-  b.scale.setScalar(0.9 + rng() * 0.4);
-  b.rotation.y = rng() * 6;
-  g.add(b);
+  plant(g, `bush${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]);
+  const s = 0.9 + rng() * 0.4, turn = rng() * 6;
+  for (const b of g.children) { b.scale.setScalar(s); b.rotation.y = turn; }
   return g;
 }
 

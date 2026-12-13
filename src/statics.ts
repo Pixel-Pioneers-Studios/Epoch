@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { surface, type Kind } from './surface';
+import { leafy } from './foliage';
 
 /**
  * Merges static scenery (valley trees, rocks and bushes, the town's buildings) into a few meshes per tile,
@@ -17,6 +18,8 @@ import { surface, type Kind } from './surface';
 const TILE = 32;
 /** Tiles further than this from the camera (to the tile's edge) draw their light version. */
 const LOD_D = 44;
+/** The same for leaves, which cost the most to draw and tell the least: the branches under them stay as they were. */
+const LEAF_D = 28;
 /** Seconds an object must hold still before it is merged. */
 const SETTLE = 1;
 /** Layer no camera renders: merged originals live here. */
@@ -25,8 +28,8 @@ const HIDDEN = 7;
 const TINY = 0.35;
 
 interface Entry { root: THREE.Object3D; tile: Tile; sig: Float32Array; vis: boolean; still: number; merged: THREE.Mesh[] }
-/** `seen.far`: the camera is far enough off for the light version. */
-interface Tile { entries: Set<Entry>; dirty: boolean; group: THREE.Group; seen: { far: boolean }; cx: number; cz: number }
+/** `seen`: whether the camera is far enough off for the light version, and for that of the leaves. */
+interface Tile { entries: Set<Entry>; dirty: boolean; group: THREE.Group; seen: { far: boolean; leaves: boolean }; cx: number; cz: number }
 /** Where in a merged index each way of drawing it starts, and how long it runs (see `weld`). */
 interface Ranges { near: [number, number]; far: [number, number]; shadow: [number, number] }
 
@@ -34,14 +37,19 @@ const mats = new Map<string, THREE.MeshLambertMaterial>();
 function mergedMat(flat: boolean, side: THREE.Side, kind: Kind): THREE.MeshLambertMaterial {
   const key = `${flat}${side}${kind}`;
   let m = mats.get(key);
-  if (!m) { m = surface(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side }), kind); mats.set(key, m); }
+  if (!m) {
+    m = surface(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side }), kind);
+    if (kind === 'leaves') leafy(m);
+    mats.set(key, m);
+  }
   return m;
 }
 
 function mergeable(m: THREE.Mesh): boolean {
   const mat = m.material as THREE.MeshLambertMaterial;
   if (Array.isArray(mat) || !(mat as THREE.Material & { isMeshLambertMaterial?: boolean }).isMeshLambertMaterial) return false;
-  if (mat.map || mat.transparent || mat.opacity < 1 || mat.alphaTest > 0) return false;
+  if (mat.userData.kind !== 'leaves' && (mat.map || mat.alphaTest > 0)) return false; // all leaves are cut from one picture
+  if (mat.transparent || mat.opacity < 1) return false;
   if (mat.emissive && (mat.emissive.r || mat.emissive.g || mat.emissive.b)) return false;
   if ((m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return false;
   return !!m.geometry.attributes.position && !!m.geometry.attributes.normal;
@@ -74,6 +82,7 @@ function piece(geo: THREE.BufferGeometry, world: THREE.Matrix4, color: THREE.Col
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  if (geo.attributes.uv) g.setAttribute('uv', geo.attributes.uv.clone());
   if (geo.index) g.setIndex(Array.from(geo.index.array as ArrayLike<number>));
   else g.setIndex(Array.from({ length: n }, (_, i) => i));
   // A mirrored transform turns triangles inside out; flip them back.
@@ -100,7 +109,7 @@ export class Statics {
     const cx = Math.floor(e[12] / TILE), cz = Math.floor(e[14] / TILE), key = `${cx},${cz}`;
     let tile = this.tiles.get(key);
     if (!tile) {
-      tile = { entries: new Set(), dirty: false, group: new THREE.Group(), seen: { far: false }, cx, cz };
+      tile = { entries: new Set(), dirty: false, group: new THREE.Group(), seen: { far: false, leaves: false }, cx, cz };
       this.parent.add(tile.group);
       this.tiles.set(key, tile);
     }
@@ -122,7 +131,8 @@ export class Statics {
     for (const t of this.tiles.values()) {
       const x0 = t.cx * TILE, z0 = t.cz * TILE;
       const dx = Math.max(x0 - cam.x, 0, cam.x - x0 - TILE), dz = Math.max(z0 - cam.z, 0, cam.z - z0 - TILE);
-      t.seen.far = Math.hypot(dx, dz) > LOD_D;
+      const d = Math.hypot(dx, dz);
+      t.seen.far = d > LOD_D; t.seen.leaves = d > LEAF_D;
     }
   }
 
@@ -207,11 +217,11 @@ export class Statics {
       if (!geo) continue;
       geo.computeBoundingSphere();
       const ranges: Ranges = { near: [0, f + y + g], shadow: [f, y + g + l], far: [f + y, g + l] };
-      const mesh = new THREE.Mesh(geo, mergedMat(b.flat, b.side, b.kind)), seen = t.seen;
+      const mesh = new THREE.Mesh(geo, mergedMat(b.flat, b.side, b.kind)), seen = t.seen, far = b.kind === 'leaves' ? 'leaves' : 'far';
       mesh.castShadow = b.cast;
       mesh.receiveShadow = true;
-      mesh.onBeforeRender = () => geo.setDrawRange(...(seen.far ? ranges.far : ranges.near));
-      mesh.onBeforeShadow = () => geo.setDrawRange(...(seen.far ? ranges.far : ranges.shadow));
+      mesh.onBeforeRender = () => geo.setDrawRange(...(seen[far] ? ranges.far : ranges.near));
+      mesh.onBeforeShadow = () => geo.setDrawRange(...(seen[far] ? ranges.far : ranges.shadow));
       t.group.add(mesh);
     }
   }

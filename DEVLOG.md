@@ -727,3 +727,36 @@ Agreed with the user: people start from a ready-made body instead of being sculp
 - Everybody made from one model has the same face, apart from nose, jaw and brow. More shapes in `people.py` would fix it, at about 2.5 MB per model.
 - The four people files grew from 7.2 MB to 9.7 MB together.
 - `15-birds` failed once in six runs (one bad first row) and `23-cost` once in six, before the bodies were thinned: both depend on chance.
+
+
+## 2026-12-13 (later still): Trees with real branches
+
+### Trees and bushes (`art/foliage.py`, `src/foliage.ts`, `leaves` in `src/surface.ts`)
+- Twigs are modelled needle by needle and leaf by leaf, then rendered by Blender to one picture (brightness, which way each leaf faces, coverage).
+  A tree is a wooden skeleton with bent cards of that picture on its twigs. The light version keeps the same skeleton and fewer, larger cards.
+- Each plant is now two props, `pine0_hi` and `pine0_hi_leaf`. Use `plant` (in `models.ts` and `scatterWilds`) so that both are placed.
+- The picture is stored as two opaque squares, because decoding clear pixels loses their colour. Smaller sizes are made in `setLeafPicture` and
+  keep the same share of leaf, or trees go bald far away.
+- Leaves move in the wind (`SWAY_GLSL`). Their shadows do not.
+- Leaves within about 4 m of the camera clear away while you play, since it is often inside a crown now.
+- Trees are taller: conifers 8 to 10 m and broadleaves 6 to 7 m before scaling (both were about 5 to 6). Trees against the city wall are cut back (`World.lop`).
+
+### Cost (M4, 2880x1620, old code and new in turn)
+- Nearly the same: deep in the forest 16.4 ms a frame where it was 15.6, the camp 12.8 (13.2), the wilds 11.2 (11.9). The city gate went from 2.63 to
+  about 2 million triangles (it had gone over its budget of 2.6).
+- What costs is leaves lying over each other, not shading or shadows: drawing their depth first, plainer light and cheaper shadows saved nothing.
+  Fewer cards did. Leaves go to their light version at 28 m, everything else still at 44 (`LEAF_D`).
+- `props.glb` grew from 1.8 to 3.4 MB; most of that is the picture.
+
+### Checked
+- `31-trees` is new: each kind near and far, the forest at four hours, and frame times on the real graphics card.
+
+### Known problems
+- `16-archive` failed once in eight runs (the scribe said nothing), then passed six in a row on the old code and the new: chance, as before.
+- `04-nightfall` failed about one run in seven when the wolf had already taken somebody; the check now allows for it. `15-birds` still fails one in ten.
+- Boughs can still reach into a house that stands close to a conifer.
+- The change from light to full trees is still a switch, not a fade. Nobody has watched it in motion.
+
+### Next steps
+1. Hair and beards, with the same cut-out method.
+2. The one-frame limb snap, then motion capture for fights (ask first: it is ready-made animation).

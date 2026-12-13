@@ -16,6 +16,8 @@ import { detail, LAYER, SLOPE } from './textures';
 
 /** `scenery` works its surface out from the painted colour: merged tiles hold bark, leaves, stone and clay in one mesh. */
 export type Kind = 'scenery' | 'ground' | 'skin' | 'hair' | 'fur' | 'pelt' | 'hide' | 'cloth' | 'bone' | 'eye' | 'stone' | 'blade' | 'plain'
+  /** Cards cut out of the picture of twigs (foliage.ts). */
+  | 'leaves'
   /** A whole person in one mesh (bodies.ts): each vertex says which part it belongs to. */
   | 'body';
 
@@ -31,7 +33,7 @@ interface Spec {
   /** Strands run along the body instead of down it. */
   along?: boolean;
 }
-const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body'>, Spec> = {
+const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body' | 'leaves'>, Spec> = {
   skin: { layer: 'skin', scale: 6, bump: 0.15, tone: 0.75, spec: 0.22, gloss: 14, wrap: [0.2, 0.11, 0.08] },
   hair: { layer: 'fur', scale: 5.5, bump: 1.1, tone: 1, spec: 0.13, gloss: 22, wrap: [0.15, 0.12, 0.1] },
   fur: { layer: 'fur', scale: 2.6, bump: 1, tone: 1, spec: 0.04, gloss: 8, wrap: [0.2, 0.18, 0.15] },
@@ -46,7 +48,7 @@ const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body'>, Spec> = {
 };
 
 /** What each part of a body is made of, by the name of its material. */
-export const SKINS: Record<string, Exclude<Kind, 'scenery' | 'ground' | 'body'>> = {
+export const SKINS: Record<string, Exclude<Kind, 'scenery' | 'ground' | 'body' | 'leaves'>> = {
   skin: 'skin', hair: 'hair', fur: 'fur', cloak: 'hide', coat: 'cloth', pants: 'cloth', boot: 'hide', pack: 'cloth',
   deer: 'pelt', wolf: 'pelt', cat: 'pelt', mammoth: 'fur', antler: 'bone', tusk: 'bone', fang: 'bone', eye: 'eye', deyes: 'eye',
 };
@@ -152,6 +154,25 @@ const SCENERY_GLSL = /* glsl */ `
   }
 `;
 
+/** Leaves on a tree: `leafTx` is the picture (foliage.ts), already cut out. The card is lit as part of the crown, each leaf a little its own way. */
+const LEAVES_GLSL = /* glsl */ `
+  float bump = 0.0, tone = leafTx.r * 2.0;
+  Tex t = Tex(vec3(0.0), 1.0, 0.5);
+  normal *= faceDirection; // the crown has one outside, whichever side of a card you see
+  {
+    vec3 ex = dFdx(-vViewPosition), ey = dFdy(-vViewPosition);
+    vec2 ux = dFdx(vMapUv), uy = dFdy(vMapUv);
+    float turn = sign(ux.x * uy.y - uy.x * ux.y);
+    vec3 across = (ex * uy.y - ey * ux.y) * turn, down = (ey * ux.x - ex * uy.x) * turn;
+    vec2 tilt = leafTx.gb * 2.0 - 1.0;
+    normal = normalize(normal + (normalize(across + 1e-9) * tilt.x - normalize(down + 1e-9) * tilt.y) * 0.55);
+  }
+  // No two trees quite match, and young leaves at the tips are yellower.
+  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * vec3(1.12, 1.0, 0.62), diffuseColor.rgb, 0.75) * (0.82 + 0.36 * snowNoise(P.xz * 0.19 + 7.0));
+  diffuseColor.rgb *= mix(vec3(0.94, 0.98, 1.1), vec3(1.12, 1.05, 0.78), smoothstep(0.3, 0.75, leafTx.r));
+  sThrough = 0.75; sSpec = 0.07; sGloss = 14.0;
+`;
+
 const GROUND_GLSL = /* glsl */ `
   // Each kind of ground at two sizes (the second hides the repeats), laid over each other by height, so grass thins out
   // into the dirt blade by blade and stones stand up through it.
@@ -253,6 +274,16 @@ uniform sampler2D uSkin;
   };
 })();
 
+/** The way leaves move. */
+const SWAY_GLSL = /* glsl */ `{
+          // Boughs rock slowly, the tips of the cards shiver. The trunk end of a card stays where it is.
+          vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+          float loose = fract(uv.x < 0.5 ? 1.0 - uv.y : 1.0 - uv.y * 2.0);
+          float gust = 0.45 + 0.55 * sin(uTime * 0.55 - wp.x * 0.05 - wp.z * 0.03);
+          transformed += (vec3(0.04, 0.0, 0.02) * sin(uTime * 1.1 + wp.x * 0.6 + wp.y * 0.3)
+            + vec3(0.02, 0.03, 0.02) * sin(uTime * vec3(3.1, 2.7, 3.7) + wp.zxy * 2.3)) * loose * (0.4 + gust);
+        }`;
+
 /** Patch a Lambert material. `moves`: it is on something that moves or is posed, so its pattern travels with it. */
 export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', moves = false): T {
   m.onBeforeCompile = (sh) => {
@@ -261,10 +292,13 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vP; varying vec3 vNg; varying vec3 vWorldP; varying float vSnowUp;
+        ${kind === 'leaves' ? 'uniform float uTime;' : ''}
         ${kind === 'ground' ? 'attribute vec3 ground; varying vec3 vGround;' : ''}
         ${kind === 'body' ? `attribute float part; attribute vec2 skinUv; flat varying float vPart; varying vec2 vSkinUv; uniform vec3 uTint[${BODY_PARTS.length}];` : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
         ${kind === 'body' ? 'vPart = part; vSkinUv = skinUv; vColor.rgb *= uTint[int(part + 0.5)];' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        ${kind === 'leaves' ? SWAY_GLSL : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         {
           vec4 sp = vec4(transformed, 1.0);
@@ -285,9 +319,12 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
       .replace('#include <common>', `#include <common>
         varying vec3 vP; varying vec3 vNg; varying vec3 vWorldP; varying float vSnowUp;
         ${kind === 'ground' ? 'varying vec3 vGround;' : ''}
-        ${kind === 'scenery' ? CLEAR_GLSL : ''}
+        ${kind === 'scenery' || kind === 'leaves' ? CLEAR_GLSL : ''}
         ${AIR_GLSL}${SNOW_GLSL}${DETAIL_GLSL}${kind === 'body' ? BODY_GLSL.table : ''}`)
       .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${LIGHT_GLSL}`)
+      .replace('#include <map_fragment>', kind === 'leaves' ? `
+        vec4 leafTx = texture2D(map, vMapUv);
+        diffuseColor.a = leafTx.a;` : '#include <map_fragment>')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 P = vP, Ng = normalize(vNg), col = diffuseColor.rgb;
@@ -295,7 +332,11 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
             Ng = normalize(cross(dFdx(vP), dFdy(vP)));
           #endif
           float snow = ${moves ? '0.0' : 'snowCover(vWorldP, vSnowUp)'}; // it settles on the land, not on people
-          ${kind === 'scenery' ? SCENERY_GLSL : kind === 'ground' ? GROUND_GLSL : kind === 'body' ? BODY_GLSL.use : specGlsl(SPECS[kind], THROUGH[kind])}
+          ${kind === 'scenery' ? SCENERY_GLSL : kind === 'leaves' ? LEAVES_GLSL : kind === 'ground' ? GROUND_GLSL : kind === 'body' ? BODY_GLSL.use : specGlsl(SPECS[kind], THROUGH[kind])}
+          ${kind === 'leaves' ? `
+          // The camera is often inside a crown: leaves between it and you go, and so does anything close enough to fill the picture.
+          float close = min(uYou.w, 1.0) * 1.02 * (1.0 - smoothstep(3.2, 5.5, distance(vWorldP, cameraPosition)));
+          if (max(close, inTheWay(vWorldP)) > speckle(gl_FragCoord.xy)) discard;` : ''}
           ${kind === 'scenery' ? `
           // Trunks, crowns and eaves between the camera and you are cut away. Their shadows stay.
           if (layer != ${f(LAYER.rock)} && inTheWay(vWorldP) > speckle(gl_FragCoord.xy)) discard;
