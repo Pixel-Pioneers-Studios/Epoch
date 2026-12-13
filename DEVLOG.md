@@ -701,3 +701,29 @@ The rest of the list from the second comparison with God of War.
 - A raider's limb can still turn about 30 degrees in a frame when struck; at 30 fps a fast punch is reported too.
 - `26-pack` is partly chance: once in six runs one scripted fight ended sooner than it should.
 - The frame rate has only been budgeted (triangles and draws), not measured on a real screen. Nobody has listened to the rain or thunder.
+
+
+## 2026-12-13 (later): A real human body
+
+Agreed with the user: people start from a ready-made body instead of being sculpted by script. Everything else is still a scripted Blender build.
+
+### People (`art/human.py`, `art/makehuman/`, `art/build_people.py`)
+- MakeHuman's base mesh, shapes, weights and skins, all CC0 (sources in `art/makehuman/README.md`). Who they are is in `people.py`.
+- `Human` shapes it and poses it onto our own skeleton (arms down, joints where `human_joints` says), so no animation changed. Jaw, lids and fingers use
+  MakeHuman's weights; mouth corners, brows and nose are ours.
+- Clothes are strokes round that body (`Human.region`). Hair, beard, brows and lashes grow from it.
+- About as many triangles as before: the body has 18,600 (was 20,000), thinned only where clothes hide it.
+
+### Skin (`src/surface.ts`, `src/bodies.ts`)
+- Skin has a texture, inside each person's GLB, evened out round 0.5 so that any tone can be laid over it. `SKIN_MID` must match in both places.
+- Less red light in the shade (`wrap`): it showed as patches on a real forehead.
+
+### Also
+- Brow movements are about half what they were; on a realistic face the old ones were a cartoon.
+- Spear, stick and digging stick were 7 to 10 cm thick. They are now 3 to 5, and sit inside the fist.
+
+### Known problems
+- Hair is now the weakest part: locks like clay, with a hard edge along the forehead.
+- Everybody made from one model has the same face, apart from nose, jaw and brow. More shapes in `people.py` would fix it, at about 2.5 MB per model.
+- The four people files grew from 7.2 MB to 9.7 MB together.
+- `15-birds` failed once in six runs (one bad first row) and `23-cost` once in six, before the bodies were thinned: both depend on chance.

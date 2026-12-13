@@ -2,14 +2,13 @@
 
     blender -b --factory-startup -P art/build_people.py -- public/models [preview_dir] [traveler,traveler_hide,tribe_m,tribe_f]
 
-The body is sculpted with signed distance fields (sdf.py), so a face has lids, lips and nostrils with real edges, and
-hands have fingers. Clothes are the same sculpt grown outward, so they fit. Hair and beards are grown lock by lock from
-the scalp. Animals, and the helpers shared with them, are in build_models.py.
+The body is a ready-made one (human.py, art/makehuman): shaped, posed onto our skeleton, with its own skin weights and a
+skin texture. Clothes are strokes (sdf.py) round that body, grown outward, so they fit. Hair and beards are grown lock by
+lock from the scalp. Animals, and the helpers shared with them, are in build_models.py.
 
 The face moves: besides the body's bones there are `jaw`, `lid`, `eye`, `brow` and `corner` (of the mouth), each turning
 about a point inside the head, and `fingers` and `tips` that close a hand. `nose` and `jaw` are also scaled a little per
-person in the game, so a tribe is not one face eight times. The mouth is sculpted slightly open and then closed
-(`close_mouth`), so the lips are truly two lips.
+person in the game, so a tribe is not one face eight times.
 
 Axes as in build_models.py: Z up, faces look along -Y, +X is the character's own left and the bones' `.R`.
 """
@@ -24,15 +23,12 @@ from build_models import (OUT, PREVIEW, ONLY, reset, srgb, apply_mods, smooth, c
                           set_mat, paint, bake_ao, armature, skin, skin_from, export, preview, join,
                           human_joints, human_bones, mirror)
 from sdf import Sdf
+from human import Human
 
-EYE = Vector((0.0315, -0.0735, 1.781))
-EYE_R = 0.0122
-MOUTH = Vector((0.0, -0.095, 1.7135))      # middle of the line between the lips
-CORNER = Vector((0.0245, -0.083, 1.7135))
-TMJ = Vector((0.0, 0.004, 1.752))          # the jaw's hinge
 BLUE = (0.10, 0.15, 0.17)                    # the traveler's eyes
-GAP = 0.035                                 # radians the jaw is open as sculpted
-OPEN_W, OPEN_U, OPEN_L = 0.0148, 0.0050, 0.0038   # the eye's opening: half width, height above and below
+H = None                                    # the Human being built, and the landmarks of its face (be)
+EYE = MOUTH = CORNER = TMJ = NOSE = Vector()
+EYE_R = 0.0
 
 
 def ss(a, b, x):
@@ -40,145 +36,27 @@ def ss(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-# ------------------------------------------------------------------ the figure
-
-def torso(S, f):
-    S.ell((0, 0.008, 1.33), (0.140 if f else 0.162, 0.100 if f else 0.112, 0.190), k=0)                           # ribcage
-    S.cone((0.0, 0.012, 1.462), (0.135 if f else 0.152, 0.018, 1.484), 0.074, 0.056, k=0.06)                        # shoulder girdle
-    S.ell((0, 0.002, 1.11), (0.118 if f else 0.134, 0.086 if f else 0.095, 0.14), k=0.07)                          # waist
-    S.ell((0, 0.01, 0.965), (0.168 if f else 0.155, 0.112, 0.10), k=0.07)                                          # pelvis
-    S.ell((0.072, 0.056, 0.905), (0.084 if f else 0.076, 0.074, 0.088), k=0.04)                                     # seat
-    S.ell((0.118 if f else 0.134, 0.04, 1.33), (0.034, 0.058, 0.13), k=0.05)                                      # lats
-    S.cone((0.016, 0.050, 1.625), (0.140, 0.030, 1.520), 0.016, 0.028, k=0.045)                                       # trapezius
-    if f:
-        S.ell((0.066, -0.088, 1.352), (0.054, 0.05, 0.055), k=0.022)
-    else:
-        S.ell((0.074, -0.082, 1.402), (0.080, 0.030, 0.056), k=0.032, axis=(0.12, -0.12, 1))                       # pecs
-        for z, w in ((1.235, 0.03), (1.175, 0.029), (1.112, 0.028)):
-            S.ell((0.031, -0.092, z), (w, 0.016, 0.027), k=0.013)                                                   # stomach
-        S.cone((0.0, -0.126, 1.30), (0.0, -0.122, 1.44), 0.005, k=0.03, neg=True)                                   # breastbone
-    S.cone((0.0, 0.136, 1.0), (0.0, 0.138, 1.48), 0.012, k=0.05, neg=True)                                        # the hollow of the spine
-    S.ell((0, -0.103, 1.065), (0.005, 0.01, 0.007), k=0.012, neg=True)                                            # navel
-    S.cone((0.016, -0.062, 1.503), (0.145 if f else 0.16, -0.014, 1.532), 0.0075, 0.009, k=0.022)                  # collarbones
-    S.ell((0, -0.074, 1.508), (0.012, 0.016, 0.012), k=0.02, neg=True)                                            # the notch between them
+def be(who, f):
+    global H, EYE, MOUTH, CORNER, TMJ, NOSE, EYE_R
+    H = Human(who, human_joints(f))
+    EYE, MOUTH, TMJ, NOSE, EYE_R = H.EYE, H.MOUTH, H.TMJ, H.NOSE, H.EYE_R
+    CORNER = MOUTH + Vector((0.0245, 0.011, -0.0005))
 
 
-def neck(S, f):
-    r = 0.045 if f else 0.053
-    S.cone((0, 0.030, 1.49), (0, 0.020, 1.70), r + 0.006, r, k=0.035)
-    S.cone((0.06, 0.028, 1.735), (0.016, -0.048, 1.512), 0.0105, 0.0095, k=0.028)                                  # the cord from ear to breastbone
-    if not f:
-        S.ell((0, -0.037, 1.615), (0.009, 0.010, 0.014), k=0.02)                                                   # Adam's apple
+def torso(S, f): H.region("torso").onto(S, k=0)
+def legs(S, f): H.region("legs").onto(S, k=0.03)
+def arms(S, f, hands=True): H.region("arms" if hands else "sleeves").onto(S, k=0.03)
+def figure(): return H.region("all").onto(Sdf(), k=0)
 
 
-def head(S, f, tribe, mouth=True):
-    """Every number here is a landmark on a 23 cm head: eyes at mid-height, an eye's width between the eyes."""
-    wide = 1.0 if not f else 0.95
-    S.ell((0, 0.018, 1.806), (0.077 * wide, 0.096, 0.089), k=0.03)                                                # braincase
-    S.ell((0, -0.026, 1.825), (0.063, 0.063, 0.056 if not tribe else 0.05), k=0.03)                              # forehead
-    S.ell((0, -0.022, 1.748), (0.059 * wide, 0.062, 0.076), k=0.03)                                               # face
-    S.cone((0.056 * wide, 0.002, 1.722), (0.013, -0.074, 1.679), 0.0165, 0.0155, k=0.028)                          # jawbone
-    S.ell((0, -0.079 if not tribe else -0.075, 1.677), (0.020 if not f else 0.015, 0.016, 0.0135), k=0.016)     # chin
-    S.cone((0.069 * wide, -0.016, 1.762), (0.044, -0.070, 1.752), 0.010, 0.0125, k=0.024)                          # cheekbone
-    S.ell((0.037, -0.071, 1.737), (0.018, 0.013, 0.018), k=0.022)                                                  # the front of the cheek
-    S.ell((0.07, -0.03, 1.80), (0.012, 0.028, 0.026), k=0.03, neg=True)                                           # temple
-    b = 0.0118 if tribe and not f else 0.0088 if not f else 0.007
-    S.rope([(0.007, -0.0885, 1.797), (0.028, -0.0885, 1.8035), (0.053, -0.066, 1.800)], [b, b, b * 0.8], k=0.016)    # brow
-    S.ell((0.0315, -0.100, 1.782), (0.0195, 0.016, 0.0125), k=0.013, neg=True)                                    # sockets
-    # nose
-    n = (1.0 if f else 1.16) if tribe else 1.0
-    S.rope([(0, -0.085, 1.796), (0, -0.0975, 1.772), (0, -0.109, 1.749)], [0.0068 * n, 0.0072 * n, 0.0088 * n], k=0.011)
-    S.ell((0, -0.1105, 1.7455), (0.0108 * n, 0.0105, 0.0092), k=0.007)
-    S.ell((0.0122 * n, -0.098, 1.7415), (0.0070 * n, 0.0112, 0.0075), k=0.006)
-    S.ell((0.0062 * n, -0.1065, 1.7345), (0.0034, 0.0052, 0.0042), k=0.003, neg=True)
-    S.cone((0.0215 * n, -0.0915, 1.7445), (0.033, -0.0800, 1.720), 0.0012, 0.0010, k=0.010, neg=True)              # the fold from nose to mouth
-    # mouth
-    S.ell((0, -0.068, 1.7135), (0.034, 0.0265, 0.026), k=0.016)
-    S.cone((0.0042, -0.0945, 1.733), (0.0042, -0.0965, 1.7235), 0.0022, 0.0026, k=0.006)                          # philtrum
-    full = 1.0 if f else 0.86
-    S.rope([(0, -0.0945, 1.7196), (0.0065, -0.0948, 1.7202), (0.0235, -0.0835, 1.7150)], [0.0050 * full, 0.0053 * full, 0.0022], k=0.0045)
-    S.rope([(0, -0.0935, 1.7070), (0.011, -0.0925, 1.7074), (0.0225, -0.0835, 1.7118)], [0.0062 * full, 0.0058 * full, 0.0024], k=0.0045)
-    S.ell((0, -0.0975, 1.6955), (0.0135, 0.006, 0.0042), k=0.011, neg=True)                                       # under the lip
-    if mouth:
-        S.ell((0, -0.080, 1.7135), (0.0245, 0.030, 0.0021), k=0.0012, neg=True)
-        S.ell((0, -0.066, 1.7135), (0.0215, 0.0215, 0.011), k=0.004, neg=True)                                    # room for teeth
-    # lids: a ball around the eye with an almond cut out of it
-    S.ell(tuple(EYE), (EYE_R + 0.0023,) * 3, k=0.006)
-    if mouth:
-        ru, rl = (OPEN_W ** 2 + OPEN_U ** 2) / (2 * OPEN_U), (OPEN_W ** 2 + OPEN_L ** 2) / (2 * OPEN_L)
-        def almond(x, y, z):
-            dx, dz = x - EYE.x, z - EYE.z - (x - EYE.x) * 0.07
-            d = np.maximum(np.hypot(dx, dz - OPEN_U + ru) - ru, np.hypot(dx, dz + OPEN_L - rl) - rl)
-            return np.maximum(d, y - (EYE.y - 0.001))
-        S.add(almond, (EYE.x - 0.016, EYE.y - 0.03, EYE.z - 0.008), (EYE.x + 0.016, EYE.y, EYE.z + 0.008), k=0.0012, neg=True, one=False)
-    # ears
-    S.ell((0.079 * wide, 0.014, 1.768), (0.0065, 0.0185, 0.0305), k=0.006, axis=(0.18, 0.22, 1))
-    S.ell((0.0865 * wide, 0.011, 1.767), (0.0052, 0.0098, 0.0165), k=0.005, axis=(0.18, 0.22, 1), neg=True)
-    S.cone((0.079 * wide, -0.003, 1.762), (0.077 * wide, -0.001, 1.750), 0.0042, 0.0046, k=0.005)                 # the flap and lobe
+def top_of(P):
+    """Points as on the head the hair was drawn for: its landmarks moved onto this one's."""
+    return P - np.array([0, EYE.y + 0.0735, 0])
 
 
-def legs(S, f):
-    J = human_joints(f)
-    hip, kn, an = (Vector(J[q]) for q in ("hip", "kn", "an"))
-    g = 1.03 if f else 1.0
-    S.rope([hip + Vector((-0.004, 0.004, 0.02)), hip.lerp(kn, 0.4), kn], [0.089 * g, 0.074 * g, 0.051], k=0.035)
-    S.ell(hip.lerp(kn, 0.42) + Vector((0.018, -0.026, 0)), (0.048, 0.046, 0.15), k=0.03, axis=kn - hip)              # front of the thigh
-    S.ell(hip.lerp(kn, 0.80) + Vector((-0.026, -0.022, 0)), (0.026, 0.024, 0.048), k=0.025)                         # inner bulge over the knee
-    S.ell(hip.lerp(kn, 0.48) + Vector((-0.004, 0.034, 0)), (0.046, 0.038, 0.15), k=0.03, axis=kn - hip)              # back of the thigh
-    S.ell(kn + Vector((0, -0.036, 0.006)), (0.027, 0.019, 0.03), k=0.016)                                          # kneecap
-    S.rope([kn, kn.lerp(an, 0.35), an + Vector((0, 0, 0.02))], [0.048, 0.042, 0.029], k=0.02)
-    S.ell(kn.lerp(an, 0.30) + Vector((0.014, 0.030, 0)), (0.033, 0.034, 0.10), k=0.022, axis=an - kn)              # calf, outer and inner
-    S.ell(kn.lerp(an, 0.34) + Vector((-0.018, 0.028, 0)), (0.031, 0.034, 0.105), k=0.022, axis=an - kn)
-    S.ell(an + Vector((0.026, 0.004, 0.012)), (0.011, 0.013, 0.014), k=0.012)
-    S.ell(an + Vector((-0.026, 0.0, 0.016)), (0.011, 0.013, 0.014), k=0.012)
-    ax, ay, _ = an
-    S.cone((ax, ay + 0.028, 0.034), (ax + 0.004, ay - 0.135, 0.022), 0.034, 0.022, k=0.02)                         # foot
-    S.ell((ax, ay - 0.06, 0.045), (0.044, 0.095, 0.034), k=0.02)
-
-
-def arms(S, f, hands=True):
-    J = human_joints(f)
-    sh, el, wr, ha = (Vector(J[q]) for q in ("sh", "el", "wr", "hand"))
-    g = 0.84 if f else 1.0
-    t = dict(tag=1)
-    S.ell(sh + Vector((0.004, 0, -0.022)), (0.058 * g, 0.062 * g, 0.078), k=0.026, axis=(0.10, 0, 1), **t)         # deltoid
-    S.rope([sh, sh.lerp(el, 0.5), el], [0.046 * g, 0.041 * g, 0.034 * g], k=0.03, **t)
-    S.ell(sh.lerp(el, 0.56) + Vector((-0.004, -0.021, 0)), (0.030 * g, 0.027 * g, 0.082), k=0.018, axis=el - sh, **t)   # biceps
-    S.ell(sh.lerp(el, 0.45) + Vector((0.006, 0.022, 0)), (0.032 * g, 0.027 * g, 0.095), k=0.02, axis=el - sh, **t)      # triceps
-    S.ell(el + Vector((0.002, 0.018, 0)), (0.020, 0.019, 0.024), k=0.018, **t)                                    # elbow
-    S.rope([el, el.lerp(wr, 0.28), el.lerp(wr, 0.7), wr], [0.036 * g, 0.041 * g, 0.032 * g, 0.0255 * g], k=0.02, **t)
-    S.ell(el.lerp(wr, 0.26) + Vector((0.010, -0.014, 0)), (0.026 * g, 0.028 * g, 0.080), k=0.018, axis=wr - el, **t)
-    if not hands:
-        return
-    d = (ha - wr).normalized()
-    s = 0.93 if f else 1.0
-    at = lambda down, inward, fwd: wr + d * down * s + Vector((-inward * s, -fwd * s, 0))
-    S.cone(wr, at(0.02, 0, 0.002), 0.0250 * g, 0.0235 * g, k=0.014, **t)
-    fingers = [(0.030, 0.090, (0.043, 0.026, 0.021), 0.0090), (0.0098, 0.094, (0.047, 0.030, 0.022), 0.0092),
-               (-0.0103, 0.090, (0.043, 0.028, 0.021), 0.0087), (-0.0290, 0.081, (0.034, 0.021, 0.018), 0.0077)]
-    for fwd, down, _, r in fingers:                                                                                  # the palm, bone by bone
-        S.cone(at(0.012, 0.001, fwd * 0.5), at(down, 0.0, fwd), 0.0140 * s, (r + 0.0026) * s, k=0.012, **t)
-    S.ell(at(0.046, 0.012, 0.022), (0.013, 0.018, 0.028), k=0.014, axis=(0, 0.45, 1), **t)                            # heel of the thumb
-    S.ell(at(0.048, 0.010, -0.020), (0.010, 0.013, 0.030), k=0.014, **t)
-    for fwd, down, lens, r in fingers:
-        p, a = at(down - 0.004, 0.001, fwd), 0.16
-        for i, l in enumerate(lens):
-            a += (0.10, 0.30, 0.20)[i]
-            q = p + (d * math.cos(a) + Vector((-math.sin(a), -fwd * 0.9, 0))) * l * s
-            S.cone(p, q, (r - 0.0004 * i) * s, (r - 0.0004 * (i + 1) - (0.0008 if i == 2 else 0)) * s, k=0.0035, **t)
-            p = q
-    S.rope([at(0.018, 0.012, 0.024), at(0.056, 0.021, 0.047), at(0.086, 0.026, 0.056), at(0.110, 0.027, 0.058)],
-           [0.0140 * s, 0.0112 * s, 0.0098 * s, 0.0080 * s], k=0.006, **t)                                            # thumb
-
-
-def figure(f, tribe, mouth=True):
-    S = Sdf()
-    torso(S, f)
-    neck(S, f)
-    head(S, f, tribe, mouth)
-    legs(S, f)
-    arms(S, f)
-    return S
+def low_of(P):
+    """The same for the beard, which goes by the mouth."""
+    return P - np.array([0, MOUTH.y + 0.095, MOUTH.z - 1.7135])
 
 
 def points(ob):
@@ -197,233 +75,119 @@ def slim(ob, tris):
     return ob
 
 
-def thin(ob, faces, keep=None):
-    """Decimate to `faces`, holding on to more of them where `keep` (0..1 per vertex) is high."""
+def build_body(f, faces=18600):
+    """The body itself, thinned where clothes hide it: face and hands keep every point."""
+    ob = mesh_from(H.P.tolist(), H.F.tolist(), "body")
+    uv = ob.data.uv_layers.new(name="UVMap")
+    uv.data.foreach_set("uv", H.uv[H.FT].astype(np.float32).ravel())
+    W = H.weights()
+    W = {**W, **face_weights(H.P, W)}
+    for name, w in W.items():
+        g = ob.vertex_groups.new(name=name)
+        for i in np.nonzero(w > 0.01)[0]: g.add([int(i)], float(w[i]), "REPLACE")
     n = len(ob.data.polygons) * 2
-    if n <= faces:
-        return ob
-    if keep is None:
-        return slim(ob, faces)
+    hand = sum(W[k + e] for k in ("hand", "fingers", "tips") for e in (".L", ".R"))
+    keep = np.maximum(ss(1.56, 1.62, H.P[:, 2]), 0.9 * (hand > 0.4))
     g = ob.vertex_groups.new(name="thin")
-    for lv in np.unique(np.round(keep, 2)):
-        g.add(np.nonzero(np.round(keep, 2) == lv)[0].tolist(), float(1 - lv), "REPLACE")
+    for i in range(len(keep)): g.add([i], float(1 - keep[i]), "REPLACE")
     m = ob.modifiers.new("dec", "DECIMATE")
-    m.ratio = faces / n
-    m.vertex_group = "thin"
-    m.vertex_group_factor = 6.0
+    m.ratio, m.vertex_group, m.vertex_group_factor, m.use_symmetry = faces / n, "thin", 20.0, True
     apply_mods(ob)
-    ob.vertex_groups.clear()
-    return ob
-
-
-def build_body(f, tribe, faces=20000):
-    S = figure(f, tribe)
-    ha = human_joints(f)["hand"]
-    ob = S.build("body", res=0.0055, fine=[(0.0013, (0.0, 0.056), (-0.125, -0.055), (1.665, 1.812)),
-                                           (0.0016, (ha[0] - 0.05, ha[0] + 0.03), (-0.075, 0.045), (0.755, 0.93))])
-    P = points(ob)
-    front = ss(0.0, -0.05, P[:, 1]) * ss(1.64, 1.665, P[:, 2]) * ss(1.85, 1.815, P[:, 2])
-    r_eye = np.linalg.norm(np.abs(P * [1, 1, 1]) * [1, 1, 1] - [EYE.x, -EYE.y, EYE.z], axis=1)
-    r_mouth = np.linalg.norm((P - np.array(MOUTH)) / [1.5, 1, 1], axis=1)
-    fine = np.maximum(ss(0.026, 0.014, r_eye), ss(0.028, 0.014, r_mouth)) * front
-    hand = ss(0.95, 0.92, P[:, 2]) * (np.abs(P[:, 0]) > ha[0] - 0.06) * (P[:, 2] > 0.7)
-    thin(ob, faces, np.maximum.reduce([0.72 * front, 0.97 * fine, 0.55 * hand, 0.45 * ss(1.5, 1.6, P[:, 2])]))
-    ob.name = ob.data.name = "body"
-    close_mouth(ob)
+    ob.vertex_groups.remove(ob.vertex_groups["thin"])
     smooth(ob)
-    part = ob.data.attributes.new("armpart", "FLOAT", "POINT")
-    P = points(ob)
-    armF, coreF = Sdf(), Sdf()
-    arms(armF, f)
-    torso(coreF, f); legs(coreF, f)
-    part.data.foreach_set("value", (armF.near(P) < coreF.near(P)).astype(np.float32))
-    print("BODY", len(ob.data.vertices), "verts", len(ob.data.polygons), "faces; face", int((front > 0.5).sum()), "before thinning")
+    print("BODY", len(ob.data.vertices), "verts", sum(len(p.vertices) - 2 for p in ob.data.polygons), "tris")
     return ob
 
 
 # ------------------------------------------------------------------ what moves the face
 
-def jaw_weight(P):
-    """How much each point goes with the jaw: all of the lower lip and chin, none of the upper lip, shared in the cheeks."""
-    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
-    line = MOUTH.z + (y - MOUTH.y) * (TMJ.z - 0.006 - MOUTH.z) / (TMJ.y - MOUTH.y)
-    line = np.where(y < MOUTH.y + 0.02, MOUTH.z, line)
-    band = 0.0002 + 0.030 * ss(0.0225, 0.05, x) + 0.02 * ss(-0.072, -0.03, y)
-    w = np.clip((line - z) / band + 0.5 * (band > 0.004), 0, 1)
-    w = np.where(band > 0.004, ss(0, 1, w), w)
-    throat = ss(-0.048, 0.0, y - (1.70 - z) * 0.35)                                                                 # the neck stays
-    return w * np.where(z < 1.70, 1 - throat, 1 - 0.8 * ss(-0.03, 0.012, y)) * (z > 1.6)
-
-
-def turn(P, pivot, ang):
-    """Rotate about the x axis through `pivot`; positive lifts the front."""
-    c, s = math.cos(ang), math.sin(ang)
-    y, z = P[:, 1] - pivot.y, P[:, 2] - pivot.z
-    return np.stack([P[:, 0], pivot.y + y * c + z * s, pivot.z - y * s + z * c], 1)
-
-
-def close_mouth(ob):
-    """Bring the jaw up by the GAP it was sculpted open. Which lip a point belongs to can only be told while the mouth is
-    open, so that is remembered in `jaw`."""
-    P = points(ob)
-    w = jaw_weight(P)
-    ob.data.attributes.new("jaw", "FLOAT", "POINT").data.foreach_set("value", w.astype(np.float32))
-    w = w[:, None]
-    ob.data.vertices.foreach_set("co", (P * (1 - w) + turn(P, TMJ, GAP) * w).astype(np.float32).ravel())
-    ob.data.update()
-
-
-def jaw_of(ob):
-    a = np.empty(len(ob.data.vertices), np.float32)
-    ob.data.attributes["jaw"].data.foreach_get("value", a)
-    return a.astype(float)
-
-
-def face_weights(P, jw):
-    """{bone: weight} arrays for the face's bones, at points of the closed face. What is left over belongs to the head."""
+def face_weights(P, W):
+    """{bone: weights} for the face. The jaw and lids are MakeHuman's own; mouth corners, brows and nose are ours, taken
+    from what the head and jaw held."""
     out = {}
-    left = np.ones(len(P))
+    z = np.zeros(len(P))
     for sfx, s in (("L", -1), ("R", 1)):
         Q = P * [s, 1, 1]
         side = Q[:, 0] > 0
-        # corner of the mouth, and the cheek beside it
         d = np.linalg.norm((Q - np.array(CORNER)) / [1, 1.3, 1], axis=1)
         out[f"corner.{sfx}"] = 0.85 * ss(0.024, 0.003, d) * side
-        # upper lid: rolls about the middle of the eye; less toward the corners, where there is less to cover
-        e = Q - np.array(EYE)
-        r = np.linalg.norm(e, axis=1)
-        dz = e[:, 2] - e[:, 0] * 0.07
-        up = np.degrees(np.arctan2(dz, -e[:, 1]))
-        arc = np.clip(1 - (e[:, 0] / OPEN_W) ** 2, 0, 1)
-        out[f"lid.{sfx}"] = arc * ss(0.0235, 0.0165, r) * ss(64, 34, up) * (dz > 0.0004) * (e[:, 1] < -0.002) * side
-        # brow
-        b = np.hypot((Q[:, 0] - 0.031) / 0.034, (Q[:, 2] - 1.805) / np.where(Q[:, 2] > 1.805, 0.030, 0.012))
-        out[f"brow.{sfx}"] = 0.95 * ss(1.0, 0.25, b) * (Q[:, 1] < -0.03) * np.where(side, 1, 0) * ss(-0.002, 0.012, Q[:, 0])
-    out["nose"] = 0.9 * ss(0.024, 0.008, np.linalg.norm((P - [0, -0.105, 1.7465]) / [1.1, 1.2, 1.0], axis=1)) * (P[:, 2] > 1.7275)
-    for k in out:
-        left = left - out[k]
-    out["jaw"] = jw * np.clip(left, 0, 1)
+        mid = EYE.z + 0.021
+        b = np.hypot((Q[:, 0] - 0.031) / 0.034, (Q[:, 2] - mid) / np.where(Q[:, 2] > mid, 0.030, 0.012))
+        out[f"brow.{sfx}"] = 0.95 * ss(1.0, 0.25, b) * (Q[:, 1] < EYE.y + 0.03) * side * ss(-0.002, 0.012, Q[:, 0])
+        lid = W.get(f"lid.{sfx}", z)
+        out[f"lid.{sfx}"] = np.clip(lid / max(lid.max(), 1e-6) * 1.15, 0, 1) * side
+    out["nose"] = 0.9 * ss(0.024, 0.008, np.linalg.norm((P - [0, NOSE.y + 0.016, NOSE.z + 0.001]) / [1.1, 1.2, 1.0], axis=1)) * (P[:, 2] > NOSE.z - 0.018)
+    for k in ("lid.L", "lid.R"):
+        for q in out:
+            if not q.startswith("lid"): out[q] = out[q] * (1 - out[k])
+    took = np.clip(sum(out.values()), 0, 1)
+    held = {k: W.get(k, z) for k in ("head", "jaw", "spine")}
+    tot = np.maximum(sum(held.values()), 1e-6)
+    for k, w in held.items():
+        near = (P[:, 2] > 1.5) & (took > 0)
+        out[k] = np.where(near, w / tot * (1 - took), w)
     return out
 
 
 def face_bones(f):
-    b = [("jaw", tuple(TMJ), (0, -0.07, 1.69), "head"), ("nose", (0, -0.088, 1.768), (0, -0.11, 1.745), "head")]
+    b = [("jaw", tuple(TMJ), (0, MOUTH.y + 0.02, MOUTH.z - 0.02), "head"), ("nose", (0, NOSE.y + 0.033, NOSE.z + 0.022), (0, NOSE.y + 0.01, NOSE.z), "head")]
     J = human_joints(f)
-    wr, ha = Vector(J["wr"]), Vector(J["hand"])
-    d = (ha - wr).normalized()
+    at = lambda j: sum((Vector(H.head(f"finger{q}-{j}.L")) for q in (2, 3, 4, 5)), Vector()) / 4
+    k1, k2, k3 = at(1), at(2), at(3)
     for sfx, s in (("L", -1), ("R", 1)):
         m = lambda p: (p[0] * s, p[1], p[2])
         b += [(f"eye.{sfx}", m(EYE), m(EYE + Vector((0, -0.02, 0))), "head"),
               (f"lid.{sfx}", m(EYE), m(EYE + Vector((0, -0.02, 0.005))), "head"),
-              (f"brow.{sfx}", m((0.031, 0.0, 1.80)), m((0.031, -0.05, 1.80)), "head"),
-              (f"corner.{sfx}", m((0.0245, 0.0, 1.7135)), m((0.0245, -0.05, 1.7135)), "head"),
-              (f"fingers.{sfx}", m(wr + d * 0.088), m(wr + d * 0.13), f"hand.{sfx}"),
-              (f"tips.{sfx}", m(wr + d * 0.132 + Vector((-0.011, 0, 0))), m(wr + d * 0.17 + Vector((-0.02, 0, 0))), f"fingers.{sfx}")]
+              (f"brow.{sfx}", m((0.031, EYE.y + 0.075, 1.80)), m((0.031, EYE.y + 0.02, 1.80)), "head"),
+              (f"corner.{sfx}", m(CORNER + Vector((0, 0.083, 0))), m(CORNER + Vector((0, 0.03, 0))), "head"),
+              (f"fingers.{sfx}", m(k1), m(k2), f"hand.{sfx}"),
+              (f"tips.{sfx}", m(k2), m(k3 + (k3 - k2) * 0.5), f"fingers.{sfx}")]
     return b
 
 
-def hand_weights(P, f):
-    J = human_joints(f)
-    wr, ha = np.array(J["wr"]), np.array(J["hand"])
-    d = (ha - wr) / np.linalg.norm(ha - wr)
-    s = 0.93 if f else 1.0
-    out = {}
-    for sfx, sg in (("L", -1), ("R", 1)):
-        Q = P * [sg, 1, 1] - wr
-        down = Q @ d / s
-        near = (np.abs(Q[:, 0]) < 0.07) & (down > 0.06) & (down < 0.22)
-        thumb = (Q[:, 1] < -0.0405 * s) & (down < 0.135) & (Q[:, 0] < -0.010 * s)
-        pinky = ss(-0.01, 0.03, Q[:, 1]) * 0.008                                                                    # its knuckle sits higher
-        a = ss(0.080, 0.096, down + pinky) * near * ~thumb
-        t = ss(0.126, 0.140, down + pinky * 1.5) * near * ~thumb
-        out[f"tips.{sfx}"], out[f"fingers.{sfx}"] = t, a * (1 - t)
-    return out
-
-
-def regroup(ob, extra, host):
-    """Give the vertices of `ob` the weights in `extra`, taken from what their `host` bones held."""
-    tot = sum(extra.values())
-    hosts = {g.index for g in ob.vertex_groups if g.name.startswith(host)}
-    vs = ob.data.vertices
-    for i in np.nonzero(tot > 0.01)[0]:
-        for g in vs[i].groups:
-            if g.group in hosts:
-                g.weight *= max(0.0, 1 - tot[i])
-    for name, w in extra.items():
-        g = ob.vertex_groups.get(name) or ob.vertex_groups.new(name=name)
-        for i in np.nonzero(w > 0.01)[0]:
-            g.add([int(i)], float(w[i]), "REPLACE")
-
-
-def skin_body(ob, arm, bones, f):
-    skin(ob, arm, bones)
-    P = points(ob)
-    # The skull is one thing: no bending inside it, only in the neck.
-    up = ss(1.60, 1.672, P[:, 2])
-    hd, sp = ob.vertex_groups["head"], ob.vertex_groups["spine"]
-    for i in np.nonzero((P[:, 2] > 1.555) & (np.abs(P[:, 0]) < 0.12))[0]:
-        for g in list(ob.data.vertices[i].groups):
-            ob.vertex_groups[g.group].remove([int(i)])
-        if up[i] > 0.01: hd.add([int(i)], float(up[i]), "REPLACE")
-        if up[i] < 0.99: sp.add([int(i)], float(1 - up[i]), "REPLACE")
-    fw = face_weights(P, jaw_of(ob))
-    for k in fw:
-        fw[k] = fw[k] * (P[:, 2] > 1.62)
-    regroup(ob, fw, "head")
-    regroup(ob, hand_weights(P, f), "hand.")
+def skin_body(ob, arm):
+    ob.parent = arm
+    ob.modifiers.new("Armature", "ARMATURE").object = arm
 
 
 # ------------------------------------------------------------------ skin, eyes, teeth, brows
 
-def face_paint(ob, f, tribe, lashes=0.5, stubble=0.0):
-    """Skin is never one colour: blood near the surface in the nose, lips, cheeks, ears and knuckles, shadow round the
-    eyes, stubble on a jaw, dirt on people who sleep on the ground."""
-    flat = figure(f, tribe, mouth=False)
+def skin_mat(who, color):
+    """Skin: the photographed texture (art/makehuman/skin_*.jpg, evened out so any tone can be laid over it) times the paint."""
+    m = material("skin", color)
+    nt = m.node_tree
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "makehuman", f"skin_{who}.jpg"))
+    t.image.name = "skin_" + who
+    bsdf = nt.nodes["Principled BSDF"]
+    was = bsdf.inputs["Base Color"].links[0].from_socket
+    mix = nt.nodes.new("ShaderNodeVectorMath"); mix.operation = "MULTIPLY"
+    up = nt.nodes.new("ShaderNodeVectorMath"); up.operation = "SCALE"; up.inputs["Scale"].default_value = 1 / SKIN_MID
+    nt.links.new(t.outputs["Color"], up.inputs[0]); nt.links.new(up.outputs[0], mix.inputs[0]); nt.links.new(was, mix.inputs[1])
+    nt.links.new(mix.outputs[0], bsdf.inputs["Base Color"])
+    return m
+
+
+SKIN_MID = 0.5                              # an average patch of the texture (linear); src/surface.ts divides by the same
+
+
+def face_paint(ob, f, tribe, stubble=0.0):
+    """What the texture leaves out: the dark between the locks, stubble and beard, the inside of the mouth, dirt."""
     P = points(ob)
-    w = jaw_of(ob)[:, None]
-    back = P * (1 - w) + turn(P, TMJ, -GAP) * w                                                                    # as it was sculpted, mouth open
-    deep = -flat.near(back)
     C = np.ones((len(P), 3))
     def mix(a, col):
         a = np.clip(a, 0, 1)[:, None]
         C[:] = C * (1 - a) + np.array(col) * a
     ax = np.abs(P[:, 0])
-    blob = lambda c, r: ss(1, 0.2, np.sqrt(((ax - c[0]) / r[0]) ** 2 + ((P[:, 1] - c[1]) / r[1]) ** 2 + ((P[:, 2] - c[2]) / r[2]) ** 2))
-    n1 = np.array([noise.noise(Vector(p) * 22) for p in P]); n2 = np.array([noise.noise(Vector(p) * 70 + Vector((3, 1, 7))) for p in P])
-    C *= (1 + 0.10 * n1 + 0.05 * n2)[:, None]
-    red = (1.10, 0.74, 0.66)
-    mix(0.50 * blob((0.043, -0.072, 1.744), (0.028, 0.03, 0.022)), red)
-    mix(0.55 * blob((0, -0.112, 1.746), (0.018, 0.02, 0.014)), red)
-    mix(0.45 * blob((0.082, 0.012, 1.768), (0.014, 0.03, 0.04)), red)
-    mix(0.28 * blob((EYE.x, EYE.y - 0.012, EYE.z - 0.007), (0.021, 0.02, 0.012)), (0.80, 0.62, 0.60))                    # tired shade under the eye
-    mix(0.08 * blob((EYE.x, EYE.y - 0.010, EYE.z + 0.010), (0.022, 0.02, 0.010)), (0.80, 0.64, 0.58))
-    # lips: their edge is a line, not a blur
-    up = 1.7238 - 0.0011 * np.exp(-(ax / 0.0028) ** 2) - 0.0075 * (ax / 0.0245) ** 2
-    lo = 1.7015 + 0.0115 * (ax / 0.0245) ** 2
-    lip = ss(0.0010, -0.0006, back[:, 2] - up) * ss(-0.0010, 0.0006, back[:, 2] - lo) * ss(0.0255, 0.0235, ax) * (P[:, 1] < -0.070)
-    mix(0.85 * lip, (0.90, 0.42, 0.40) if f else (0.80, 0.52, 0.48))
+    n2 = np.array([noise.noise(Vector(p) * 70 + Vector((3, 1, 7))) for p in P])
     if stubble or (tribe and not f):
-        beard = beard_mask(P) * (1 - lip)
-        mix((stubble or 0.85) * beard * (0.8 + 0.5 * n2), (0.40, 0.36, 0.35) if stubble else (0.06, 0.045, 0.04))
-    scalp = ss(-0.006, 0.0, hairline(P)) * (P[:, 2] > 1.6)
-    mix(0.95 * scalp, (0.045, 0.036, 0.03))                                                                               # what shows between the locks
-    # lash lines
-    e = np.stack([ax - EYE.x, P[:, 1] - EYE.y, P[:, 2] - EYE.z - (ax - EYE.x) * 0.07], 1)
-    edge_u = OPEN_U * np.clip(1 - (e[:, 0] / OPEN_W) ** 2, 0, 1)
-    near = (np.abs(e[:, 0]) < OPEN_W + 0.001) & (e[:, 1] < -0.004)
-    mix(lashes * 1.5 * near * ss(0.0016, 0.0004, np.abs(e[:, 2] - edge_u)), (0.10, 0.07, 0.06))
-    edge_l = -OPEN_L * np.clip(1 - (e[:, 0] / OPEN_W) ** 2, 0, 1)
-    mix(lashes * 0.7 * near * ss(0.0012, 0.0003, np.abs(e[:, 2] - edge_l)), (0.35, 0.2, 0.17))
-    inside = (P[:, 2] > 1.69) & (P[:, 2] < 1.735) & (ax < 0.026) & (P[:, 1] > -0.1) & (P[:, 1] < -0.03)
-    mix(ss(0.0022, 0.0045, deep) * inside, (0.20, 0.045, 0.04))
-    socket = (np.linalg.norm(e, axis=1) < 0.0165) & (deep > 0.0016)
-    mix(0.8 * socket, (0.55, 0.22, 0.18))
-    mix(0.7 * ss(0.001, 0.003, deep) * (np.hypot(ax - 0.007, P[:, 2] - 1.7365) < 0.007), (0.25, 0.1, 0.08))           # nostrils
-    ha = human_joints(f)["hand"]
-    mix(0.35 * ss(0.9, 0.82, P[:, 2]) * (ax > ha[0] - 0.06) * (P[:, 2] > 0.7), (1.02, 0.80, 0.72))
+        mix((stubble or 0.7) * beard_mask(P) * (0.8 + 0.5 * n2), (0.42, 0.40, 0.40) if stubble else (0.10, 0.08, 0.07))
+    mix(0.9 * ss(-0.010, 0.002, hairline(P)) * (P[:, 2] > 1.6), (0.07, 0.055, 0.045))
+    inside = (np.abs(P[:, 2] - MOUTH.z) < 0.02) & (ax < 0.022) & (P[:, 1] < MOUTH.y + 0.07)
+    mix(ss(0.012, 0.020, P[:, 1] - MOUTH.y) * inside, (0.20, 0.045, 0.04))
     if tribe:
         dirt = np.clip(np.array([noise.noise(Vector(p) * 9 + Vector((5, 2, 1))) for p in P]) * 2.2 - 0.15, 0, 1)
-        low = 0.35 + 0.65 * ss(1.0, 0.2, P[:, 2]) + 0.3 * ss(1.0, 0.85, P[:, 2]) * (ax > 0.17)
+        low = 0.30 + 0.65 * ss(1.0, 0.2, P[:, 2]) + 0.3 * ss(1.0, 0.85, P[:, 2]) * (ax > 0.17)
         mix(0.5 * dirt * np.clip(low, 0, 1), (0.55, 0.47, 0.40))
     C = np.clip(C, 0, 1.2)
     a = ob.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
@@ -433,17 +197,19 @@ def face_paint(ob, f, tribe, lashes=0.5, stubble=0.0):
 
 def eyes(iris):
     """Balls with crisp irises: rings of vertices sit right at the edges of pupil and iris."""
-    rings = [(0.0, 0), (0.17, 0), (0.185, 1), (0.30, 1), (0.43, 1), (0.465, 2), (0.50, 2), (0.56, 3), (0.8, 3), (1.15, 4), (1.6, 4), (2.2, 4), (math.pi, 4)]
+    q = math.asin(0.0060 / EYE_R) / 0.50                                                                              # an iris is 12 mm across whatever the eye
+    rings = [(0.0, 0), (0.17, 0), (0.185, 1), (0.30, 1), (0.43, 1), (0.465, 2), (0.50, 2), (0.56, 3), (0.8, 3), (1.15, 4), (1.6, 4), (2.2, 4), (math.pi / q, 4)]
     iris = Vector(iris)
-    cols = [Vector((0.004, 0.004, 0.004)), iris, iris * 0.18, Vector((0.62, 0.58, 0.53)), Vector((0.46, 0.36, 0.32))]
-    out, N = [], 18
+    cols = [Vector((0.004, 0.004, 0.004)), iris, iris * 0.18, Vector((0.60, 0.56, 0.51)), Vector((0.44, 0.34, 0.30))]
+    out, N = [], 20
     for s in (-1, 1):
         vs, cs, fs = [], [], []
         for ri, (a, c) in enumerate(rings):
             for k in range(N):
                 t = k / N * math.tau
-                bulge = 1 + 0.045 * max(0, math.cos(min(1, a / 0.56) * math.pi / 2))                                 # cornea
-                vs.append((EYE.x * s + math.sin(a) * math.cos(t) * EYE_R, EYE.y - math.cos(a) * EYE_R * bulge, EYE.z + math.sin(a) * math.sin(t) * EYE_R))
+                bulge = 0.985 + 0.03 * max(0, math.cos(min(1, a / 0.56) * math.pi / 2))                              # cornea
+                r = EYE_R * bulge
+                vs.append((EYE.x * s + math.sin(a * q) * math.cos(t) * r, EYE.y - math.cos(a * q) * r, EYE.z + math.sin(a * q) * math.sin(t) * r))
                 v = cols[c]
                 if c == 1:
                     v = v * (1.0 + 0.35 * math.sin(k * 2.7) * (a > 0.2)) * (1.35 if a < 0.35 else 0.85)
@@ -466,26 +232,52 @@ def eyes(iris):
 
 
 def teeth():
-    out = []
-    for name, bone, z0, z1 in (("teeth_u", "head", 1.7240, 1.7150), ("teeth_l", "jaw", 1.7052, 1.7128)):
+    """Two plain rows, well inside the lips."""
+    out, m = [], MOUTH
+    for name, bone, z0, z1 in (("teeth_u", "head", m.z + 0.0115, m.z + 0.0012), ("teeth_l", "jaw", m.z - 0.0100, m.z - 0.0020)):
         vs, fs, n = [], [], 13
         for i in range(n):
             a = (i / (n - 1) - 0.5) * 2.5
-            x, y = 0.0195 * math.sin(a), -0.0835 + 0.0215 * (1 - math.cos(a))
+            x, y = 0.0165 * math.sin(a), m.y + 0.0165 + 0.0215 * (1 - math.cos(a)) + (0.0015 if bone == "jaw" else 0)
             k = 0.0 if i % 2 else 0.0005
             vs += [(x, y, z0), (x, y + k - 0.0004, z1), (x * 0.82, y + 0.006, z1), (x * 0.82, y + 0.006, z0)]
             if i:
                 b, d = (i - 1) * 4, i * 4
-                for j in range(4):
-                    fs.append((b + j, b + (j + 1) % 4, d + (j + 1) % 4, d + j))
+                for q in range(4):
+                    fs.append((b + q, b + (q + 1) % 4, d + (q + 1) % 4, d + q))
         ob = mesh_from(vs, fs, name)
         bm = bmesh.new(); bm.from_mesh(ob.data)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free()
         smooth(ob)
-        paint(ob, lambda co, n, z0=z0, z1=z1: (0.50, 0.42, 0.30) if abs(co.z - z1) < 0.002 else (0.38, 0.16, 0.13))
+        paint(ob, lambda co, n, z1=z1: (0.34, 0.28, 0.20) if abs(co.z - z1) < 0.002 else (0.24, 0.10, 0.08))
         set_mat(ob, material("eye", (1, 1, 1)))
         out.append((ob, bone))
     return out
+
+
+def lashes(f):
+    """MakeHuman's strips of lash, cut into separate hairs."""
+    rnd, vs, fs = random.Random(5), [], []
+    for g in [k for k in H.helper if "eyelashes" in k]:
+        Q = H.helper[g]
+        c = np.array(EYE) * [1 if Q[:, 0].mean() > 0 else -1, 1, 1]
+        far = np.linalg.norm(Q - c, axis=1)
+        for q in H.hf[g].tolist():
+            q = sorted(dict.fromkeys(q), key=lambda i: far[i])
+            if len(q) < 4: continue
+            a, b = Q[q[0]], Q[q[1]]
+            e, d = (Q[q[2]], Q[q[3]]) if np.linalg.norm(Q[q[2]] - a) < np.linalg.norm(Q[q[3]] - a) else (Q[q[3]], Q[q[2]])
+            for t in (0.2, 0.7):
+                r, tip = a + (b - a) * t, e + (d - e) * (t + rnd.uniform(-0.1, 0.1))
+                L = rnd.uniform(0.55, 0.85) * (1 if f else 0.8)
+                w = (b - a) * (0.16 if f else 0.11)
+                i = len(vs)
+                vs += [r - w, r + w, r + (tip - r) * L]; fs.append((i, i + 1, i + 2))
+    ob = mesh_from([tuple(v) for v in vs], fs, "lashes")
+    smooth(ob)
+    paint(ob, lambda co, n: (0.35, 0.35, 0.35))
+    set_mat(ob, bpy.data.materials["hair"])
+    return ob
 
 
 def brows(body, f, tribe, seed=2):
@@ -493,12 +285,12 @@ def brows(body, f, tribe, seed=2):
     bvh = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     rnd = random.Random(seed)
     vs, fs = [], []
-    n = 120 if tribe and not f else 70
+    n = 150 if tribe and not f else 120 if not f else 95
     for s in (-1, 1):
         for i in range(n):
             t = (i + rnd.random()) / n
-            x = 0.0105 + 0.043 * t
-            z = 1.8005 + 0.0062 * math.sin(min(1, t * 1.25) * math.pi * 0.62) - 0.007 * max(0, t - 0.6) + rnd.uniform(-1, 1) * (0.0042 if tribe and not f else 0.0030 if not f else 0.0022) * (1 - t * 0.75)
+            x = 0.0115 + 0.042 * t
+            z = EYE.z + BROW + 0.0062 * math.sin(min(1, t * 1.25) * math.pi * 0.62) - 0.007 * max(0, t - 0.6) + rnd.uniform(-1, 1) * (0.0044 if tribe and not f else 0.0036 if not f else 0.0026) * (1 - t * 0.75) * min(1, 0.5 + t * 4)
             hit = bvh.ray_cast(Vector((s * x, -0.3, z)), Vector((0, 1, 0)))
             if not hit[0]:
                 continue
@@ -506,22 +298,26 @@ def brows(body, f, tribe, seed=2):
             up = (1 - t) * 0.9 - 0.15
             d = Vector((s * (0.35 + t), 0, up)).normalized()
             d = (d - nor * d.dot(nor)).normalized()
-            L = (0.0100 if not f else 0.007) * rnd.uniform(0.8, 1.2)
-            side = nor.cross(d).normalized() * (0.0012 if not f else 0.0008) * rnd.uniform(0.8, 1.3)
+            L = (0.0095 if not f else 0.0075) * rnd.uniform(0.7, 1.2)
+            side = nor.cross(d).normalized() * (0.00036 if not f else 0.0003) * rnd.uniform(0.8, 1.3)
             b = len(vs)
-            vs += [p - nor * 0.0006 - side, p - nor * 0.0006 + side, p + nor * 0.0016 + d * L * 0.35, p + nor * 0.0004 + d * L]
+            vs += [p - nor * 0.0004 - side, p - nor * 0.0004 + side, p + nor * 0.0010 + d * L * 0.4, p + nor * 0.0003 + d * L]
             fs += [(b, b + 1, b + 2), (b + 1, b + 3, b + 2), (b + 3, b, b + 2)]
     ob = mesh_from(vs, fs, "brows")
     smooth(ob)
-    paint(ob, lambda co, n: (1, 1, 1))
+    paint(ob, lambda co, n: (1.5, 1.4, 1.3))
     set_mat(ob, bpy.data.materials["hair"])
-    return ob
+    return join([ob, lashes(f)], "brows")
+
+
+BROW = 0.0110                               # how far above the middle of the eye the brow's lower edge starts
 
 
 # ------------------------------------------------------------------ hair
 
 def hairline(P):
     """Positive where hair grows: a plane that runs from the forehead, round the temple and down behind the ear."""
+    P = top_of(P)
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     front = (z - 1.852) + (y + 0.075) * 0.9 - 0.10 * (x / 0.07) ** 2 * 0.06
     side = (y + 0.012) - 0.5 * np.maximum(0, z - 1.80) * -1.0                                                        # in front of the ear
@@ -531,6 +327,7 @@ def hairline(P):
 
 
 def beard_mask(P):
+    P = low_of(P)
     x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]
     top = 1.7245 + (y + 0.085) * 0.42 + 0.006 * ss(0.03, 0.045, x)                                                    # cheek line, rising to the ear
     cheeks = ss(0.004, -0.004, z - top)
@@ -568,23 +365,27 @@ def locks(S, body, roots, flow, length, r0, r1, rnd, steps=4, lift=0.008, k=0.00
 
 
 def roots_on(body, mask, count, rnd, gap):
-    """`count` points spread over the faces of `body` where mask > 0.5, no two closer than `gap`."""
+    """`count` points spread over `body` where mask > 0.5, no two closer than `gap`."""
     me = body.data
     P = points(body)
-    m = mask(P)
-    tris = [p for p in me.polygons if all(m[i] > 0.5 for i in p.vertices)]
-    areas = np.cumsum([p.area for p in tris])
-    out, kd = [], []
-    tries = 0
-    while len(out) < count and tries < count * 30:
-        tries += 1
-        p = tris[int(np.searchsorted(areas, rnd.random() * areas[-1]))]
-        a, b = rnd.random(), rnd.random()
-        if a + b > 1: a, b = 1 - a, 1 - b
-        v = [me.vertices[i].co for i in p.vertices[:3]]
-        q = v[0] + (v[1] - v[0]) * a + (v[2] - v[0]) * b
-        if all((q - r).length > gap for r in kd):
-            kd.append(q.copy()); out.append((tuple(q), tuple(p.normal)))
+    tris = np.array([t.vertices[:] for t in (me.calc_loop_triangles() or me.loop_triangles)])
+    tris = tris[(P[tris][:, :, 2] > 1.55).all(1)]
+    A, B, C = P[tris[:, 0]], P[tris[:, 1]], P[tris[:, 2]]
+    N = np.cross(B - A, C - A)
+    area = np.linalg.norm(N, axis=1)
+    rs = np.random.RandomState(rnd.randrange(1 << 30))
+    i = rs.choice(len(tris), count * 400, p=area / area.sum())
+    u, v = rs.rand(2, len(i))
+    over = u + v > 1
+    u, v = np.where(over, 1 - u, u)[:, None], np.where(over, 1 - v, v)[:, None]
+    Q = A[i] + (B[i] - A[i]) * u + (C[i] - A[i]) * v
+    ok = mask(Q) > 0.5
+    Q, M = Q[ok], (N[i] / np.maximum(area[i], 1e-12)[:, None])[ok]
+    keep = np.zeros((0, 3)); out = []
+    for q, n in zip(Q, M):
+        if len(out) >= count: break
+        if len(keep) and (((keep - q) ** 2).sum(1) < gap * gap).any(): continue
+        keep = np.vstack([keep, q]); out.append((tuple(q), tuple(n)))
     return out
 
 
@@ -710,15 +511,20 @@ def wrist_link(J):
     return [device, screen]
 
 
+def cap(S, thick):
+    """A close layer over the scalp, for the locks to grow out of."""
+    H.region("all").onto(S, k=0, grow=thick)
+    def edge(x, y, z):
+        X, Y, Z = np.broadcast_arrays(x, y, z)
+        return (-hairline(np.stack([X.ravel(), Y.ravel(), Z.ravel()], 1)) * 0.5).reshape(X.shape)
+    S.cut(edge, k=0.004)
+
+
 def short_hair(body, flesh):
     """The traveler's: cut short, swept back and to one side."""
     rnd = random.Random(11)
     S = Sdf()
-    S.ell((0, 0.020, 1.808), (0.0825, 0.1035, 0.0950), k=0)
-    S.ell((0, 0.045, 1.757), (0.076, 0.075, 0.062), k=0.03)
-    S.ell((0, -0.025, 1.826), (0.069, 0.0695, 0.060), k=0.02)
-    S.cut(lambda x, y, z: -((z - 1.846) + (y + 0.075) * 0.9 + 0 * x) * 0.75, k=0.003)
-    S.cut(lambda x, y, z: 1.705 - z + 0 * x + 0 * y, k=0.006)
+    cap(S, 0.0032)
     rt = roots_on(body, lambda P: (hairline(P) > -0.001).astype(float), 330, rnd, 0.0062)
     def flow(p, n, i):
         top = float(ss(1.80, 1.86, p.z))
@@ -735,16 +541,17 @@ def short_hair(body, flesh):
 def build_tribe(f, you=False):
     """`you`: the traveler, with the same face as in build_traveler, dressed in hides."""
     reset()
+    be("traveler" if you else "tribe_f" if f else "tribe_m", f)
     base = human_bones(f)
     bones = base + face_bones(f)
     J = human_joints(f)
     arm = armature(bones)
     tag = "traveler_hide" if you else "tribe_f" if f else "tribe_m"
-    flesh = figure(f, not you, mouth=False)
+    flesh = figure()
 
-    body = build_body(f, not you)
-    face_paint(body, f, not you, lashes=0.75 if f else 0.5, stubble=0.42 if you else 0.0)
-    set_mat(body, material("skin", srgb(0xb07a52)))
+    body = build_body(f)
+    face_paint(body, f, not you, stubble=0.34 if you else 0.0)
+    set_mat(body, skin_mat("traveler" if you else tag, srgb(0xd9a77c if you else 0xb07a52)))
     hair_mat = material("hair", srgb(0x2a1e16))
     ball = eyes(BLUE if you else (0.085, 0.036, 0.012))
     bite = teeth()
@@ -756,16 +563,13 @@ def build_tribe(f, you=False):
         # --- hair: never cut, pushed back from the face, hanging in locks
         rnd = random.Random(3 if f else 4)
         S = Sdf()
-        S.ell((0, 0.020, 1.806), (0.0845, 0.104, 0.0960), k=0)
-        S.ell((0, 0.045, 1.752), (0.076, 0.070, 0.066), k=0.03)
-        S.ell((0, -0.024, 1.826), (0.070, 0.0705, 0.060), k=0.02)                                                      # over the top of the forehead
-        S.cut(lambda x, y, z: -((z - 1.843) + (y + 0.075) * 0.9 + 0 * x) * 0.75, k=0.004)
+        cap(S, 0.0035)
         def flow(p, n, i):
-            away = Vector((p.x * 1.6, 0.10 if p.y < 0 else 0.22, 0)) * (1 if p.z > 1.74 else 0.15)
+            away = Vector((p.x * 1.6, 0.75 if p.y < -0.03 else 0.22, 0)) * (1 if p.z > 1.74 else 0.15)
             fall = Vector((0, 0.10, -0.7 - 0.5 * i))
             part = Vector((0.5 if p.x > 0 else -0.5, 0.55, 0.1)) * max(0.0, 1 - i * 0.6) * (1 if p.z > 1.83 else 0.2)
             return away + fall + part
-        rt = roots_on(body, lambda P: (hairline(P) > -0.001).astype(float), 330 if f else 290, rnd, 0.0065)
+        rt = roots_on(body, lambda P: (hairline(P) > np.where(P[:, 1] < -0.03, 0.006, -0.001)).astype(float), 330 if f else 290, rnd, 0.0065)
         def length(p):
             if f:
                 return 0.30 if p.y > 0.0 else 0.24
@@ -773,7 +577,7 @@ def build_tribe(f, you=False):
         locks(S, flesh, rt, flow, length, 0.0082, 0.0022, rnd, steps=7 if f else 6, lift=0.0075, k=0.003)
         hair = S.build("hair", res=0.0026)
         displace(hair, 0.0022, 130, stretch=(1, 1, 0.22), seed=2)
-        slim(hair, 11000 if f else 9500)
+        slim(hair, 11000 if f else 9700)
         smooth(hair)
         hair_tone(hair, 1)
     set_mat(hair, hair_mat)
@@ -781,10 +585,22 @@ def build_tribe(f, you=False):
     beard = None
     if not f and not you:
         S = Sdf()
-        rb = roots_on(body, lambda P: beard_mask(P) * (np.abs(P[:, 0]) < 0.09) * ((P[:, 2] < 1.712) | (np.abs(P[:, 0]) > 0.0045)), 520, rnd, 0.0030)
-        rb += roots_on(body, lambda P: ((np.abs(P[:, 0]) < 0.029) & (np.abs(P[:, 0]) > 0.0035) & (P[:, 2] > 1.7235) & (P[:, 2] < 1.7345) & (P[:, 1] < -0.078)).astype(float), 150, rnd, 0.0014)
-        bf = lambda p, n, i: Vector(((1.0 if p.x > 0 else -1.0) * (0.5 + 18 * abs(p.x)), 0.35, -0.35 - 0.15 * i)) if p.z > 1.7225 and p.y < -0.08 else Vector((p.x * 1.5, -0.25 + 0.1 * i, -1.0))
-        bl = lambda p: 0.013 if p.z > 1.722 and p.y < -0.085 else 0.020 + 0.022 * float(ss(1.73, 1.67, p.z))
+        def chin(P):
+            Q = low_of(P)
+            return beard_mask(P) * (np.abs(Q[:, 0]) < 0.09) * ((Q[:, 2] < 1.712) | (np.abs(Q[:, 0]) > 0.0045))
+        def lip(P):
+            x, y, z = np.abs(P[:, 0]), low_of(P)[:, 1], low_of(P)[:, 2]
+            return ((x < 0.027) & (x > 0.0025) & (z > 1.7235 - 0.10 * np.maximum(0, x - 0.012)) & (z < 1.7345 - 0.25 * np.maximum(0, x - 0.012)) & (y < -0.066)).astype(float)
+        off = Vector(low_of(np.zeros((1, 3)))[0])
+        rb = roots_on(body, chin, 520, rnd, 0.0030) + roots_on(body, lip, 220, rnd, 0.0013)
+        def bf(p, n, i):
+            q = p + off
+            if q.z > 1.7225 and q.y < -0.08:
+                return Vector(((1.0 if p.x > 0 else -1.0) * (0.5 + 18 * abs(p.x)), 0.35, -0.35 - 0.15 * i))
+            return Vector((p.x * 1.5, -0.25 + 0.1 * i, -1.0))
+        def bl(p):
+            q = p + off
+            return 0.013 if q.z > 1.722 and q.y < -0.085 else 0.020 + 0.022 * float(ss(1.73, 1.67, q.z))
         locks(S, flesh, rb, bf, bl, 0.0036, 0.0010, rnd, steps=3, lift=0.0022, k=0.0015)
         beard = S.build("beard", res=0.0014)
         slim(beard, 7000)
@@ -798,10 +614,11 @@ def build_tribe(f, you=False):
     if f:
         S = Sdf(0.016)
         torso(S, True)
+        legs(S, True)
         S.ell((0, 0.01, 0.82), (0.172, 0.130, 0.20), k=0.05)
         S.ell((0, 0.01, 0.68), (0.196, 0.155, 0.10), k=0.05)
         wrap = S.build("wrap", res=0.0065)
-        cut(wrap, (0, 0, 1.395), (0.38, 0, 1), ragged=0.010, freq=20, seed=3)
+        cut(wrap, (0, 0, 1.475), (0.10, 0, 1), ragged=0.008, freq=20, seed=3)
         cut(wrap, (0, 0, 0.62), (0, 0, -1), ragged=0.025, freq=14, seed=4)
         S = Sdf(0.017)
         torso(S, True)
@@ -809,7 +626,7 @@ def build_tribe(f, you=False):
         strap = S.build("strap", res=0.0065, box=((-0.23, -0.14, 1.30), (-0.03, 0.15, 1.60)))
         cut(strap, (-0.085, 0, 1.4), (1, 0, 0.12), ragged=0.006, freq=30)
         cut(strap, (-0.168, 0, 1.4), (-1, 0, -0.1), ragged=0.006, freq=30, seed=2)
-        cut(strap, (0, 0, 1.345), (0, 0, -1))
+        cut(strap, (0, 0, 1.43), (0, 0, -1))
         wrap = join([wrap, strap], "wrap")
     else:
         S = Sdf(0.022)
@@ -845,9 +662,10 @@ def build_tribe(f, you=False):
     set_mat(belt, cord_mat)
 
     # foot wraps
-    S = Sdf(0.010)
+    S = Sdf(0.015)
     legs(S, f)
-    fw = S.build("footwraps", res=0.0065, box=((-0.2, -0.2, -0.02), (0.2, 0.12, 0.23)))
+    S.cone((J["an"][0] + 0.004, J["an"][1] - 0.10, 0.030), (J["an"][0] + 0.006, J["an"][1] - 0.185, 0.026), 0.034, 0.030, k=0.02)      # over the toes
+    fw = S.build("footwraps", res=0.0065, box=((-0.24, -0.28, -0.03), (0.24, 0.16, 0.23)))
     cut(fw, (0, 0, 0.19), (0, 0, 1), ragged=0.01, freq=30)
     displace(fw, 0.004, 40, seed=4)
     slim(fw, 1400)
@@ -890,7 +708,7 @@ def build_tribe(f, you=False):
     bake_ao(cloak_hidden, rays=24, dist=0.22, strength=0.55)
     bake_ao([cloak])
 
-    skin_body(body, arm, base, f)
+    skin_body(body, arm)
     rig_face(ball + bite, arm, bones)
     skin_to_face(br, arm, bones, body)
     if beard: skin_to_face(beard, arm, bones, body)
@@ -942,15 +760,16 @@ def shots(tag, arm):
 def build_traveler():
     reset()
     f = False
+    be("traveler", f)
     base = human_bones(f)
     bones = base + face_bones(f)
     J = human_joints(f)
     arm = armature(bones)
-    flesh = figure(f, False, mouth=False)
+    flesh = figure()
 
-    body = build_body(f, False)
-    face_paint(body, f, False, stubble=0.42)
-    set_mat(body, material("skin", srgb(0xd9a77c)))
+    body = build_body(f)
+    face_paint(body, f, False, stubble=0.34)
+    set_mat(body, skin_mat("traveler", srgb(0xd9a77c)))
     hair_mat = material("hair", srgb(0x1c1a18))
     ball = eyes(BLUE)
     bite = teeth()
@@ -968,11 +787,12 @@ def build_traveler():
     # coat
     S = Sdf(0.016)
     torso(S, False)
+    legs(S, False)
     S.ell((0, 0.012, 0.82), (0.168, 0.126, 0.24), k=0.05)
     S.ell((0, 0.018, 0.56), (0.196, 0.150, 0.26), k=0.05)
     coat = S.build("coat", res=0.0065)
     cut(coat, (0, 0, 0.57), (0, 0, -1))
-    cut(coat, (0, 0.01, 1.575), (0, 0, 1), radius=0.085)
+    cut(coat, (0, 0.01, 1.548), (0, 0, 1), radius=0.076)
     S = Sdf(0.017)
     arms(S, False, hands=False)
     sleeves = S.build("sleeves", res=0.0065)
@@ -991,10 +811,11 @@ def build_traveler():
     push(coat, folds)
     sleeves.vertex_groups.new(name="sleeve").add(range(len(sleeves.data.vertices)), 1.0, "REPLACE")
     coat = join([coat, sleeves], "coat")
-    S = Sdf(0.013)
-    S.cone((0, 0.026, 1.49), (0, 0.016, 1.68), 0.092, 0.066, k=0)
-    collar = S.build("collar", res=0.006)
-    cut(collar, (0, 0, 1.640), (0, 0.45, 1))
+    S = Sdf(0.020)
+    H.region("all").onto(S, k=0)
+    S.cut(lambda x, y, z: np.hypot(x, y - 0.012) - 0.084 + 0 * z, k=0.004)                                              # round the neck, clear of the chin
+    collar = S.build("collar", res=0.005, box=((-0.15, -0.16, 1.48), (0.15, 0.16, 1.72)))
+    cut(collar, (0, 0, 1.640), (0, -0.22, 1))
     cut(collar, (0, 0, 1.505), (0, 0, -1))
     coat = join([coat, collar], "coat")
     slim(coat, 7500)
@@ -1010,7 +831,7 @@ def build_traveler():
     paint(belt, lambda co, n: (1, 1, 1))
     straps = []
     for s in (-1, 1):
-        pts = [((s * 0.1, -0.06, 1.70), (0, 0, -1))] + [((s * 0.11, -0.6, z / 100), (0, 1, 0)) for z in range(146, 102, -3)]
+        pts = [((s * 0.1, -0.06, 1.70), (0, 0, -1))] + [((s * 0.118, -0.6, z / 100), (0, 1, 0)) for z in (152, 150, 148, 146, 143, 140, 137, 134, 131, 128, 125, 122, 119, 116, 113, 110, 107, 104)]
         straps.append(strip_on(coat, pts, 0.036, 0.007, f"strap{s}"))
     straps = join(straps, "straps")
     set_mat(straps, boot_mat)
@@ -1033,7 +854,7 @@ def build_traveler():
     S = Sdf(0.014)
     legs(S, False)
     S.cone((J["an"][0], J["an"][1] + 0.03, 0.022), (J["an"][0] + 0.004, J["an"][1] - 0.13, 0.018), 0.036, 0.030, k=0.02)
-    boots = S.build("boots", res=0.006, box=((-0.22, -0.22, -0.03), (0.22, 0.14, 0.34)))
+    boots = S.build("boots", res=0.006, box=((-0.24, -0.28, -0.03), (0.24, 0.16, 0.34)))
     cut(boots, (0, 0, 0.3), (0, 0, 1))
     slim(boots, 2400)
     smooth(boots)
@@ -1053,7 +874,7 @@ def build_traveler():
 
     bake_ao([body, hair, coat, trim, belt, straps, pants, boots, pack, roll, packglow, device, screen, br] + [o for o, _ in ball + bite], rays=24, dist=0.22, strength=0.55)
 
-    skin_body(body, arm, base, f)
+    skin_body(body, arm)
     rig_face(ball + bite, arm, bones)
     skin_to_face(br, arm, bones, body)
     skin_hair(hair, arm, bones)

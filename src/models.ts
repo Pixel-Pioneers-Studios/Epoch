@@ -1,7 +1,7 @@
 import { animateFace, likeness, newFace, type FaceRig, type FaceState, type Mood } from './face';
 import * as THREE from 'three';
 import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
-import { Body } from './bodies';
+import { Body, skinMaps } from './bodies';
 import { air } from './air';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
@@ -117,6 +117,9 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
         const m = o as THREE.SkinnedMesh;
         m.geometry.userData.shared = true;
         m.userData.matName = (m.material as THREE.Material).name;
+        // The one thing with a picture on it: skin (art/makehuman). Everybody made from this model shares it.
+        const map = (m.material as THREE.MeshStandardMaterial).map;
+        if (map && !skinMaps.has(n)) { map.anisotropy = 4; skinMaps.set(n, map); }
       }
     });
     protos.set(n, g.scene);
@@ -414,7 +417,7 @@ export function makeHuman(o: {
   const P = inst.proxies;
   // Held items sit on a grip inside the hand mount, so actions can turn a spear's point forward or a digging stick down.
   const hand = new THREE.Group();
-  inst.mount('hand', new THREE.Vector3(0, -0.075, 0.035)).add(hand);
+  inst.mount('hand', new THREE.Vector3(0.026, -0.09, 0.03)).add(hand);
   const shield = new THREE.Group();
   inst.mount('elbowL', new THREE.Vector3(0, -0.27, 0.02)).add(shield);
   const helm = inst.mount('head', new THREE.Vector3(0, 0.13, -0.01));
@@ -1326,22 +1329,23 @@ export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'she
 export function makeItem(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
   if (kind === 'stick') {
-    const s = mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 5), 0x7a5434);
+    const s = mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.9, 7), 0x7a5434);
     s.rotation.x = Math.PI / 2;
     s.position.z = 0.25;
     g.add(s);
   } else if (kind === 'spear') {
-    const shaft = mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.2, 5), 0x8a6239);
+    const shaft = mesh(new THREE.CylinderGeometry(0.0155, 0.019, 2.2, 8), 0x8a6239);
     shaft.position.y = 0.4;
     g.add(shaft);
-    const tip = mesh(new THREE.ConeGeometry(0.08, 0.3, 4), 0x384152);
-    tip.position.y = 1.65;
+    const tip = mesh(new THREE.ConeGeometry(0.048, 0.22, 4), 0x384152);
+    tip.scale.z = 0.45; // a flint blade is flat
+    tip.position.y = 1.6;
     g.add(tip);
   } else if (kind === 'digstick') {
-    const s = mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.5, 5), 0x7a5434);
+    const s = mesh(new THREE.CylinderGeometry(0.019, 0.023, 1.5, 7), 0x7a5434);
     s.position.y = 0.2;
     g.add(s);
-    const tip = mesh(new THREE.ConeGeometry(0.05, 0.25, 4), 0x384152);
+    const tip = mesh(new THREE.ConeGeometry(0.034, 0.22, 4), 0x384152);
     tip.rotation.x = Math.PI;
     tip.position.y = -0.65;
     g.add(tip);

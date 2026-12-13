@@ -16,12 +16,14 @@ export interface BodyPart { hi: THREE.SkinnedMesh; lo: THREE.SkinnedMesh; name: 
 
 const geos = new Map<string, THREE.BufferGeometry>();
 const mats = new Map<string, THREE.Material>();
+/** The picture of the skin in each model's file, by the model's name. */
+export const skinMaps = new Map<string, THREE.Texture>();
 
 function weld(parts: BodyPart[]): THREE.BufferGeometry {
   // A part without a light version is drawn whole either way, and only needs to be there once per range.
   const runs = [parts.map((p) => ({ g: p.hi.geometry, name: p.name })), parts.map((p) => ({ g: p.lo.geometry, name: p.name }))];
   const all = runs.flat(), n = all.reduce((s, r) => s + r.g.attributes.position.count, 0), tris = all.reduce((s, r) => s + r.g.index!.count, 0);
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), part = new Float32Array(n);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2), part = new Float32Array(n);
   const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), index = new Uint32Array(tris);
   let v = 0, t = 0, split = 0;
   runs.forEach((run, half) => {
@@ -36,6 +38,7 @@ function weld(parts: BodyPart[]): THREE.BufferGeometry {
           col[j * 3 + k] = a.color.getComponent(i, k);
         }
         for (let k = 0; k < 4; k++) { si[j * 4 + k] = a.skinIndex.getComponent(i, k); sw[j * 4 + k] = a.skinWeight.getComponent(i, k); }
+        if (a.uv) { uv[j * 2] = a.uv.getX(i); uv[j * 2 + 1] = a.uv.getY(i); }
         part[j] = slot;
       }
       const ix = g.index!;
@@ -49,6 +52,7 @@ function weld(parts: BodyPart[]): THREE.BufferGeometry {
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
   out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
   out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+  out.setAttribute('skinUv', new THREE.BufferAttribute(uv, 2));
   out.setAttribute('part', new THREE.BufferAttribute(part, 1));
   out.setIndex(new THREE.BufferAttribute(index, 1));
   out.computeBoundingSphere();
@@ -56,13 +60,14 @@ function weld(parts: BodyPart[]): THREE.BufferGeometry {
   return out;
 }
 
-function bodyMat(parts: BodyPart[]): THREE.Material {
+function bodyMat(model: string, parts: BodyPart[]): THREE.Material {
   const tints = BODY_PARTS.map((n) => parts.find((p) => p.name === n)?.tint ?? new THREE.Color(1, 1, 1));
-  const key = tints.map((c) => c.getHexString()).join();
+  const key = model + ':' + tints.map((c) => c.getHexString()).join();
   let m = mats.get(key);
   if (!m) {
     m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     m.userData.tints = tints;
+    m.userData.skin = skinMaps.get(model);
     surface(m, 'body', true);
     // Hair and cloaks are thin shells: if both faces cast, they shade themselves in bands.
     m.shadowSide = THREE.BackSide;
@@ -83,7 +88,7 @@ export class Body {
     const key = model + ':' + parts.map((p) => p.hi.name).join();
     let geo = geos.get(key);
     if (!geo) geos.set(key, geo = weld(parts));
-    const mat = bodyMat(parts);
+    const mat = bodyMat(model, parts);
     this.shared.add(mat);
     if (!this.mesh) {
       const m = this.mesh = new THREE.SkinnedMesh(geo, mat), like = parts[0].hi;

@@ -16,14 +16,14 @@ export type Mood = 'calm' | 'glad' | 'angry' | 'afraid' | 'sad' | 'curious' | 's
 /** Jaw drop, upper lids (+ down), brows (- up), their slant (+ inner ends down), mouth corners (- up), and how wide the mouth is. */
 interface Look { jaw: number; lid: number; brow: number; slant: number; corner: number; wide: number }
 const MOODS: Record<Mood, Look> = {
-  calm: { jaw: 0, lid: 0.08, brow: 0, slant: 0, corner: -0.01, wide: 0 },
-  glad: { jaw: 0.02, lid: 0.2, brow: -0.04, slant: -0.1, corner: -0.15, wide: 0.12 },
-  angry: { jaw: 0.02, lid: 0.12, brow: 0.11, slant: 0.6, corner: 0.06, wide: 0.02 },
-  afraid: { jaw: 0.12, lid: -0.14, brow: -0.1, slant: -0.42, corner: 0.05, wide: 0.07 },
-  sad: { jaw: 0, lid: 0.26, brow: -0.02, slant: -0.45, corner: 0.09, wide: -0.02 },
-  curious: { jaw: 0.015, lid: -0.03, brow: -0.07, slant: -0.08, corner: 0, wide: 0 },
-  strain: { jaw: 0.05, lid: 0.3, brow: 0.09, slant: 0.45, corner: -0.02, wide: 0.14 },
-  awe: { jaw: 0.11, lid: -0.1, brow: -0.1, slant: -0.15, corner: 0, wide: -0.02 },
+  calm: { jaw: 0, lid: 0.03, brow: 0, slant: 0, corner: -0.01, wide: 0 },
+  glad: { jaw: 0.02, lid: 0.2, brow: -0.025, slant: -0.05, corner: -0.15, wide: 0.12 },
+  angry: { jaw: 0.02, lid: 0.12, brow: 0.06, slant: 0.3, corner: 0.06, wide: 0.02 },
+  afraid: { jaw: 0.12, lid: -0.14, brow: -0.055, slant: -0.22, corner: 0.05, wide: 0.07 },
+  sad: { jaw: 0, lid: 0.16, brow: -0.01, slant: -0.24, corner: 0.09, wide: -0.02 },
+  curious: { jaw: 0.015, lid: -0.03, brow: -0.045, slant: -0.05, corner: 0, wide: 0 },
+  strain: { jaw: 0.05, lid: 0.3, brow: 0.05, slant: 0.24, corner: -0.02, wide: 0.14 },
+  awe: { jaw: 0.11, lid: -0.1, brow: -0.055, slant: -0.08, corner: 0, wide: -0.02 },
 };
 
 export interface FaceState {
