@@ -39,10 +39,12 @@ a hunt (crouch, gallop, lunge), not sliding or popping.`,
         const left = w.hp; pt.step(0.6);
         return { took: 100 - left, spear: G.inv.spear };
       };
+      const rnd = Math.random; Math.random = () => 0.9; // it does not see them coming
       out.light = go(false); out.heavy = go(true);
+      Math.random = rnd;
       const bite = (spring) => {
-        const w = window.wolf(1.9); w.cool = 0; G.packBiteT = 0;
-        pt.until(() => w.state === 'charge', 2); pt.step(0.12);
+        const w = window.wolf(2.8); w.cool = 0; G.packBiteT = 0;
+        pt.until(() => w.state === 'charge', 2); pt.step(0.06);
         if (spring) { G.input.down.add('a'); pt.press(' '); G.input.down.delete('a'); }
         pt.step(0.6);
         return Math.round(G.hp);
@@ -63,7 +65,8 @@ a hunt (crouch, gallop, lunge), not sliding or popping.`,
         pt.teleport([-3, 3, 0, 26][i % 4], [-10, -10, -10, -26][i % 4]);
         G.preds.filter((p) => p.kind === 'wolf').forEach((w, k) => { w.state = 'roam'; w.cool = 0; w.pos.set(G.ppos.x + (k - 1) * 3 + Math.cos(i) * 2, 0, G.ppos.z - 18); });
         G.packBiteT = 0;
-        out.push(pt.until(() => G.hp < 100, 30));
+        const took = pt.until(() => G.hp < 100, 30);
+        out.push(took < 0 ? G.preds.filter((p) => p.kind === 'wolf').map((w) => `${w.state} ${w.turn} ${(w.pos.x - G.ppos.x).toFixed(1)},${(w.pos.z - G.ppos.z).toFixed(1)}`).join(' | ') : took);
       }
       return out;
     });

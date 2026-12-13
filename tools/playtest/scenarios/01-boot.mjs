@@ -2,7 +2,7 @@ export default {
   about: `A new game from the top: the landing through the gate, then the first seconds in control.
 Expect: no errors, the player standing on the ground with the HUD up, the tribe somewhere in the valley.`,
   async run(t) {
-    await t.page((pt) => pt.newGame());
+    await t.page((pt) => pt.newGame(true));
     const s = await t.state();
     t.check('in play after the landing', s.mode === 'play', `mode ${s.mode}`);
     t.check('player alive and outdoors', !s.player.dead && !s.player.interior, s.player);

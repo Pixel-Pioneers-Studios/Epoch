@@ -17,7 +17,8 @@ const CONTROLS: [string, string][] = [
   ['F', 'Use 2879 tech (they will see it)'],
   ['C', 'Craft'],
   ['H', 'Send a hunting party'],
-  ['1 – 6', 'Answer in a conversation'],
+  ['1 – 9', 'Answer in a conversation'],
+  ['Tab', 'Hold to see every bar, goal and thing you carry'],
   ['Scroll', 'Zoom the camera'],
   ['Esc / P', 'Pause menu (Esc stops a lesson first)'],
   ['F5', 'Quicksave'],
@@ -339,6 +340,7 @@ export class Menu {
       row('Effects', choice('effects', [['low', 'Low'], ['high', 'High']]), 'Soft shading, glow and reflections');
       row('Name labels', toggle('showLabels'));
       row('Compass', toggle('showCompass'));
+      row('Screen', choice('hud', [['quiet', 'Quiet'], ['full', 'Full']]), 'Quiet shows bars and goals when they change; hold Tab for all of them');
       row('Controls bar', toggle('showControls'), 'The key hints along the bottom');
       head('Sound');
       const pct = (v: number) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`);

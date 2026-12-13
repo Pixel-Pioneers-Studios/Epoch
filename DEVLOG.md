@@ -627,3 +627,77 @@ Most of what is left in Epoch III is the sun's shadow pass (characters and near 
 2. Faces and bodies: the weakest thing on screen.
 3. Bring the intro up to the new look; it still has its own plain renderer.
 4. Epoch V, The Plague Inside the Walls.
+
+
+## 2026-12-12 (last thing): Conversations, a quiet screen, and a wolf pack worth fighting
+
+From the second comparison with God of War (graphics 4.5, combat 5, characters 4, pull 4.5 out of 10): the two cheapest gaps first.
+
+### Conversations (`src/talk.ts`)
+- The camera moves in over your shoulder onto whoever is speaking, and back out after. It frames by height, so the face is always in the same
+  place above the words. It cuts to the other shoulder if somebody stops in the way, and to both of you from the side when *you* do something.
+- The words are a strip along the bottom. Everything else leaves the screen, and messages wait (`UI.talk`).
+- `Game.stage` reads the text: they gesture for as long as the quoted words take, and kneel when it says so. `openT` is you, crouched with empty hands out.
+- People who are not `npcs` (the refugees) set `Game.guest` to get the same camera.
+
+### A quiet screen (`UI.focus`, `UI.setStats`)
+- A bar shows for 5 s when it *jumps*, or while `pin` says it matters (health when hurt, food when low, the raid's). The mission shrinks to its current
+  line. The clock, belongings and key hints go after a while. **Tab** shows all of it, as does Settings > Screen > Full.
+- Messages: `big` ones take turns at the top, `now` (danger) goes straight there, all others are a feed on the left. Nothing covers the middle.
+
+### Wolves
+- 80 health: two quick thrusts or one heavy one. Two of the three must be killed or driven off before the pack breaks; after the first the rest draw back, howl and come again.
+- They ring you outside your reach and take turns. The one whose turn it is crouches and snarls for 0.6 s (`WOLF_WIND`), then springs. An arrow points at it if
+  it is behind you (raiders and rivals too). Miss, and it lands sprawling for a second.
+- A wolf that can see your blow coming usually leaps back. It cannot while crouched to spring or sprawled: those are the openings.
+- Blood is small dark drops, not red balls.
+
+### Checked
+- `24-talk`, `25-quiet`, `26-pack`. The last plays whole fights with five kinds of player. Standing still is death in about 19 s; everyone who fights back wins, the
+  quick ones with about 90 health left and the slow ones with about 80. The scripted player never misses its aim, so real people will do worse.
+
+### Known problems
+- `16-archive` still fails about half the time, with the old code too: it depends on where people stand when the fire starts.
+- A limb can still jerk for one frame (about 30 degrees) as a thrust begins while walking, and when a raider is struck.
+- The close camera makes the faces matter more, and they have no mouth, eyelid or brow movement.
+
+### Next steps
+1. Play it by hand: whether 0.6 s is fair warning, and whether the quiet screen hides something you wanted.
+2. Faces and bodies.
+3. The first 15 minutes: danger early, and days that differ.
+
+
+## 2026-12-13: Faces, the first days, and a new-looking intro
+
+The rest of the list from the second comparison with God of War.
+
+### People (`art/build_people.py`, `art/sdf.py`, `src/face.ts`)
+- Rebuilt with signed distance fields: lids, lips, nostrils, separate fingers, hair grown in locks. The face moves (jaw, lids, eyes, brows, mouth corners),
+  and hands close on what they hold. Far away they use hand-made light versions (`light_parts`), or a town goes over the triangle budget.
+- `blender -b --factory-startup -P art/build_people.py -- public/models [preview_dir] [traveler,traveler_hide,tribe_m,tribe_f]`.
+  The old people are gone from `build_models.py`, which is now animals and the shared tools.
+
+### The first days (`src/days.ts`, `src/rain.ts`)
+- Over the first ridge the black wolf has one of the tribe cornered. Save them and they take you home and tell the others; if you do nothing, two others come.
+- Without a fire it comes back at night and drags somebody out of the cave. On the first night with one it stops at the edge of the light.
+- Days differ: clear, mammoths, rain, mist with the wolf watching you, clear, then by chance. The hunt gives one message a day, and they vary.
+
+### The intro (`src/cutscene.ts`, `src/cutscene-props.ts`)
+- Drawn with the game's own `Post`. Fires are flames (`flame`), explosions ragged (`blastTex`), and glows fade out instead of ending in a disc.
+- The street has a cold key light with shadows, and the lab a lamp; its walls were metal with nothing to reflect, so they were black.
+
+### Also
+- Trees near you are full models (`World.nearWilds`). While you talk, branches near the camera are cleared (`uYou.w` = 2).
+- The spear is drawn back through the hand when something is at arm's length (`Game.shorten`), not left sticking through it.
+- Arms have a top speed during a blow, and fingers always. People no longer stand inside each other.
+- People called to something in the city go by the streets (`Siege.routeTo`, `Errand.route`). They used to walk straight at it and get caught behind houses,
+  which is why `16-archive` failed half the time.
+
+### Checked
+- `27-faces`, `28-first-days`, `29-intro` are new. The "teleports" of Zimri, Tali and the wolves were the scenarios moving them.
+
+### Known problems
+- `19-reload` failed at the torch raider before this work and has passed since, but nothing was changed to fix it: it may come back.
+- A raider's limb can still turn about 30 degrees in a frame when struck; at 30 fps a fast punch is reported too.
+- `26-pack` is partly chance: once in six runs one scripted fight ended sooner than it should.
+- The frame rate has only been budgeted (triangles and draws), not measured on a real screen. Nobody has listened to the rain or thunder.

@@ -33,7 +33,7 @@ interface Spec {
 }
 const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body'>, Spec> = {
   skin: { layer: 'skin', scale: 6, bump: 0.15, tone: 0.75, spec: 0.22, gloss: 14, wrap: [0.34, 0.14, 0.08] },
-  hair: { layer: 'fur', scale: 5.5, bump: 1.1, tone: 1, spec: 0.05, gloss: 14, wrap: [0.15, 0.12, 0.1] },
+  hair: { layer: 'fur', scale: 5.5, bump: 1.1, tone: 1, spec: 0.13, gloss: 22, wrap: [0.15, 0.12, 0.1] },
   fur: { layer: 'fur', scale: 2.6, bump: 1, tone: 1, spec: 0.04, gloss: 8, wrap: [0.2, 0.18, 0.15] },
   pelt: { layer: 'fur', scale: 2.4, bump: 0.7, tone: 0.9, spec: 0.07, gloss: 10, wrap: [0.18, 0.16, 0.14], along: true },
   hide: { layer: 'skin', scale: 2.2, bump: 0.6, tone: 1, spec: 0.09, gloss: 12, wrap: [0.1, 0.08, 0.06] },
@@ -126,14 +126,19 @@ const SCENERY_GLSL = /* glsl */ `
   float hiC = max(col.r, max(col.g, col.b)) + 1e-4, sat = 1.0 - min(col.r, min(col.g, col.b)) / hiC;
   float leafy = smoothstep(0.03, 0.14, (col.g - max(col.r, col.b)) / hiC);
   float layer, sc, bump;
-  if (leafy > 0.5) { layer = ${f(LAYER.leaf)}; sc = 0.62; bump = 0.85; sThrough = 0.42; sSpec = 0.05; sGloss = 12.0; }
+  bool foliage = leafy > 0.5;
+  if (foliage) {
+    // A conifer's green leans to blue (art/build_props.py paints it so): needles, not leaves.
+    bool needles = col.b > col.g * 0.38;
+    layer = needles ? ${f(LAYER.turf)} : ${f(LAYER.leaf)}; sc = needles ? 1.15 : 0.95; bump = 0.7; sThrough = 0.5; sSpec = 0.05; sGloss = 12.0;
+  }
   else if (sat < 0.42) { layer = ${f(LAYER.rock)}; sc = 0.3; bump = 1.1; sSpec = 0.05; sGloss = 10.0; }
   else if (sat > 0.79) { layer = ${f(LAYER.bark)}; sc = 0.75; bump = 1.2; }
   else { layer = ${f(LAYER.soil)}; sc = 0.5; bump = 0.8; }
   vec3 ax = axes(Ng);
   Tex t = triTex(P * sc, ax, layer);
   float tone = t.tone, cut = 1.0;
-  if (layer == ${f(LAYER.leaf)}) {
+  if (foliage) {
     // Leaves grow in sprays: the same pattern again, several times larger, breaks a round crown into clumps that catch
     // the light apart. It still shows from far off, when the single leaves have blurred together.
     Tex big = triTex(P * 0.13 + 0.4, ax, layer);
@@ -196,7 +201,8 @@ float inTheWay(vec3 p) {
   float l = length(ab), s = dot(ap, ab) / l;
   if (s > l - 0.35) return 0.0;
   float off = length(ap - ab / l * max(s, 0.0));
-  return 1.02 * uYou.w * (1.0 - smoothstep(0.95, 1.45, off)) * (1.0 - smoothstep(l - 0.75, l - 0.35, s));
+  float wide = uYou.w > 1.5 ? 4.5 : 1.0; // talking: the camera is close, and one branch beside the line fills the picture
+  return 1.02 * min(uYou.w, 1.0) * (1.0 - smoothstep(0.95 * wide, 1.45 * wide, off)) * (1.0 - smoothstep(l - 0.75, l - 0.35, s));
 }
 `;
 
@@ -278,9 +284,9 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
           // Trunks, crowns and eaves between the camera and you are cut away. Their shadows stay.
           if (layer != ${f(LAYER.rock)} && inTheWay(vWorldP) > speckle(gl_FragCoord.xy)) discard;
           // Leaves thin out toward the edge of a crown, so it ends in leaves and not in a smooth curve.
-          if (layer == ${f(LAYER.leaf)}) {
+          if (foliage) {
             float facing = abs(dot(normalize(vViewPosition), normal)), near = 1.0 - smoothstep(60.0, 110.0, vViewPosition.z);
-            if (cut < -facing * 1.6 * near - (1.0 - near)) discard;
+            if (cut < -(0.1 + facing * 0.85) * near - (1.0 - near)) discard;
           }` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb * tone, vec3(0.86, 0.9, 0.95), snow);
           bump *= 1.0 - 0.75 * snow;

@@ -56,7 +56,7 @@ fields, no tin), a bloomery that appears where the ring of stones was, a student
       const G = pt.G;
       const teach = (skill, n) => {
         n.task = 'wander'; G.unshelter(n);
-        n.pos.set(G.ppos.x + 1.6, 0, G.ppos.z + 0.6);
+        n.pos.set(G.ppos.x + 1.6, 0, G.ppos.z + 0.6); pt.prevPos.clear(); // put there by us, not a jump
         G.startLesson(n, skill);
         pt.step(0.5);
         pt.until(() => G.npcs.includes(n) && n.pos.distanceTo(G.ppos) < 3, 5);

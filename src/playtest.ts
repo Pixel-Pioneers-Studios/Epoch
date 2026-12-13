@@ -104,13 +104,17 @@ export class Playtest {
 
   /* ------------------------------------------------------------ setup */
 
-  /** A new game as a first-time player sees it after the intro: through the gate, landed, in control. */
-  newGame(): void {
+  /**
+   * A new game as a first-time player sees it after the intro: through the gate, landed, in control. `wolf`: with the
+   * black wolf on the slope (src/days.ts); without it, for scenarios about something else.
+   */
+  newGame(wolf = false): void {
     localStorage.setItem('epoch.introSeen', '1');
     document.getElementById('title')?.classList.add('hidden');
     this.game.start();
     // The landing takes about 6 s; step through it.
     this.step(6.5);
+    if (!wolf) { this.G.days.skip(); this.prevPos.clear(); }
     this.note('new game: landed');
   }
 
@@ -194,7 +198,7 @@ export class Playtest {
     G.deer.forEach((d: Any, i: number) => out.push({ name: 'deer:' + i, root: d.rig.root, size: 1.6, face: () => d.face }));
     let w = 0;
     G.preds.forEach((p: Any) => out.push({ name: p.kind === 'cat' ? 'cat' : 'wolf:' + w++, root: p.rig.root, size: 1.1, face: () => p.face }));
-    (G.mammoths ?? []).forEach((m: Any, i: number) => out.push({ name: 'mammoth:' + i, root: m.rig.root, size: 3.5, face: () => m.rig.root.rotation.y }));
+    [...(G.mammoths ?? []), ...(G.days?.herd ?? [])].forEach((m: Any, i: number) => out.push({ name: 'mammoth:' + i, root: m.rig.root, size: 3.5, face: () => m.rig.root.rotation.y }));
     (G.villagers ?? []).forEach((v: Any, i: number) => out.push({ name: 'villager:' + i, root: v.rig.root, size: 1.7, face: () => v.face }));
     // Not while they are aboard: the lake bed is a long way under the deck.
     (G.siege?.raiders ?? []).forEach((r: Any, i: number) => { if (r.state !== 'ship' && r.state !== 'hop') out.push({ name: 'raider:' + i, root: r.rig.root, size: 1.7, face: () => r.face }); });
@@ -251,7 +255,8 @@ export class Playtest {
             const ang = 2 * Math.acos(Math.min(1, Math.abs(_q.copy(pq).dot(q))));
             const was = this.prevTurn.get(b) ?? 0;
             // A pop is a sudden jump against steady motion: a fast gallop turns a lot every frame, a snap turns once.
-            if (ang > 0.5 && ang > was * 3 + 0.25 && wasVis) this.issue('bone-pop', `${s.name} ${b.name}`, `${b.name} snapped ${(ang * 57.3).toFixed(0)}° in one frame (${(was * 57.3).toFixed(0)}° the frame before), while ${this.doing(s.name)}`);
+            // Eyes and lids are meant to: that is what darting and blinking are.
+            if (ang > 0.5 && ang > was * 3 + 0.25 && wasVis && !/^(eye|lid)/.test(b.name)) this.issue('bone-pop', `${s.name} ${b.name}`, `${b.name} snapped ${(ang * 57.3).toFixed(0)}° in one frame (${(was * 57.3).toFixed(0)}° the frame before), while ${this.doing(s.name)}`);
             this.prevTurn.set(b, ang);
             pq.copy(q);
           } else this.prevBones.set(b, q.clone());
@@ -468,13 +473,15 @@ export class Playtest {
     G.world.statics.update(0, G.camera.position);
     M.updateLods(G.camera.position);
     G.draw(true);
+    // Fades run on the page's clock, not the game's: see them finished, not half way.
+    for (const an of document.getAnimations()) try { an.finish(); } catch { /* endless ones */ }
   }
 
   /**
    * A grid of `frames` frames of one subject, `every` seconds apart (the game keeps running between them), each
    * labelled with the time and `caption()`. Returns a JPEG data URL.
    */
-  filmstrip(o: ShotOpts & { frames?: number; every?: number; cols?: number; caption?: string }): string {
+  filmstrip(o: ShotOpts & { /** From the game's own camera. */ game?: boolean; frames?: number; every?: number; cols?: number; caption?: string }): string {
     const frames = o.frames ?? 8, every = o.every ?? 0.1, cols = o.cols ?? 4;
     const src: HTMLCanvasElement = this.G.renderer.domElement;
     const cw = 400, ch = Math.round((cw * src.height) / src.width);
@@ -486,7 +493,7 @@ export class Playtest {
     ctx.font = '14px monospace';
     for (let i = 0; i < frames; i++) {
       if (i) this.step(every);
-      this.draw(o);
+      this.draw(o.game ? undefined : o);
       const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
       ctx.drawImage(src, x, y, cw, ch);
       const cap = `${this.t.toFixed(2)}s ${o.caption ? this.caption(o.caption) : ''}`;

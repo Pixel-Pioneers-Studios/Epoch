@@ -11,6 +11,10 @@ export interface StatBar {
   value: number; // 0..100
   color: string;
   hint: string;
+  /** What it is kept under when its label changes. */
+  id?: string;
+  /** It matters right now: keep it on screen. */
+  pin?: boolean;
   /** Shown instead of the rounded value. */
   display?: string;
 }
@@ -29,16 +33,89 @@ export class UI {
   show(id: string): void { $(id).classList.remove('hidden'); }
   hide(id: string): void { $(id).classList.add('hidden'); }
 
+  /* ---------- messages: the big ones one at a time along the top, the rest in a feed down the left, clear of the action */
+
+  private bigs: string[] = [];
+  private bigNow: { el: HTMLElement; msg: string; at: number } | null = null;
+  private held: [string, string][] = [];
+  private inTalk = false;
+
+  /** `big` waits its turn at the top; `now` goes straight there (danger); anything else joins the feed. */
   toast(msg: string, kind = ''): void {
+    if (this.inTalk && kind !== 'now') { this.held.push([msg, kind]); return; }
+    if (kind === 'big' || kind === 'now') {
+      if (kind === 'now') {
+        const was = this.bigNow;
+        if (was) {
+          was.el.remove();
+          this.bigNow = null;
+          if (performance.now() - was.at < 2000) this.bigs.unshift(was.msg); // hardly read: it comes back after
+        }
+        this.bigs.unshift(msg);
+      } else {
+        this.bigs.push(msg);
+        if (this.bigs.length > 3) this.bigs.shift();
+      }
+      this.nextBig();
+      return;
+    }
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
     el.innerHTML = msg;
-    const box = $('toasts');
-    while (box.children.length >= 4) box.firstElementChild!.remove();
+    const box = $('feed');
+    while (box.children.length >= 3) box.firstElementChild!.remove();
     box.appendChild(el);
-    setTimeout(() => el.classList.add('out'), kind === 'big' ? 5500 : 4200);
-    setTimeout(() => el.remove(), kind === 'big' ? 6200 : 4900);
+    const stay = kind ? 3500 : 6500;
+    setTimeout(() => el.classList.add('out'), stay);
+    setTimeout(() => el.remove(), stay + 700);
   }
+
+  private nextBig(): void {
+    if (this.bigNow || this.inTalk || !this.bigs.length) return;
+    const msg = this.bigs.shift()!, el = document.createElement('div');
+    el.className = 'toast big';
+    el.innerHTML = msg;
+    $('toasts').appendChild(el);
+    const me = (this.bigNow = { el, msg, at: performance.now() });
+    setTimeout(() => el.classList.add('out'), 5500);
+    setTimeout(() => {
+      el.remove();
+      if (this.bigNow === me) { this.bigNow = null; this.nextBig(); }
+    }, 6200);
+  }
+
+  /** In a conversation everything but the two of you goes away, and messages wait until it is over. */
+  talk(on: boolean): void {
+    if (on === this.inTalk) return;
+    this.inTalk = on;
+    document.body.classList.toggle('talk', on);
+    if (on) return;
+    const held = this.held;
+    this.held = [];
+    for (const [m, k] of held) this.toast(m, k);
+    this.nextBig();
+  }
+
+  /* ---------- what is on screen: only what has just changed or matters now, or everything while `peek` is on */
+
+  private peek = false;
+  private fight = false;
+  private until = new Map<string, number>();
+
+  /** Once a frame. `peek`: Tab is held (or the setting asks for everything). `fight`: only what a fight needs. */
+  focus(peek: boolean, fight: boolean): void {
+    this.peek = peek;
+    if (fight !== this.fight) { this.fight = fight; document.body.classList.toggle('fight', fight); }
+    document.body.classList.toggle('peek', peek);
+    for (const id of ['clock', 'objectives', 'inventory', 'help']) $(id).classList.toggle('quiet', !peek && !this.lit(id));
+  }
+
+  /** Put something on screen for `sec` seconds. */
+  light(id: string, sec: number): void {
+    this.until.set(id, Math.max(this.until.get(id) ?? 0, performance.now() + sec * 1000));
+  }
+
+  private lit(id: string): boolean { return performance.now() < (this.until.get(id) ?? 0); }
 
   setPrompt(label: string | null, key = 'E', disabled?: string, alt?: { label: string; disabled?: string }): void {
     if (!label) return this.set('prompt', '');
@@ -55,35 +132,77 @@ export class UI {
   }
 
   setClock(era: string, year: string, day: number, night: boolean): void {
+    const was = this.cache.get('clock');
     this.set('clock', `<div class="era">${era}</div><div class="year">${year}</div><div class="day">${night ? '☾' : '☀'} Day ${day}</div>`);
+    if (was !== this.cache.get('clock')) this.light('clock', 8);
+    // A new age: everything is shown for a while, so you know what there is.
+    if (this.era !== era) {
+      this.era = era;
+      this.stats.forEach((s) => (s.until = performance.now() + 14000));
+      this.newAge = performance.now() + 14000;
+      this.light('objectives', 20);
+      this.light('help', 60);
+    }
   }
+  private era = '';
+  private newAge = 0;
 
   setObjectives(heading: string, list: { text: string; state: 'done' | 'cur' | 'opt' }[]): void {
     const icon = { done: '✓', cur: '◆', opt: '◇' };
     const items = list.map((o) => `<li class="${o.state}">${icon[o.state]} ${o.text}</li>`).join('');
-    this.set('objectives', `<h3>${heading}</h3><ul>${items}</ul>`);
+    const rest = list.filter((o) => o.state === 'opt').length;
+    const html = `<h3>${heading}</h3><ul>${items}</ul>${rest ? `<div class="more"><kbd>Tab</kbd> ${rest} more to do</div>` : ''}`;
+    if (this.cache.get('objectives') !== html) this.light('objectives', 9);
+    this.set('objectives', html);
   }
 
+  private stats = new Map<string, { el: HTMLElement; value: number; until: number; jump: number; html: string }>();
+
+  /** A bar is there while it matters (`pin`), for a few seconds after it jumps, and with everything else on Tab. */
   setStats(bars: StatBar[]): void {
-    this.set(
-      'stats',
-      bars
-        .map(
-          (b) => `<div class="stat" title="${b.hint}"><div class="stat-row"><span>${b.label}</span><b>${b.display ?? Math.round(b.value)}</b></div>
-          <div class="bar"><i style="width:${Math.max(0, Math.min(100, b.value))}%;background:${b.color}"></i></div></div>`,
-        )
-        .join(''),
-    );
+    const box = $('stats'), now = performance.now();
+    const keys = new Set(bars.map((b) => b.id ?? b.label));
+    for (const [k, s] of this.stats) if (!keys.has(k)) { s.el.remove(); this.stats.delete(k); }
+    let any = false, at = 0;
+    for (const b of bars) {
+      const k = b.id ?? b.label;
+      let s = this.stats.get(k);
+      if (!s) {
+        const el = document.createElement('div');
+        el.className = 'stat';
+        el.innerHTML = '<div class="stat-row"><span></span><b></b></div><div class="bar"><i></i></div>';
+        s = { el, value: b.value, until: this.newAge, jump: 0, html: '' };
+        this.stats.set(k, s);
+      }
+      if (box.children[at] !== s.el) box.insertBefore(s.el, box.children[at] ?? null);
+      at++;
+      // A jump, not a slow drain.
+      if (Math.abs(b.value - s.value) >= 0.9) { s.until = Math.max(s.until, now + 5000); s.jump = now; }
+      s.value = b.value;
+      const w = Math.round(Math.max(0, Math.min(100, b.value)) * 2) / 2, html = `${b.label}|${b.display ?? Math.round(b.value)}|${w}|${b.color}`;
+      if (html !== s.html) {
+        s.html = html;
+        s.el.title = b.hint;
+        s.el.querySelector('span')!.textContent = b.label;
+        s.el.querySelector('b')!.textContent = b.display ?? String(Math.round(b.value));
+        const i = s.el.querySelector('i')!;
+        i.style.width = `${w}%`;
+        i.style.background = b.color;
+      }
+      const on = this.inTalk ? now < s.jump + 4000 : this.peek || now < s.until || !!b.pin;
+      s.el.classList.toggle('on', on);
+      any ||= on;
+    }
+    box.classList.toggle('any', any);
   }
 
   setInventory(items: [string, string, number][]): void {
-    this.set(
-      'inventory',
-      items
-        .filter(([, , n]) => n > 0)
-        .map(([icon, name, n]) => `<div class="slot" title="${name}"><span>${icon}</span><b>${n}</b><small>${name}</small></div>`)
-        .join('') || '<div class="slot empty">Empty hands</div>',
-    );
+    const html = items
+      .filter(([, , n]) => n > 0)
+      .map(([icon, name, n]) => `<div class="slot" title="${name}"><span>${icon}</span><b>${n}</b><small>${name}</small></div>`)
+      .join('');
+    if ((this.cache.get('inventory') ?? '') !== html) this.light('inventory', 6);
+    this.set('inventory', html);
   }
 
   openDialogue(title: string, text: string, opts: DialogueOption[]): void {
