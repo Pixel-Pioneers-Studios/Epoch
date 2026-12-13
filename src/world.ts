@@ -3,6 +3,7 @@ import { heightAt, mulberry32, smoothstep, vnoise, CAVE_HILL, MEADOW, FLINT_AREA
 import * as M from './models';
 import { Statics } from './statics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { leafy } from './foliage';
 import { surface } from './surface';
 import { Lake } from './water';
 
@@ -158,7 +159,7 @@ export class World {
         if (!q.kind || q.gone) continue;
         const d = reach ? Math.hypot(q.x - cam.x, q.z - cam.z) : 1e9, r = q.kind.startsWith('bush') ? 17 : 27;
         if (!q.full && d < r) {
-          const m = M.prop(q.kind.replace('_lo', '_hi'), q.col);
+          const m = M.prop(q.kind.replace('_lo', '_hi'), q.col); // a tree's wood and its leaves are two parts
           m.matrixAutoUpdate = false;
           m.matrix.copy(q.mat!);
           this.scene.add(m);
@@ -173,6 +174,18 @@ export class World {
         ix.addUpdateRange(q.ix, q.nx);
         ix.needsUpdate = true;
       }
+    }
+  }
+
+  /** Cut back the trees that stand against a wall (a ring round (x, z)), or their boughs would grow through the brick. */
+  lop(x: number, z: number, ring: number): void {
+    for (const o of this.scenery) {
+      if (o.userData.lopped || !/^(pine|broad)/.test(o.children[0]?.userData.prop ?? '')) continue;
+      const off = Math.abs(Math.hypot(o.position.x - x, o.position.z - z) - ring) - 0.6, reach = 2.7 * o.scale.x;
+      if (off >= reach) continue;
+      const k = Math.max(0.4, off / reach);
+      o.scale.x *= k; o.scale.z *= k;
+      o.userData.lopped = true;
     }
   }
 
@@ -340,6 +353,8 @@ export class World {
       kind.mats.push(new THREE.Matrix4().compose(v.set(x, y, z), q, sc.set(sx, sy, sz)));
       kind.cols.push(new THREE.Color(col));
     };
+    /** A tree or bush: its wood, and the leaves on it. */
+    const plant: typeof put = (k, ...at) => { put(k, ...at); put(k + '_leaf', ...at); };
     const VARY = [0xffffff, 0xe8f0e0, 0xf6f0d8, 0xdce8dc, 0xfff4e4, 0xd8e0d0];
     const vary = () => VARY[Math.floor(rng() * VARY.length)];
     const steppeD = (x: number, z: number) => Math.hypot(x - STEPPE.x, z - STEPPE.z);
@@ -362,7 +377,7 @@ export class World {
       const s = 0.85 + rng() * 0.8, sy = s * (0.85 + rng() * 0.35), rot = rng() * 6;
       const pineChance = smoothstep(4, 18, y) * 0.6 + (dense > 0.6 ? 0.4 : 0.1);
       const kind = rng() < pineChance ? 'pine' : 'broad';
-      put(`${kind}${Math.floor(rng() * 3)}_lo`, x, y - 0.05, z, s, sy, s, vary(), rot);
+      plant(`${kind}${Math.floor(rng() * 3)}_lo`, x, y - 0.05, z, s, sy, s, vary(), rot);
       occupied.push({ x, z, r: 0.6 });
       if (Math.hypot(x, z) < WORLD_R + 3) {
         this.addCollider({ x, z, r: 0.55 * s, thin: true });
@@ -387,7 +402,7 @@ export class World {
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (lakeD(x, z) < LAKE.r || heightAt(x, z) > 30) continue;
       const r = 0.35 + rng() * 0.3;
-      put(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.08 - this.drop(x, z, r * 1.6), z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
+      plant(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.08 - this.drop(x, z, r * 1.6), z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
     }
     // Tall grass on the steppe, and reeds along the lake shore.
     for (let i = 0; i < 1400; i++) {
@@ -406,7 +421,7 @@ export class World {
     // Bake everything into one mesh per 80 m tile, so cameras and shadow maps cull whole tiles they can't see.
     // (One instanced mesh across the map can't be culled, and every shadow pass would draw all of it.)
     const TILE = 80;
-    const tiles = new Map<string, { solid: THREE.BufferGeometry[]; grass: THREE.BufferGeometry[] }>();
+    const tiles = new Map<string, { solid: THREE.BufferGeometry[]; leaves: THREE.BufferGeometry[]; grass: THREE.BufferGeometry[] }>();
     const p = new THREE.Vector3();
     for (const [name, k] of Object.entries(kinds)) {
       const base = k.geo;
@@ -415,25 +430,26 @@ export class World {
         p.setFromMatrixPosition(m);
         const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
         let t = tiles.get(key);
-        if (!t) tiles.set(key, (t = { solid: [], grass: [] }));
+        if (!t) tiles.set(key, (t = { solid: [], leaves: [], grass: [] }));
         const g = base.clone().applyMatrix4(m);
         const col = g.attributes.color as THREE.BufferAttribute, c = k.cols[i];
         for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * c.r, col.getY(j) * c.g, col.getZ(j) * c.b);
         g.userData = { at: [p.x, p.z], ...(/^(pine|broad|bush)/.test(name) && { kind: name, mat: m, col: c }) }; // its own: a clone shares the original's
-        (isGrass ? t.grass : t.solid).push(g);
+        (isGrass ? t.grass : name.endsWith('_leaf') ? t.leaves : t.solid).push(g);
       });
     }
     const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const leafMat = leafy(surface(new THREE.MeshLambertMaterial({ vertexColors: true }), 'leaves'));
     const grassMat = surface(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'blade');
     for (const t of tiles.values()) {
-      for (const [list, shadow] of [[t.solid, true], [t.grass, false]] as const) {
+      for (const [list, shadow, mt] of [[t.solid, true, mat], [t.leaves, true, leafMat], [t.grass, false, grassMat]] as const) {
         if (!list.length) continue;
         const merged = mergeGeometries(list);
         let from = 0, ix = 0;
         const parts = list.map((g): Wild => { const n = g.attributes.position.count, nx = g.index!.count, [x, z] = g.userData.at as [number, number], { kind, mat: at, col } = g.userData; from += n; ix += nx; return { x, z, from: from - n, n, ix: ix - nx, nx, kind, mat: at, col }; });
         this.wilds.push({ geo: merged, parts });
         list.forEach((g) => g.dispose());
-        const m = new THREE.Mesh(merged, shadow ? mat : grassMat);
+        const m = new THREE.Mesh(merged, mt);
         m.castShadow = shadow;
         m.receiveShadow = true;
         this.scene.add(m);

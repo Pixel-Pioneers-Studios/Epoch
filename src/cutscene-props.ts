@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as M from './models';
+import { makeBlock, cityTime, type Block } from './citykit';
 
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -364,6 +365,8 @@ export interface City {
   roofs: THREE.Vector3[];
   /** Points on facades where something is burning. */
   burning: THREE.Vector3[];
+  /** The block on the right of the barricade, built from the kit (citykit.ts). */
+  block: Block;
   update(t: number, dt: number): void;
 }
 
@@ -451,6 +454,7 @@ export function buildCity(seed = 2879): City {
     for (let j = -3; j < 22; j++) {
       const z1 = 30 - j * PITCH - ROAD / 2, z0 = z1 - BLOCK;
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      const kitBlock = i === 0 && j === 0, kept = [warm, cool, plain, neon, roofs, burning].map((l) => l.length);
       // Pavement slab.
       prop(new THREE.BoxGeometry(BLOCK + 3, 0.25, BLOCK + 3), cx, 0.125, cz, 0x2c2b2e);
       const zone = zoneOf(cx, cz);
@@ -576,6 +580,12 @@ export function buildCity(seed = 2879): City {
       const aveSide = cx > 0 ? 0 : 1;
       along(aveSide, BLOCK);
       for (const side of [0, 1, 2, 3]) if (side !== aveSide && r() < (mid ? 0.7 : 0.55)) along(side, BLOCK);
+      // This one is put up from the kit instead. The plain houses are still drawn and then thrown away, so that the rest
+      // of the city comes out of the dice as it always has (the jets' flight is fitted to it).
+      if (kitBlock) {
+        [warm, cool, plain, neon, roofs, burning].forEach((l, n) => { const cut = l.splice(kept[n] + (n === 2 ? 1 : 0)); for (const g of cut) (g as THREE.BufferGeometry).dispose?.(); });
+        for (const side of [z1 - 5, z1 - 19, z1 - 31]) box(warm, x1 - 5, 0.25, side, 10, 12 + (side % 5), 10, 0, FACADES[2]);
+      }
     }
   }
 
@@ -643,6 +653,9 @@ export function buildCity(seed = 2879): City {
   plain.push(span);
   for (let k = 0; k < 10; k++) prop(new THREE.BoxGeometry(1 + r() * 2.5, 0.8 + r(), 1 + r() * 2.5), (r() - 0.5) * 12, 0.5, OZ + (r() - 0.5) * 14, 0x34322f, r() * 3, r() * 0.5, r() * 0.5);
 
+  const block = makeBlock(AVE + 2, 25);
+  group.add(block.group);
+
   // Merge and add.
   const facade = (tex: THREE.Texture) => new THREE.MeshStandardMaterial({
     color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.15, map: null,
@@ -685,6 +698,11 @@ export function buildCity(seed = 2879): City {
       smoke.push({ s: sm, v: 3 + r() * 3, p: j / 4 + r() * 0.1, at: p, w: 1 + r() });
     }
   });
+  for (const f of block.fires) {
+    const m = flame(f.size, f.at.z); m.position.copy(f.at); group.add(m);
+    const s = sprite(0xff6a20, f.size * 2, 0.3); s.position.copy(f.at); group.add(s);
+    fires.push({ s, base: s.scale.x, p: f.at.y });
+  }
   const fireLights = burning.filter((p) => p.z > -300 && Math.abs(p.x) < 120).slice(0, 5).map((p, i) => {
     const l = new THREE.PointLight(0xff7a30, 600, 70, 1.6);
     l.position.copy(p).add(new THREE.Vector3(0, 2, 0));
@@ -694,9 +712,10 @@ export function buildCity(seed = 2879): City {
   });
 
   return {
-    group, roofs, burning,
+    group, roofs, burning, block,
     update(t, dt) {
       burn(t);
+      cityTime(t);
       for (const f of fires) f.s.scale.setScalar(f.base * (0.85 + Math.sin(t * 9 + f.p) * 0.1 + Math.sin(t * 23 + f.p) * 0.06));
       fireLights.forEach((l, i) => (l.intensity = 600 + Math.sin(t * 11 + i) * 150 + Math.sin(t * 27 + i) * 80));
       for (const s of smoke) {
@@ -921,7 +940,7 @@ export function crashDrone(d: Drone, dt: number, fx: Fx): boolean {
 
 /* ================================================================ humans and their kit */
 
-export interface Jet { root: THREE.Group; burners: THREE.Sprite[]; nav: THREE.Mesh[]; trail: THREE.Sprite[]; trailI: number; last: THREE.Vector3; roll: number }
+export interface Jet { root: THREE.Group; burners: THREE.Sprite[]; nav: THREE.Mesh[]; trail: THREE.Sprite[]; trailI: number; last: THREE.Vector3; roll: number; /** Seconds since it was hit; 0 while it flies. */ dead: number; vel: THREE.Vector3 }
 
 /** A human strike fighter: long nose, delta wing, twin canted tails, two afterburners. ~16 m long, nose to +z. */
 export function makeJet(): Jet {
@@ -945,7 +964,7 @@ export function makeJet(): Jet {
     root.add(l);
     nav.push(l);
   }
-  return { root, burners, nav, trail: [], trailI: 0, last: new THREE.Vector3(), roll: 0 };
+  return { root, burners, nav, trail: [], trailI: 0, last: new THREE.Vector3(), roll: 0, dead: 0, vel: new THREE.Vector3() };
 }
 
 /** Give a jet a glowing exhaust trail: sprites left behind it, fading. Call once, then flyJet each frame. */
@@ -961,6 +980,7 @@ export function addTrail(scene: THREE.Scene, j: Jet, n = 40): void {
 export function flyJet(j: Jet, p: THREE.Vector3, t: number, dt: number): void {
   const vel = p.clone().sub(j.last);
   const first = j.last.lengthSq() === 0;
+  if (!first && dt > 0) j.vel.copy(vel).divideScalar(dt);
   j.last.copy(p);
   j.root.position.copy(p);
   if (!first && vel.lengthSq() > 1e-6) {
@@ -978,13 +998,42 @@ export function flyJet(j: Jet, p: THREE.Vector3, t: number, dt: number): void {
     const s = j.trail[j.trailI++ % j.trail.length];
     s.position.set(0, 0, -7).applyQuaternion(j.root.quaternion).add(j.root.position);
     s.userData.age = 0;
-    for (const x of j.trail) {
-      x.userData.age = (x.userData.age ?? 9) + dt;
-      const u = x.userData.age / 0.6;
-      x.material.opacity = Math.max(0, 0.5 * (1 - u));
-      x.scale.setScalar(2 + u * 3);
-    }
+    fadeTrail(j, dt);
   }
+}
+
+function fadeTrail(j: Jet, dt: number): void {
+  for (const x of j.trail) {
+    x.userData.age = (x.userData.age ?? 9) + dt;
+    const u = x.userData.age / 0.6;
+    x.material.opacity = Math.max(0, 0.5 * (1 - u));
+    x.scale.setScalar(2 + u * 3);
+  }
+}
+
+/** A jet is hit: a blast on it, the engines out. From here on call crashJet instead of flyJet. */
+export function hitJet(j: Jet, fx: Fx): void {
+  if (j.dead > 0) return;
+  j.dead = 0.001;
+  fx.boom(j.root.position, 0.7);
+  for (const b of j.burners) b.visible = false;
+  for (const n of j.nav) n.visible = false;
+}
+
+/** Carry a hit jet down: it keeps its speed, rolls over, drops its nose and burns until it strikes `floor` (or `life` seconds are up). */
+export function crashJet(j: Jet, dt: number, fx: Fx, floor = 1, life = 9, size = 1.6): void {
+  fadeTrail(j, dt);
+  if (!j.root.visible) return;
+  j.dead += dt;
+  j.vel.y -= 24 * dt;
+  j.root.position.addScaledVector(j.vel, dt);
+  const nose = new THREE.Matrix4().lookAt(new THREE.Vector3(), j.vel.clone().normalize().negate(), new THREE.Vector3(0, 1, 0));
+  j.root.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(nose), Math.min(1, dt * 2));
+  j.root.rotateZ(dt * Math.min(7, 2 + j.dead * 5));
+  const p = j.root.position;
+  if (Math.random() < dt * 40) fx.puff(p, 3, 2.6, 1, 0x1a1416, 0.75);
+  if (Math.random() < dt * 40) fx.flare(p, 5, 0.35, 0xff7030);
+  if (p.y < floor || j.dead > life) { fx.boom(p, size); j.root.visible = false; }
 }
 
 /** A rifle: stock, receiver, barrel, magazine; barrel along -y so it points where the forearm points. */
@@ -1004,7 +1053,7 @@ export type Dress = 'soldier' | 'tech' | 'civilian' | 'officer';
 const SKINS = [0xd9a77c, 0x8a5a3c, 0xc08a62, 0x6a4430, 0xe0b490, 0xa87250];
 const HAIRS = [0x1c1a18, 0x3a2618, 0x0e0c0a, 0x5a4030, 0x2a2420];
 
-export interface Person { rig: M.HumanRig; rifle?: ReturnType<typeof makeRifle>; phase: number; kneel: boolean }
+export interface Person { rig: M.HumanRig; rifle?: ReturnType<typeof makeRifle>; phase: number; kneel: boolean; /** Seconds since they were hit; 0 while they stand. */ dead: number }
 
 /** A person of 2879, the traveler model re-dressed: soldier (helmet, rifle), technician, officer, civilian. */
 export function makePerson(dress: Dress, i: number): Person {
@@ -1017,7 +1066,7 @@ export function makePerson(dress: Dress, i: number): Person {
     civilian: { coat: [0x6a4a3a, 0x3a4a5a, 0x5a3040, 0x4a4a42][i % 4], pants: [0x2a2a30, 0x3a3228][i % 2], glow: 0x30383c, pack: r() < 0.6 },
   }[dress];
   const rig = M.makeHuman({ skin, hair, fur: 0, traveler: true, ...look });
-  const p: Person = { rig, phase: r() * 10, kneel: false };
+  const p: Person = { rig, phase: r() * 10, kneel: false, dead: 0 };
   if (dress === 'soldier') {
     p.rifle = makeRifle();
     rig.hand.add(p.rifle.g);
@@ -1037,6 +1086,28 @@ export function aimPose(p: Person, aim = 1): void {
     r.legL.rotation.x = -1.4; r.kneeL.rotation.x = 1.5;
     r.legR.rotation.x = 0.15; r.kneeR.rotation.x = 1.6;
   }
+}
+
+/**
+ * A soldier is hit (`dead` > 0): knocked off their feet and onto their back, where they stay. Call after M.animateHuman
+ * and aimPose, every frame; `at` is where they stood and `face` the way they looked.
+ */
+export function fallPerson(p: Person, at: THREE.Vector3, face: number, dt: number): void {
+  p.dead += dt;
+  const u = smooth(0, 0.65, p.dead), r = p.rig, side = Math.sin(p.phase * 7), thrown = smooth(0, 0.5, p.dead) * 0.9;
+  const to = (o: THREE.Object3D, x: number) => { o.rotation.x += (x - o.rotation.x) * u; };
+  // The aim goes out of the arms, one knee stays bent, the head rolls aside.
+  // (On their back, an arm turned forward points at the sky: they lie flat, out to the side or flung up past the head.)
+  const flung = side > 0.2;
+  to(r.armR, 0.12); to(r.elbowR, -0.12); to(r.armL, flung ? -2.9 : 0.1); to(r.elbowL, flung ? -0.25 : -0.4);
+  r.armL.rotation.z = (flung ? 0.35 : 0.9) * u; r.armR.rotation.z = -(0.45 + 0.4 * Math.abs(side)) * u;
+  to(r.legL, side > 0 ? -0.55 : 0.05); to(r.kneeL, side > 0 ? 0.9 : 0.1); to(r.legR, side > 0 ? 0.05 : -0.4); to(r.kneeR, side > 0 ? 0.1 : 0.7);
+  r.head.rotation.y = side * 0.6 * u;
+  if (p.rifle) p.rifle.flash.material.opacity = 0;
+  r.root.rotation.order = 'YXZ';
+  r.root.rotation.set(-u * (Math.PI / 2) * 0.96, face + side * 0.8 * u, 0);
+  // Off the ground by the pack they come down on.
+  r.root.position.set(at.x - Math.sin(face) * thrown, at.y * (1 - u) + 0.2 * u + Math.sin(u * Math.PI) * 0.15, at.z - Math.cos(face) * thrown);
 }
 
 /** Fire one round: muzzle flash, and a bolt toward `at` with some spread. */

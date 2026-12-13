@@ -13,9 +13,10 @@ import { Post } from './post';
 import { air } from './air';
 import {
   clamp, smooth, rng, glowTex, sprite, basic, Bolts, Fx, Missiles, buildCity, searchlights, AVE,
-  makeRobot, animateRobot, makeWalker, animateWalker, makeDrone, crashDrone, makeJet, addTrail, flyJet,
+  makeRobot, animateRobot, makeWalker, animateWalker, makeDrone, crashDrone, makeJet, addTrail, flyJet, hitJet, crashJet, fallPerson,
   makePerson, aimPose, shoot, flame, type Robot, type Drone, type Person,
 } from './cutscene-props';
+import { makeDebris } from './citykit';
 
 /* ================================================================ audio */
 
@@ -160,6 +161,10 @@ interface Stage {
   /** Bloom strength for this shot. */
   bloom: number;
   exposure?: number;
+  /** Who has been lost so far, for the playtester. */
+  losses?: () => Record<string, number>;
+  /** The kit-built block, for the playtester. */
+  block?: THREE.Object3D;
   update(t: number, k: number, dt: number): void;
 }
 
@@ -278,7 +283,19 @@ function blackStage(): Stage {
 /* ================================================================ shot 1: the street */
 
 /** When the jets' missiles reach the walker, and when the fight's other set pieces happen. */
-const ST = { jetIn: 1.6, launch: 3.0, hit: 4.15, kills: [2.4, 5.6, 6.9, 8.4], facade: 6.3 };
+const ST = {
+  jetIn: 1.6, launch: 3.0, hit: 4.15, facade: 6.3,
+  /** Which machines the line brings down, and when: too few. */
+  kills: { 1: 2.4, 4: 5.6 } as Record<number, number>,
+  /** Which of the seven soldiers is shot, and when. */
+  men: { 5: 2.0, 1: 3.5, 4: 5.3 } as Record<number, number>,
+  /** The second jet is caught as it climbs away. */
+  jetDown: 5.1,
+  /** The second walker's shell lands on the barricade, and takes two more. */
+  shell: 7.2, shelled: [2, 3],
+  /** Whoever is left runs. */
+  rout: 7.7,
+};
 const WALKER_Z = -205;
 const JET_Z = (t: number) => 150 - (t - ST.jetIn) * 78;
 
@@ -334,8 +351,11 @@ function streetStage(): Stage {
     p.rig.root.position.set(x, p.kneel ? -0.35 : 0, BZ + 1.6 + (i % 3) * 0.3);
     p.rig.root.rotation.y = Math.PI + (r() - 0.5) * 0.2;
     scene.add(p.rig.root);
-    return { p, next: 0.3 + r() * 1.2 };
+    return { p, next: 0.3 + r() * 1.2, at: p.rig.root.position.clone(), face: p.rig.root.rotation.y, dieAt: ST.men[i] ?? 99, marked: false, walk: 0 };
   });
+  type Soldier = (typeof soldiers)[number];
+  const standing = () => soldiers.filter((s) => s.p.dead === 0);
+  const down = (s: Soldier) => { if (s.p.dead === 0) s.p.dead = 0.001; };
   // Civilians running back past the line, toward the camera and away from the fighting.
   const civs = [0, 1, 2, 3].map((i) => {
     const p = makePerson('civilian', i);
@@ -354,6 +374,10 @@ function streetStage(): Stage {
   const walker = makeWalker();
   walker.root.position.set(-3, 0, WALKER_Z);
   scene.add(walker.root);
+  // Bring one down and there is another behind it.
+  const walker2 = makeWalker();
+  walker2.root.position.set(5, 0, WALKER_Z - 30);
+  scene.add(walker2.root);
   const drones: Drone[] = [0, 1, 2, 3].map((i) => {
     const d = makeDrone();
     d.g.position.set((i - 1.5) * 26, 40 + i * 7, -90 - i * 45);
@@ -369,7 +393,7 @@ function streetStage(): Stage {
     const pull = Math.max(0, t - ST.hit - 0.3);
     return new THREE.Vector3((i ? -7 : 3) + pull * pull * (i ? -14 : 10), 18 + i * 3 + pull * pull * 9, z);
   };
-  let fired = false, walkerNext = 0.8, walkerShots = 0;
+  let fired = false, jetMarked = false, shelled = false, walkerNext = 0.8, walkerShots = 0;
 
   const walkerHit = () => {
     walker.dead = 0.001;
@@ -378,26 +402,35 @@ function streetStage(): Stage {
     fx.after(1.3, () => fx.boom(new THREE.Vector3(-4, 1, WALKER_Z + 12), 2.2));
   };
   let facadeDone = false;
-  const facadeFire = [sprite(0xff6a20, 9, 0), sprite(0xffb050, 4, 0)];
-  facadeFire.forEach((f) => { f.position.set(AVE + 1.8, 12, -62); scene.add(f); });
-  const burnt = flame(11, 3); burnt.position.set(AVE + 1.8, 9.5, -62); burnt.visible = false; scene.add(burnt);
+  const hole = city.block.blastAt, debris = makeDebris();
+  scene.add(debris.group);
+  // Lit from inside once it is open.
+  const holeLight = new THREE.PointLight(0xff7a30, 0, 17, 1.6);
+  holeLight.position.copy(hole).add(new THREE.Vector3(-1.2, 1.2, 0.4));
+  scene.add(holeLight);
+  const facadeFire = [sprite(0xff6a20, 6, 0), sprite(0xffb050, 2.6, 0)];
+  facadeFire.forEach((f) => { f.position.copy(hole).add(new THREE.Vector3(1.2, 1.2, 0)); scene.add(f); });
+  const burnt = flame(3.4, 3); burnt.position.copy(hole).add(new THREE.Vector3(1.6, 0.1, 0.6)); burnt.visible = false; scene.add(burnt);
   const tmp = new THREE.Vector3();
   return {
-    scene, camera, bloom: 0.95,
+    scene, camera, bloom: 0.95, block: city.block.group,
+    losses: () => ({ soldiers: soldiers.length - standing().length, of: soldiers.length, jets: jets.filter((j) => j.dead > 0).length }),
     update(t, k, dt) {
       city.update(t, dt);
       sweep(t);
       busFire.scale.setScalar(9 * (0.9 + Math.sin(t * 13) * 0.1));
       busLight.intensity = 260 + Math.sin(t * 13) * 50 + Math.sin(t * 31) * 30;
-      facadeFire.forEach((f, i) => f.scale.setScalar((i ? 4 : 9) * (0.9 + Math.sin(t * 11 + i) * 0.1)));
+      facadeFire.forEach((f, i) => f.scale.setScalar((i ? 2.6 : 6) * (0.9 + Math.sin(t * 11 + i) * 0.1)));
+      debris.update(dt);
+      holeLight.intensity = facadeFire[0].material.opacity > 0 ? 110 + Math.sin(t * 12) * 24 + Math.sin(t * 29) * 14 : 0;
       burnt.visible = facadeFire[0].material.opacity > 0;
-      if (facadeFire[0].material.opacity > 0 && Math.random() < dt * 8) fx.puff(facadeFire[0].position, 5, 4, 5, 0x1e1719, 0.55);
+      if (facadeFire[0].material.opacity > 0 && Math.random() < dt * 8) fx.puff(facadeFire[0].position, 2, 3.5, 4, 0x1e1719, 0.55);
 
       // Infantry: walk forward, stop to shoot, fall when their time comes.
       const alive = robots.filter((rb) => rb.dead === 0);
       for (const rb of robots) {
         if (rb.dead === 0 && t >= rb.killAt) { rb.dead = 0.001; fx.spark(rb.root.position.clone().setY(3), 0xffc060, 4); fx.flare(rb.root.position.clone().setY(2.6), 5, 0.4, 0xff8040); }
-        const z = rb.z0 + Math.min(t, 7) * rb.v * 0.8;
+        const z = rb.z0 + t * rb.v * 0.8;
         if (rb.dead === 0) rb.root.position.set(rb.x + Math.sin(t * 0.5 + rb.z0) * 0.8, 0, z);
         animateRobot(rb, dt, true);
         if (rb.dead > 0) continue;
@@ -405,7 +438,8 @@ function streetStage(): Stage {
         if (rb.next <= 0) {
           rb.next = 0.5 + r() * 1.1;
           const from = rb.muzzle.getWorldPosition(tmp).clone();
-          const target = soldiers[Math.floor(r() * soldiers.length)].p.rig.root.position.clone().add(new THREE.Vector3((r() - 0.5) * 3, 0.6 + r() * 1.6, -1.5 + r()));
+          const line = standing();
+          const target = (line.length ? line : soldiers)[Math.floor(r() * (line.length || soldiers.length))].p.rig.root.position.clone().add(new THREE.Vector3((r() - 0.5) * 3, 0.6 + r() * 1.6, -1.5 + r()));
           bolts.fire(from, target, 0xff3020, 130, 2.6, 0.13, () => fx.spark(target, 0xff5030, 2.2));
           fx.flare(from, 1.6, 0.1, 0xff4030);
         }
@@ -413,13 +447,38 @@ function streetStage(): Stage {
 
       // Soldiers: short bursts at whichever machine is nearest their aim.
       for (const s of soldiers) {
+        const g = s.p.rig.root;
+        // Their time has come: the nearest machine puts a bolt through them.
+        if (!s.marked && t >= s.dieAt) {
+          s.marked = true;
+          const by = alive.reduce<(typeof robots)[number] | null>((b, o) => (!b || o.root.position.z > b.root.position.z ? o : b), null);
+          const chest = s.at.clone().setY(1.25);
+          if (by) bolts.fire(by.muzzle.getWorldPosition(new THREE.Vector3()), chest, 0xff3020, 150, 3.4, 0.18, () => { down(s); fx.flare(chest, 3, 0.3, 0xff5030); fx.puff(chest, 0.7, 1, 0.5, 0x2a1a18, 0.6); });
+          else down(s);
+        }
+        if (s.p.dead > 0) {
+          M.animateHuman(s.p.rig, 0, 0, dt);
+          fallPerson(s.p, s.at, s.face, dt);
+          continue;
+        }
+        // The line is gone: turn and run, past the camera.
+        const run = t - ST.rout - (s.at.x > 0 ? 0.35 : 0);
+        if (run > 0) {
+          const turn = smooth(0, 0.4, run);
+          s.walk += dt * 11 * turn;
+          g.position.set(s.at.x * (1 - 0.6 * smooth(0, 2, run)), s.at.y * (1 - turn), s.at.z + Math.max(0, run - 0.2) * 5);
+          g.rotation.y = s.face + (Math.PI * (s.at.x > 0 ? 1 : -1)) * turn;
+          s.p.rifle!.flash.material.opacity = 0;
+          M.animateHuman(s.p.rig, s.walk, turn, dt, 0, { run: 1 });
+          continue;
+        }
         M.animateHuman(s.p.rig, 0, 0, dt);
         aimPose(s.p);
         s.p.rifle!.flash.material.opacity *= 0.5;
         s.next -= dt;
         if (s.next <= 0 && alive.length) {
           const target = alive[Math.floor(r() * alive.length)].root.position.clone().setY(2.6);
-          for (let i = 0; i < 4; i++) fx.after(i * 0.085, () => shoot(s.p, bolts, target, 0xffc060, 2, () => fx.spark(target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2 - 1, 0)), 0xffd090, 1.4)));
+          for (let i = 0; i < 4; i++) fx.after(i * 0.085, () => s.p.dead === 0 && shoot(s.p, bolts, target, 0xffc060, 2, () => fx.spark(target.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2 - 1, 0)), 0xffd090, 1.4)));
           s.next = 0.7 + r() * 1.4;
         }
       }
@@ -447,7 +506,27 @@ function streetStage(): Stage {
         bolts.fire(from, to, 0xff2a18, 140, 6, 0.4, () => fx.boom(to, 0.7));
       }
 
-      jets.forEach((j, i) => flyJet(j, jetPos(t, i), t, dt));
+      // The second one strides through the smoke of the first, and puts a shell into the barricade.
+      const on = Math.max(0, t - ST.hit - 0.4);
+      walker2.root.position.z = WALKER_Z - 30 + on * 18;
+      animateWalker(walker2, dt * 2.4, on > 0);
+      walker2.beam.rotation.x = -0.75 + Math.sin(t * 0.9) * 0.12;
+      walker2.beam.rotation.z = Math.sin(t * 0.8) * 0.2;
+      if (!shelled && t >= ST.shell - 0.6) {
+        shelled = true;
+        const at = new THREE.Vector3(-1, 0.8, BZ - 1);
+        const from = walker2.muzzles[0].getWorldPosition(new THREE.Vector3());
+        fx.flare(from, 8, 0.25, 0xff4030);
+        bolts.fire(from, at, 0xff2a18, from.distanceTo(at) / 0.6, 9, 0.5, () => { fx.boom(at, 0.5); ST.shelled.forEach((i) => down(soldiers[i])); });
+      }
+
+      // The jets climb away from their strike, and the drones are waiting for the second of them.
+      if (!jetMarked && t >= ST.jetDown - 0.3) {
+        jetMarked = true;
+        const from = drones[0].muzzle.getWorldPosition(new THREE.Vector3());
+        for (let i = 0; i < 4; i++) fx.after(i * 0.05, () => bolts.fire(from, jetPos(t + 0.3, 1), 0xff2a18, from.distanceTo(jetPos(t + 0.3, 1)) / 0.15, 5, 0.3, i === 3 ? () => hitJet(jets[1], fx) : undefined));
+      }
+      jets.forEach((j, i) => (j.dead > 0 ? crashJet(j, dt, fx, 2, 1.7) : flyJet(j, jetPos(t, i), t, dt)));
       if (!fired && t >= ST.launch) {
         fired = true;
         jets.forEach((j, i) => {
@@ -462,9 +541,9 @@ function streetStage(): Stage {
       // A drone strafes a building: the face of it blows out.
       if (!facadeDone && t >= ST.facade) {
         facadeDone = true;
-        const at = new THREE.Vector3(AVE + 1.5, 12, -62);
+        const at = hole.clone().add(new THREE.Vector3(0, 1.6, 0));
         const from = drones[0].g.position.clone();
-        bolts.fire(from, at, 0xff2a18, 120, 8, 0.5, () => { fx.boom(at, 1.6); facadeFire.forEach((f) => (f.material.opacity = 0.9)); });
+        bolts.fire(from, at, 0xff2a18, 120, 8, 0.5, () => { fx.boom(at, 0.75); city.block.blow(true); debris.burst(at, new THREE.Vector3(-1, 0, 0)); facadeFire.forEach((f) => (f.material.opacity = 0.5)); });
       }
       drones.forEach((d, i) => {
         d.g.position.x += Math.sin(t * 0.4 + i) * dt * 6;
@@ -496,6 +575,8 @@ function streetStage(): Stage {
 const SKY_KILLS: { at: number; how: 'gun' | 'missile'; wing?: boolean }[] = [
   { at: 1.4, how: 'gun' }, { at: 2.7, how: 'missile' }, { at: 3.4, how: 'missile', wing: true }, { at: 4.4, how: 'gun' }, { at: 5.6, how: 'missile' },
 ];
+/** When each of the three jets is shot down: the one ahead, the wingman, and at last the one we follow. */
+const SKY_LOST = { ahead: 2.2, wing: 3.8, lead: 6.8 };
 const SKY_PULL = 6.3;
 const skyJet = (t: number) => {
   const pull = Math.max(0, t - SKY_PULL);
@@ -515,9 +596,16 @@ function skyStage(): Stage {
   const sweep = searchlights(scene, near.filter((_, i) => i % 7 === 0).slice(0, 10), 6);
   const aa = aaGuns(scene, near.filter((_, i) => i % 5 === 2).slice(0, 8), bolts, fx, 8);
 
-  const lead = makeJet(), wing = makeJet();
-  for (const j of [lead, wing]) { scene.add(j.root); addTrail(scene, j, 40); }
+  const lead = makeJet(), wing = makeJet(), ahead = makeJet();
+  for (const j of [lead, wing, ahead]) { scene.add(j.root); addTrail(scene, j, 40); }
   const wingPos = (t: number) => skyJet(t + 0.25).add(new THREE.Vector3(-15 + Math.sin(t * 1.3) * 2, 6, 0));
+
+  const aheadPos = (t: number) => skyJet(t + 0.5).add(new THREE.Vector3(9 + Math.sin(t * 1.1) * 2, 10, 0));
+  const flight = [
+    { j: ahead, at: aheadPos, lost: SKY_LOST.ahead, marked: false },
+    { j: wing, at: wingPos, lost: SKY_LOST.wing, marked: false },
+    { j: lead, at: skyJet, lost: SKY_LOST.lead, marked: false },
+  ];
 
   // Drones in the jets' path, each placed where its killer will find it; more circling downtown.
   const targets = SKY_KILLS.map((kill, i) => {
@@ -541,19 +629,36 @@ function skyStage(): Stage {
   let lastCam = 0;
   return {
     scene, camera, bloom: 1.0,
+    losses: () => ({ jets: flight.filter((f) => f.j.dead > 0).length, of: flight.length }),
     update(t, _k, dt) {
       city.update(t, dt);
       sweep(t);
       const lp = skyJet(t);
-      flyJet(lead, lp, t, dt);
-      flyJet(wing, wingPos(t), t, dt);
+      for (const f of flight) {
+        // A burst from the dark ahead finds them, one after another.
+        if (!f.marked && t >= f.lost - 0.4) {
+          f.marked = true;
+          const from = f.at(f.lost).add(new THREE.Vector3(f.j === wing ? -22 : 20, 26, -95));
+          fx.flare(from, 7, 0.3, 0xff4030);
+          for (let i = 0; i < 5; i++) fx.after(i * 0.04, () => {
+            const to = f.at(f.lost);
+            bolts.fire(from, to, 0xff2a18, from.distanceTo(to) / 0.24, 6, 0.35, i === 4 ? () => {
+              hitJet(f.j, fx);
+              // The wingman slews across in front of us, over the avenue, rather than into the roofs beside it.
+              if (f.j === wing) f.j.vel.add(new THREE.Vector3(11, 7, -4));
+            } : undefined);
+          });
+        }
+        if (f.j.dead > 0) crashJet(f.j, dt, fx, 3, f.j === lead ? 0.95 : 1.5, f.j === lead ? 2 : 1.4);
+        else flyJet(f.j, f.at(t), t, dt);
+      }
 
       for (const x of targets) {
         if (x.alive && !x.down) {
           x.d.g.position.x += Math.sin(t * 2 + x.kill.at) * dt * 3;
           x.d.beamPivot.rotation.x = Math.sin(t + x.kill.at) * 0.4;
           // They shoot back.
-          if (Math.random() < dt * 2.5) {
+          if (Math.random() < dt * 2.5 && lead.dead === 0) {
             const from = x.d.muzzle.getWorldPosition(new THREE.Vector3());
             bolts.fire(from, lp.clone().add(new THREE.Vector3((r() - 0.5) * 20, (r() - 0.5) * 10, 10)), 0xff2a18, 150, 3, 0.25);
           }
@@ -616,6 +721,8 @@ function skyStage(): Stage {
 const R2 = rng(41);
 const HITS = Array.from({ length: 22 }, (_, i) => ({ t: 0.5 + i * 0.32 + R2() * 0.2, a: R2() * Math.PI * 2, e: 0.15 + R2() * 1.1 }));
 const SHATTER = 0.87;
+/** When each of the fortress's three fighters is shot down. */
+const FORT_LOST = [2.2, 4.6, 6.2];
 
 function fortressStage(dur: number): Stage {
   const scene = new THREE.Scene();
@@ -676,7 +783,7 @@ function fortressStage(dur: number): Stage {
     j.root.scale.setScalar(0.8);
     scene.add(j.root);
     addTrail(scene, j, 30);
-    return { j, a: i * 2.1, rad: 88 + i * 12, y: 40 + i * 14, next: 0.4 + i * 0.3 };
+    return { j, a: i * 2.1, rad: 88 + i * 12, y: 40 + i * 14, next: 0.4 + i * 0.3, lost: FORT_LOST[i] };
   });
 
   // Shards of the shield for the moment it breaks.
@@ -691,9 +798,11 @@ function fortressStage(dur: number): Stage {
   scene.add(shards);
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(), pos = new THREE.Vector3();
+  let fell = false;
   const pick = () => { for (let i = 0; i < 20; i++) { const s = sw[Math.floor(rr() * swarmN)]; if (!s.dead) return s; } return null; };
   return {
     scene, camera, bloom: 1.3,
+    losses: () => ({ jets: jets.filter((x) => x.j.dead > 0).length, of: jets.length }),
     update(t, k, dt) {
       const broke = k >= SHATTER, bt = (k - SHATTER) * dur;
       const shake = (0.15 + k * 0.6 + (broke ? Math.max(0, 1.5 - bt) * 2 : 0));
@@ -735,6 +844,14 @@ function fortressStage(dur: number): Stage {
         }
       }
       for (const x of jets) {
+        if (x.j.dead > 0) { crashJet(x.j, dt, fx, 1, 9, 1.2); continue; }
+        if (t >= x.lost) {
+          // The swarm turns on it.
+          const at = x.j.root.position;
+          for (let i = 0; i < 4; i++) { const s = pick(); if (s) bolts.fire(s.pos, at, 0xff3a26, 600, 6, 0.35); }
+          hitJet(x.j, fx);
+          continue;
+        }
         x.a += dt * 0.55;
         flyJet(x.j, new THREE.Vector3(Math.cos(x.a) * x.rad, x.y + Math.sin(t + x.a) * 4, Math.sin(x.a) * x.rad), t, dt);
         x.next -= dt;
@@ -749,6 +866,14 @@ function fortressStage(dur: number): Stage {
       fx.update(dt);
 
       shards.visible = broke;
+      if (broke && !fell) {
+        // Nothing between the machines and the towers any more.
+        fell = true;
+        for (let i = 0; i < 9; i++) {
+          const a = rr() * 6.28, d = rr() * R * 0.6, at = new THREE.Vector3(Math.cos(a) * d, 12 + rr() * 24, Math.sin(a) * d);
+          fx.after(0.15 + i * 0.1, () => fx.boom(at, 0.7 + rr() * 0.5));
+        }
+      }
       if (broke) {
         sh.forEach((s, i) => {
           pos.copy(s.p0).addScaledVector(s.v, bt);
@@ -1150,13 +1275,16 @@ const SHOTS: Shot[] = [
     card: (t) => (t > 0.4 ? '2879' : null),
     sound: (s) => { s.tone(0.3, 4.5, 880, 860, 0.03, 'triangle'); s.boom(2.5, 0.3); s.boom(3.9, 0.2); } },
   { dur: 10, stage: streetStage,
-    lines: [[0.6, 4.6, 'The war against the machines has raged for decades.'], [5.2, 9.6, 'We hold them street by street.']],
+    lines: [[0.6, 4.6, 'The war against the machines has raged for decades.'], [5.2, 9.6, 'Street by street, we are losing.']],
     sound: (s) => {
       battleNoise(s, 10, 11);
       s.jet(ST.jetIn - 0.2, 1.4, 2.2, 0.4);
       s.hiss(ST.launch, ST.hit - ST.launch, 0.12);
       s.boom(ST.hit, 1.8); s.boom(ST.hit + 0.3, 1.2); s.boom(ST.hit + 1.3, 1.4);
       s.boom(ST.facade + 0.6, 0.9);
+      s.boom(ST.jetDown, 0.8); s.tone(ST.jetDown, 1.7, 700, 160, 0.03, 'sawtooth'); s.boom(ST.jetDown + 1.7, 1.1);
+      s.boom(ST.shell, 1.3);
+      for (const at of Object.values(ST.men)) s.zap(at, 0.06);
     } },
   { dur: 9, stage: skyStage,
     lines: [[0.8, 4.4, 'We fight back on the ground and in the air.'], [4.9, 8.7, 'But their intelligence grows faster than ours ever could.']],
@@ -1165,10 +1293,11 @@ const SHOTS: Shot[] = [
       s.tone(0, 9, 140, 90, 0.04, 'sawtooth');
       battleNoise(s, 9, 22, 0.7);
       for (const k of SKY_KILLS) { if (k.how === 'gun') s.gun(k.at - 0.45, 10, 0.04, 0.12); s.boom(k.at, 0.8); }
+      for (const at of Object.values(SKY_LOST)) { s.zap(at - 0.3, 0.06); s.boom(at, 1); const fall = at === SKY_LOST.lead ? 0.95 : 1.5; s.tone(at, fall, 800, 150, 0.035, 'sawtooth'); s.boom(at + fall, 1.2); }
     } },
   { dur: 9, stage: fortressStage,
     lines: [[0.4, 4.3, 'Every city still standing is a fortress.'], [4.7, 7.6, 'And the fortresses are falling.']],
-    sound: (s) => { HITS.forEach((hh) => s.boom(hh.t, 0.3)); s.boom(9 * SHATTER, 1.6); for (let t = 0.3; t < 7.6; t += 0.35) s.zap(t, 0.015); } },
+    sound: (s) => { HITS.forEach((hh) => s.boom(hh.t, 0.3)); s.boom(9 * SHATTER, 1.6); FORT_LOST.forEach((at) => { s.boom(at, 0.8); s.tone(at, 2, 700, 140, 0.025, 'sawtooth'); }); for (let t = 0.3; t < 7.6; t += 0.35) s.zap(t, 0.015); } },
   { dur: 11, stage: labStage,
     lines: [
       [0.6, 5.4, 'One chance remains: send a single person back to the dawn of humanity, armed with the whole of history.'],
@@ -1263,7 +1392,9 @@ export function playIntro(onDone: () => void, from = 0): void {
   root.onclick = () => enter(shot + 1);
 
   // Dev: window.__intro.paused / .seek(seconds) for looking at a moment of a shot.
-  const dbg = { paused: false, seek: (sec: number) => { while (t < sec) { t += 1 / 30; stage!.update(t, t / SHOTS[shot].dur, 1 / 30); } }, stage: () => stage, go: (i: number, sec: number) => { dbg.paused = true; enter(i); dbg.seek(sec); } };
+  const dbg = { paused: false, seek: (sec: number) => { while (t < sec) { t += 1 / 30; stage!.update(t, t / SHOTS[shot].dur, 1 / 30); } }, stage: () => stage, go: (i: number, sec: number) => { dbg.paused = true; enter(i); dbg.seek(sec); },
+    /** Draw `n` frames and wait for the graphics card, to be timed from outside (the playtester stops the page's clock). */
+    frames: (n: number) => { const gl = renderer.getContext(), px = new Uint8Array(4); for (let i = 0; i < n; i++) { post.render(stage!.scene, stage!.camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } } };
   if (import.meta.env.DEV) (window as unknown as { __intro: typeof dbg }).__intro = dbg;
 
   const frame = (now: number) => {

@@ -69,6 +69,7 @@ function bodyMat(model: string, parts: BodyPart[]): THREE.Material {
     m.userData.tints = tints;
     m.userData.skin = skinMaps.get(model);
     surface(m, 'body', true);
+    m.alphaToCoverage = true; // strands of hair end softly, at as many steps as there are samples in a pixel
     // Hair and cloaks are thin shells: if both faces cast, they shade themselves in bands.
     m.shadowSide = THREE.BackSide;
     mats.set(key, m);

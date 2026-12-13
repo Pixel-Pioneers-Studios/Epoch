@@ -7,6 +7,8 @@ with noise, decimated, and ray-traced ambient occlusion is baked into vertex col
 (bark, leaves lighter at the tips, stone streaks). Every prop has a detailed `_hi` mesh for the valley and a
 light `_lo` mesh for the wilds (thousands of copies merged per tile).
 
+Trees and bushes are in foliage.py: wood as one mesh, leaves (`pine0_hi_leaf`) as another, cut out of a picture.
+
 Each object sits at the origin, base on the ground (Blender Z up; the glTF export turns it into three.js Y up).
 Trees, bushes, grass and sticks carry their final colours; rocks are painted in light neutral greys so the game
 can tint them (cave walls, flint, ore), and so are the shards.
@@ -16,6 +18,7 @@ from mathutils import Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_models as B  # noqa: E402  (helpers only: its build loop runs only as __main__)
+import foliage as F  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.abspath(argv[0] if argv else "public/models")
@@ -94,22 +97,6 @@ def paint_bark(ob, c0=0x5a3e28, c1=0x7a5a3c, seed=0.0):
     B.paint(ob, lambda co, n: tuple(a.lerp(b, 0.5 + 0.5 * noise.noise(Vector((co.x * 9, co.y * 9, co.z * 2.5 + seed))))))
 
 
-def paint_leaves(ob, base, tip, z0, z1, seed=0.0, mottle=0.25):
-    """Darker and cooler inside and underneath, lighter and warmer at the outer tips and the top."""
-    b, t = lin(base), lin(tip)
-    c = ob.location.copy()
-    center = sum((v.co for v in ob.data.vertices), Vector()) / max(1, len(ob.data.vertices))
-
-    def f(co, n):
-        up = min(1, max(0, (co.z - z0) / max(0.01, z1 - z0)))
-        out = max(0, n.dot((co - Vector((center.x, center.y, co.z))).normalized())) if (co.xy - center.xy).length > 1e-3 else 0
-        k = 0.25 + 0.45 * up + 0.3 * out + mottle * noise.noise(co * 3.1 + Vector((seed, 0, 0)))
-        k = min(1, max(0, k))
-        return tuple(b.lerp(t, k))
-    B.paint(ob, f)
-    del c
-
-
 def paint_stone(ob, seed=0.0):
     """Light neutral greys (the game tints them): streaks, lichen-ish speckle, paler on top."""
     def f(co, n):
@@ -119,156 +106,6 @@ def paint_stone(ob, seed=0.0):
         g = 0.78 + 0.1 * streak + 0.06 * top - 0.08 * max(0, speck - 0.3)
         return (g, g * 0.985, g * 0.96)
     B.paint(ob, f)
-
-
-# ------------------------------------------------------------------ trees
-
-class Leaves:
-    """Foliage as it grows: many small sprays, each a few flat faces, instead of a solid lump with leaves painted on.
-
-    Every spray is drawn from both sides but lit as part of the crown: its normals point out of the whole tree, so the
-    crown is round to the light while its edge is made of leaves. The holes between single leaves are cut by the game's
-    shader (surface.ts)."""
-
-    def __init__(self, base, tip):
-        self.v, self.f, self.n, self.c = [], [], [], []
-        self.base, self.tip = lin(base), lin(tip)
-
-    def face(self, pts, tris, normals, light):
-        """`pts` with a normal and a lightness (0 deep in the tree .. 1 at a sunlit tip) each."""
-        for flip in (False, True):
-            o = len(self.v)
-            self.v += [tuple(p) for p in pts]
-            self.n += [tuple(n) for n in normals]
-            self.c += [tuple(self.base.lerp(self.tip, max(0, min(1, k))) * (0.45 + 0.55 * min(1, k + 0.25))) for k in light]
-            self.f += [tuple(o + i for i in (t[::-1] if flip else t)) for t in tris]
-
-    def spray(self, p, out, size, rnd, centre, light, points=6):
-        """A ragged leaf cluster at `p`, facing roughly `out`."""
-        z = (out + Vector([rnd.uniform(-0.55, 0.55) for _ in range(3)])).normalized()
-        x = z.orthogonal().normalized()
-        x = __import__("mathutils").Quaternion(z, rnd.uniform(0, 6.28)) @ x
-        y = z.cross(x)
-        pts = [p + z * size * 0.16]
-        for i in range(points * 2):
-            a = i / (points * 2) * 6.2832
-            r = size * (rnd.uniform(0.85, 1.2) if i % 2 == 0 else rnd.uniform(0.42, 0.6))
-            pts.append(p + x * math.cos(a) * r + y * math.sin(a) * r * 0.8 - z * size * 0.22 * (r / size) ** 2)
-        n = len(pts) - 1
-        tris = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
-        nor = [((q - centre).normalized() * 0.8 + z * 0.35 + Vector((0, 0, 0.15))).normalized() for q in pts]
-        k = [light - 0.12] + [light + (0.16 if i % 2 == 0 else -0.04) for i in range(n)]
-        self.face(pts, tris, nor, k)
-
-    def bough(self, root, d, length, width, droop, rnd, light, cuts, centre):
-        """A conifer's branch: a folded, drooping frond with a toothed edge."""
-        side = Vector((0, 0, 1)).cross(d).normalized()
-        ridge, left, right = [], [], []
-        for i in range(cuts + 1):
-            t = i / cuts
-            w = width * (0.35 + 1.1 * t) * (1 - t) ** 0.75 * 1.5
-            c = root + d * length * t + Vector((0, 0, -droop * t * t + 0.10 * length * t))
-            tooth = rnd.uniform(0.75, 1.25) * (1.45 if i % 2 == 0 else 0.5)
-            ridge.append(c)
-            back = d * width * 0.9                                  # the needles sweep forward
-            left.append(c + side * w * tooth + back * (1 - t) - Vector((0, 0, w * 0.42)))
-            right.append(c - side * w * rnd.uniform(0.75, 1.25) * (1.45 if i % 2 == 0 else 0.5) + back * (1 - t) - Vector((0, 0, w * 0.42)))
-        pts = ridge + left + right
-        n = cuts + 1
-        tris = []
-        for i in range(cuts):
-            tris += [(i, i + 1, n + i), (i, 2 * n + i, i + 1)]
-            if i + 1 < cuts:
-                tris += [(n + i, i + 1, n + i + 1), (2 * n + i, 2 * n + i + 1, i + 1)] if i % 2 == 0 else []
-        up = Vector((0, 0, 1))
-        nor = [((q - centre) * 0.6 + up * 0.75 + (side if n <= k < 2 * n else -side if k >= 2 * n else up) * 0.35).normalized() for k, q in enumerate(pts)]
-        li = [light - 0.25 + 0.55 * (i / cuts) for i in range(n)]
-        self.face(pts, tris, nor, li + [k + 0.18 for k in li] * 2)
-
-    def build(self, wood, name):
-        """The foliage and the already painted `wood`, as one finished prop."""
-        ob = B.mesh_from(self.v, self.f, name + "_leaves")
-        a = ob.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-        a.data.foreach_set("color", [x for c in self.c for x in (*c, 1.0)])
-        ob.data.color_attributes.active_color = a
-        n0 = len(wood.data.vertices)
-        wood.data.update()
-        normals = [tuple(v.normal) for v in wood.data.vertices] + self.n
-        out = join([wood, ob], name)
-        assert len(out.data.vertices) == n0 + len(self.v)
-        out.data.polygons.foreach_set("use_smooth", [True] * len(out.data.polygons))
-        out.data.normals_split_custom_set_from_vertices(normals)
-        B.set_mat(out, B.material("prop", (1, 1, 1)))
-        built.append(out)
-        print(name, len(out.data.polygons), "faces")
-        return out
-
-
-def pine(name, seed, detail):
-    rnd = random.Random(seed)
-    H = 5.4 + rnd.random() * 1.3
-    trunk = tapered(name + "_trunk", (0, 0, -0.1), (0, 0, H * 0.97), 0.21, 0.02, segs=7 if detail else 4, rings=4 if detail else 1, wobble=0.012, seed=seed)
-    paint_bark(trunk, 0x4e3624, 0x6e4e34, seed)
-    L = Leaves(0x10261f, 0x3d6b4a)
-    whorls = 15 if detail else 6
-    z0 = 1.05 + rnd.random() * 0.4
-    turn = 0.0
-    for i in range(whorls):
-        f = i / (whorls - 1)
-        z = z0 + (H - 0.35 - z0) * f ** 0.92
-        n = (11 - round(5 * f)) if detail else (7 - round(3 * f))
-        reach = (1.95 * (1 - f) ** 0.85 + 0.22) * (0.92 if detail else 1.0)
-        turn += 2.4
-        for k in range(n):
-            a = turn + (k + rnd.uniform(-0.25, 0.25)) / n * 6.2832
-            r = reach * rnd.uniform(0.72, 1.14)
-            d = Vector((math.cos(a), math.sin(a), 0.28 * f - 0.05))
-            root = Vector((math.cos(a) * 0.05, math.sin(a) * 0.05, z + rnd.uniform(-0.1, 0.1)))
-            L.bough(root, d, r, r * (0.15 if detail else 0.50) + 0.05, r * (0.40 if detail else 0.55) * (1 - 0.6 * f), rnd, 0.28 + 0.34 * f + rnd.uniform(-0.08, 0.08),
-                    6 if detail else 2, Vector((0, 0, z - 0.5)))
-    L.bough(Vector((0, 0, H - 0.5)), Vector((0.05, 0, 1)).normalized(), 0.7, 0.10, 0.0, rnd, 0.6, 2, Vector((0, 0, H - 1.2)))
-    L.build(trunk, name)
-
-
-def broadleaf(name, seed, detail):
-    rnd = random.Random(seed)
-    H = 2.0 + rnd.random() * 0.7
-    parts = []
-    trunk = tapered(name + "_trunk", (0, 0, -0.1), (0, 0, H + 0.9), 0.25, 0.10, segs=8 if detail else 5, rings=4 if detail else 1, wobble=0.03, seed=seed)
-    paint_bark(trunk, 0x5a4230, 0x7e6248, seed)
-    parts.append(trunk)
-    centre = Vector((0, 0, H + 1.35))
-    # Masses of leaves: one round the middle, others at the ends of the limbs. Gaps of sky show between them.
-    lumps = [(centre + Vector((0, 0, 0.25)), Vector((1.05, 1.05, 0.85)))]
-    for k in range(6):
-        a = k / 6 * 6.2832 + rnd.uniform(-0.35, 0.35)
-        d = rnd.uniform(0.95, 1.35)
-        end = centre + Vector((math.cos(a) * d, math.sin(a) * d, rnd.uniform(-0.55, 0.45)))
-        r = rnd.uniform(0.62, 0.92)
-        lumps.append((end, Vector((r, r, r * 0.74))))
-        if detail or k % 2 == 0:
-            limb = tapered(f"{name}_l{k}", (0, 0, H * rnd.uniform(0.62, 0.95)), end, 0.085, 0.02, segs=5 if detail else 3, rings=3 if detail else 1, wobble=0.06, seed=seed + k)
-            paint_bark(limb, 0x5a4230, 0x7e6248, seed + k)
-            parts.append(limb)
-    wood = join(parts, name + "_wood")
-    L = Leaves(0x16301a, 0x6c9a44)
-    low = min(c.z - r.z for c, r in lumps)
-    top = max(c.z + r.z for c, r in lumps)
-    count = 38 if detail else 8
-    for c, r in lumps:
-        for j in range(count):
-            # Evenly over a ball (a golden spiral), a few sprays pulled inside it.
-            h = 1 - 2 * (j + 0.5) / count
-            a = j * 2.39996 + seed
-            u = Vector((math.cos(a) * math.sqrt(1 - h * h), math.sin(a) * math.sqrt(1 - h * h), h))
-            depth = rnd.uniform(0.82, 1.1) if j % 4 else rnd.uniform(0.35, 0.65)
-            p = c + Vector((u.x * r.x, u.y * r.y, u.z * r.z)) * depth
-            if any(((p - c2).x / r2.x) ** 2 + ((p - c2).y / r2.y) ** 2 + ((p - c2).z / r2.z) ** 2 < 0.36 for c2, r2 in lumps if c2 is not c):
-                continue                                             # inside another mass: never seen
-            up = (p.z - low) / (top - low)
-            light = 0.08 + 0.55 * up + 0.30 * max(0, u.z) - 0.35 * (depth < 0.7) + rnd.uniform(-0.1, 0.1)
-            L.spray(p, u, (0.36 if detail else 0.74) * rnd.uniform(0.8, 1.25), rnd, centre + (c - centre) * 0.45 - Vector((0, 0, 0.35)), light, 5 if detail else 3)
-    L.build(wood, name)
 
 
 # ------------------------------------------------------------------ rocks, shards
@@ -326,32 +163,7 @@ def shard(name, seed, length, width):
     built.append(ob)
 
 
-# ------------------------------------------------------------------ bushes, grass, sticks
-
-def bush(name, seed, detail):
-    rnd = random.Random(seed)
-    parts = []
-    for k in range(5 if detail else 2):                              # bare stems in the middle
-        a = rnd.random() * 6.28
-        st = tapered(f"{name}_s{k}", (0, 0, -0.05), (math.cos(a) * 0.35, math.sin(a) * 0.35, 0.5), 0.02, 0.008, segs=4 if detail else 3, rings=1, seed=seed + k)
-        paint_bark(st, 0x4a3626, 0x6a5238, seed)
-        parts.append(st)
-    L = Leaves(0x1a3418, 0x739f48)
-    for k in range(5):
-        a = k / 5 * 6.28 + rnd.uniform(-0.4, 0.4)
-        d = rnd.uniform(0.12, 0.34)
-        c, r = Vector((math.cos(a) * d, math.sin(a) * d, 0.30 + rnd.random() * 0.13)), 0.32 + rnd.random() * 0.1
-        n = 18 if detail else 4
-        for j in range(n):
-            h = 1 - 1.75 * (j + 0.5) / n
-            b = j * 2.39996 + seed + k
-            q = math.sqrt(max(0, 1 - h * h))
-            u = Vector((math.cos(b) * q, math.sin(b) * q, h))
-            p = c + u * r * rnd.uniform(0.7, 1.1)
-            p.z = max(0.04, p.z)
-            L.spray(p, u, (0.15 if detail else 0.30) * rnd.uniform(0.8, 1.25), rnd, Vector((0, 0, 0.05)), 0.1 + 0.8 * p.z + rnd.uniform(-0.1, 0.1), 4 if detail else 3)
-    L.build(join(parts, name + "_wood"), name)
-
+# ------------------------------------------------------------------ grass, sticks
 
 def grass(name, seed, detail, blades=11, h0=0.6, h1=1.05, base=0x8a7a34, tip=0xe2cc78):
     """A clump of blades: each a tapering, bending strip (the game draws it double-sided)."""
@@ -456,16 +268,21 @@ def hide(name, seed):
 
 def main():
     B.reset()
+    if B.PREVIEW:
+        os.makedirs(B.PREVIEW, exist_ok=True)
+    leaves, wood = F.material(F.picture(B.PREVIEW)), B.material("prop", (1, 1, 1))
+
+    def keep(mesh, name):
+        built.append(mesh.build(name, leaves if name.endswith("_leaf") else wood))
+        print("PROP", name, len(mesh.f), "faces")
     for i in range(3):
         for detail, suf in ((True, "hi"), (False, "lo")):
-            pine(f"pine{i}_{suf}", 100 + i, detail)
-            broadleaf(f"broad{i}_{suf}", 200 + i, detail)
+            F.pine(f"pine{i}_{suf}", 100 + i, detail, lin, keep)
+            F.broadleaf(f"broad{i}_{suf}", 200 + i, detail, lin, keep)
+            F.bush(f"bush{i}_{suf}", 400 + i, detail, lin, keep)
     for i in range(4):
         for detail, suf in ((True, "hi"), (False, "lo")):
             rock(f"rock{i}_{suf}", 300 + i, detail)
-    for i in range(3):
-        for detail, suf in ((True, "hi"), (False, "lo")):
-            bush(f"bush{i}_{suf}", 400 + i, detail)
     for i in range(2):
         grass(f"grass{i}_hi", 500 + i, True)
         grass(f"grass{i}_lo", 500 + i, False)

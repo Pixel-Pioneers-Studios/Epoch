@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from './noise';
+import { drawHair } from './hair';
 
 /**
  * The fine detail of every surface in the game: eight tiling patterns (turf, soil, rock, bark, leaves, fur, cloth,
@@ -223,6 +224,7 @@ export async function drawTextures(onPart: (f: number) => void, breathe: () => P
     await breathe();
   }
   detail.needsUpdate = true;
+  drawHair();
 }
 
 const data = new Uint8Array(N * N * 4 * Object.keys(LAYER).length);

@@ -4811,6 +4811,7 @@ export class Game {
     const merlons = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.5, 1.2), M.mat(0xa47e58), tops.length);
     body.forEach((m, i) => { walls.setMatrixAt(i, m); merlons.setMatrixAt(i, tops[i]); });
     for (const im of [walls, merlons]) { im.castShadow = true; im.receiveShadow = true; im.count = 0; this.outdoor.add(im); }
+    this.world.lop(f.x, f.z, radius);
     this.cityWall = { meshes: [walls, merlons], total: body.length, from: this.skipT, height };
   }
 
@@ -4820,9 +4821,8 @@ export class Game {
     const r = d.rig;
     if (!d.alive) {
       d.deadT += dt;
-      r.body.rotation.z += (Math.PI / 2 - r.body.rotation.z) * Math.min(1, dt * 4);
-      r.body.position.y += (-0.35 - r.body.position.y) * Math.min(1, dt * 4);
-      r.body.rotation.x += (0 - r.body.rotation.x) * Math.min(1, dt * 4);
+      M.layDeer(r, dt);
+      this.layOnSlope(r.root, d.pos, d.face, Math.min(1, d.deadT * 2.5));
       // Nobody came to butcher it: the scavengers do.
       if (d.carcass && d.deadT > 240) { d.carcass = false; d.spearIn = false; d.deadT = 20; }
       if (!d.carcass && d.deadT > 20) r.root.visible = false;
@@ -4830,7 +4830,8 @@ export class Game {
         d.alive = true;
         d.pos.copy(this.herdPoint(d, 0.8));
         r.body.rotation.z = 0;
-        r.body.position.y = 0;
+        r.body.position.set(0, 0, 0);
+        M.settle(r.root, d.face);
         r.root.visible = true;
       }
       r.root.position.set(d.pos.x, heightAt(d.pos.x, d.pos.z), d.pos.z);
@@ -4871,7 +4872,7 @@ export class Game {
     }
     this.world.resolve(d.pos, 0.6);
     r.root.position.set(d.pos.x, heightAt(d.pos.x, d.pos.z), d.pos.z);
-    r.root.rotation.y = d.face;
+    M.settle(r.root, d.face);
     d.gallop += ((moving && sp > 3 ? 1 : 0) - d.gallop) * Math.min(1, dt * 6);
     M.animateDeer(r, d.walkT, moving, d.gallop, dt);
     // A deer that half-notices you stops grazing and stands with its head up, watching.
@@ -5482,7 +5483,7 @@ export class Game {
     if (!this.lighterOn) this.lighterCharge = 0;
     for (const d of this.deer) {
       d.alive = true; d.carcass = d.held = d.spearIn = false;
-      d.rig.root.visible = true; d.rig.body.rotation.z = 0; d.rig.body.position.y = 0;
+      d.rig.root.visible = true; d.rig.body.rotation.z = 0; d.rig.body.position.set(0, 0, 0);
     }
     for (const v of this.villagers) v.rig.root.scale.setScalar(1);
   }
@@ -6044,10 +6045,17 @@ export class Game {
       this.world.resolve(p.pos, p.kind === 'cat' ? 0.6 : 0.45);
       p.pos.y = heightAt(p.pos.x, p.pos.z);
       p.rig.root.position.copy(p.pos);
-      p.rig.root.rotation.y = p.face;
+      if (p.dead > 0) this.layOnSlope(p.rig.root, p.pos, p.face, p.dead);
+      else M.settle(p.rig.root, p.face);
       p.gallop += ((p.moving && p.speed > 3.2 ? 1 : 0) - p.gallop) * Math.min(1, dt * 6);
       M.animatePredator(p.rig, p.walkT, p.moving, p.gallop, dt, { crouch: p.crouch, lunge: p.lunge, eat: p.state === 'eat', dead: p.dead, snarl: p.snarl });
     }
+  }
+
+  /** A body lies along the hillside, not level in the air or half inside it. */
+  private layOnSlope(root: THREE.Object3D, at: THREE.Vector3, face: number, lean: number): void {
+    const e = 0.5;
+    M.settle(root, face, (heightAt(at.x + e, at.z) - heightAt(at.x - e, at.z)) / (2 * e), (heightAt(at.x, at.z + e) - heightAt(at.x, at.z - e)) / (2 * e), lean);
   }
 
   /** Out of the world (a cutscene, the title screen, the third age). */
@@ -6797,28 +6805,32 @@ export class Game {
     ];
     if (this.siege) marks.push(['Breach', this.siege.breach.x, this.siege.breach.z, false]);
     if (this.pack && this.epoch === 1) marks.push(['Pack', this.pack.pos.x, this.pack.pos.z, false]);
-    // Cardinals first, then places nearest first; a place that would overlap one already shown is dropped.
-    const shown: { pos: number; html: string; card: boolean }[] = [];
-    const items = marks.map(([label, x, z, card]) => {
+    // The mission first, then cardinals, then places nearest first; one that would overlap a label already shown is dropped.
+    const shown: { pos: number; half: number; html: string }[] = [];
+    const bearing = (x: number, z: number) => {
       const dx = x - this.ppos.x, dz = z - this.ppos.z;
-      return { label, card, d: Math.hypot(dx, dz), a: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) };
-    }).sort((a, b) => (a.card === b.card ? a.d - b.d : a.card ? -1 : 1));
-    for (const it of items) {
-      if ((!it.card && it.d < 25) || Math.abs(it.a) > 1.4) continue;
-      const pos = 50 + (it.a / 1.4) * 50;
-      if (!it.card && shown.some((o) => Math.abs(o.pos - pos) < (o.card ? 5 : 13))) continue;
-      shown.push({ pos, card: it.card, html: `<span class="${it.card ? 'card' : ''}" style="left:${pos}%">${it.label}${it.card ? '' : `<small>${Math.round(it.d)}m</small>`}</span>` });
-    }
+      return { d: Math.hypot(dx, dz), a: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) };
+    };
+    /** Half a label's width, in % of the compass: about 7 px a letter (or the distance under it) on 420 px, and a little air. */
+    const halfOf = (label: string) => Math.max(label.length, 4) * 0.84 + 0.8;
     const g = this.goal();
     if (g) {
-      const dx = g.pos.x - this.ppos.x, dz = g.pos.z - this.ppos.z, d = Math.hypot(dx, dz);
-      const a = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+      const { d, a } = bearing(g.pos.x, g.pos.z);
       if (d > 4) {
         const behind = Math.abs(a) > 1.4;
-        const pos = behind ? (a > 0 ? 95 : 5) : 50 + (a / 1.4) * 50;
         const label = behind ? (a > 0 ? `${g.label} ▸` : `◂ ${g.label}`) : `◆ ${g.label}`;
-        shown.push({ pos, card: false, html: `<span class="goal" style="left:${pos}%">${label}<small>${Math.round(d)}m</small></span>` });
+        // Kept whole at the edges, where the compass would cut it off.
+        const half = halfOf(label), pos = THREE.MathUtils.clamp(behind ? (a > 0 ? 100 : 0) : 50 + (a / 1.4) * 50, half, 100 - half);
+        shown.push({ pos, half, html: `<span class="goal" style="left:${pos}%">${label}<small>${Math.round(d)}m</small></span>` });
       }
+    }
+    const items = marks.map(([label, x, z, card]) => ({ label, card, ...bearing(x, z) }))
+      .sort((a, b) => (a.card === b.card ? a.d - b.d : a.card ? -1 : 1));
+    for (const it of items) {
+      if ((!it.card && it.d < 25) || Math.abs(it.a) > 1.4) continue;
+      const pos = 50 + (it.a / 1.4) * 50, half = it.card ? 2 : halfOf(it.label);
+      if (shown.some((o) => Math.abs(o.pos - pos) < o.half + half)) continue;
+      shown.push({ pos, half, html: `<span class="${it.card ? 'cardinal' : ''}" style="left:${pos}%">${it.label}${it.card ? '' : `<small>${Math.round(it.d)}m</small>`}</span>` });
     }
     const html = shown.map((o) => o.html).join('');
     if (this.compassHtml !== html) { el.innerHTML = html; this.compassHtml = html; }

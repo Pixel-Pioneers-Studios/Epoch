@@ -727,3 +727,121 @@ Agreed with the user: people start from a ready-made body instead of being sculp
 - Everybody made from one model has the same face, apart from nose, jaw and brow. More shapes in `people.py` would fix it, at about 2.5 MB per model.
 - The four people files grew from 7.2 MB to 9.7 MB together.
 - `15-birds` failed once in six runs (one bad first row) and `23-cost` once in six, before the bodies were thinned: both depend on chance.
+
+
+## 2026-12-13 (later still): Trees with real branches
+
+### Trees and bushes (`art/foliage.py`, `src/foliage.ts`, `leaves` in `src/surface.ts`)
+- Twigs are modelled needle by needle and leaf by leaf, then rendered by Blender to one picture (brightness, which way each leaf faces, coverage).
+  A tree is a wooden skeleton with bent cards of that picture on its twigs. The light version keeps the same skeleton and fewer, larger cards.
+- Each plant is now two props, `pine0_hi` and `pine0_hi_leaf`. Use `plant` (in `models.ts` and `scatterWilds`) so that both are placed.
+- The picture is stored as two opaque squares, because decoding clear pixels loses their colour. Smaller sizes are made in `setLeafPicture` and
+  keep the same share of leaf, or trees go bald far away.
+- Leaves move in the wind (`SWAY_GLSL`). Their shadows do not.
+- Leaves within about 4 m of the camera clear away while you play, since it is often inside a crown now.
+- Trees are taller: conifers 8 to 10 m and broadleaves 6 to 7 m before scaling (both were about 5 to 6). Trees against the city wall are cut back (`World.lop`).
+
+### Cost (M4, 2880x1620, old code and new in turn)
+- Nearly the same: deep in the forest 16.4 ms a frame where it was 15.6, the camp 12.8 (13.2), the wilds 11.2 (11.9). The city gate went from 2.63 to
+  about 2 million triangles (it had gone over its budget of 2.6).
+- What costs is leaves lying over each other, not shading or shadows: drawing their depth first, plainer light and cheaper shadows saved nothing.
+  Fewer cards did. Leaves go to their light version at 28 m, everything else still at 44 (`LEAF_D`).
+- `props.glb` grew from 1.8 to 3.4 MB; most of that is the picture.
+
+### Checked
+- `31-trees` is new: each kind near and far, the forest at four hours, and frame times on the real graphics card.
+
+### Known problems
+- `16-archive` failed once in eight runs (the scribe said nothing), then passed six in a row on the old code and the new: chance, as before.
+- `04-nightfall` failed about one run in seven when the wolf had already taken somebody; the check now allows for it. `15-birds` still fails one in ten.
+- Boughs can still reach into a house that stands close to a conifer.
+- The change from light to full trees is still a switch, not a fade. Nobody has watched it in motion.
+
+### Next steps
+1. Hair and beards, with the same cut-out method.
+2. The one-frame limb snap, then motion capture for fights (ask first: it is ready-made animation).
+
+
+## 2026-12-13 (evening): Hair and beards made of strands
+
+### Hair (`art/build_people.py`, `src/hair.ts`, `body` in `src/surface.ts`)
+- Each lock is a narrow card that follows the head and then hangs. The game cuts strands out of it with a picture drawn in code (`hairMap`): four
+  strips, for a full lock, a clumped one, loose hairs and a beard. A card's texture coordinates pick the strip.
+- Only cards have those coordinates. Brows, lashes and the light version have none, and are drawn solid.
+- Hair shines in two bands across the strand, and in the shade it mirrors a little sky. Without that, black hair in shade was a black hole.
+- The solid fused hair is now only for far off and for shadows.
+- Lashes run from lid to tip. They were rows of dots, one row per ring of the strip they are cut from.
+- The relief on skin is finer and half as deep: up close it looked like cracked leather.
+
+### Cost (M4, 2880x1620, old code and new in turn)
+- The crowded city camp went from about 17.0 to 17.5 ms a frame. One head filling the screen costs up to about 2 ms more.
+- The four people files grew from 10.0 to 13.0 MB together.
+
+### Checked
+- `32-hair` is new: a woman, a man and you from every side, in three lights, and either side of the change to the light version. Pictures only.
+- The full suite passes, with two limb-snap warnings as before.
+
+### Known problems
+- Hair moves with the head and shoulders only. It does not swing or blow in the wind.
+- Every man has the same hair and beard, and every woman the same hair. In the Epoch IV city that shows: near-identical men side by side in cave hides.
+- The change to the light version is a switch, not a fade, and nobody has watched it in motion.
+
+### Next steps
+1. The one-frame limb snap, then motion capture for fights (ask first: it is ready-made animation).
+2. More faces and haircuts, and clothes that fit the later epochs.
+
+
+## 2026-12-13 (night): Bodies you can see, and an intro that is being lost
+
+### Corpses (`animatePredator`, `layDeer`, `settle` in `src/models.ts`; `layOnSlope` in `src/game.ts`)
+- A killed wolf, sabre-tooth or deer was still there, but 20 to 70 cm underground. The body turns about the ground between its paws, and was
+  then lowered as if it turned about the hips. It is now raised by half its thickness, and lies along the slope.
+- A dead predator's eyes no longer glow.
+- Bodies last as long as before: until skinned or butchered, or until the timer runs out.
+
+### The intro (`src/cutscene.ts`, `src/cutscene-props.ts`)
+- Street: five of the seven soldiers are killed (three shot, two by a shell from a second walker), and the last two run. One of the two jets is
+  shot down. Only two machine infantry fall, not four. The second line is now "Street by street, we are losing."
+- Air: there are three jets, and all three are shot down, the one the camera follows last.
+- Fortress: its three fighters are shot down before the shield breaks, and then the towers are hit.
+- Times are in `ST`, `SKY_LOST` and `FORT_LOST`; the sounds read the same numbers.
+
+### Checked
+- `33-corpses` is new: it measures how each body lies. `29-intro` now counts the losses.
+- Full suite: two checks fail now and then, and do so without these changes too: `20-sound` (growl, snarl, bite) and `19-reload`
+  (fields after a death: the scenario expects four new fields, and sometimes only three fit).
+- The limb-snap warning still shows up in some `09-autoplay` runs.
+
+### Known problems
+- The second walker is hard to make out in the dark at the end of the street.
+
+
+## 2026-12-13 (late): The first block of 2879 built from a kit
+
+Agreed with the user: try one block in the intro's street before doing the rest. The same parts are meant for walking round 2879 at the end.
+
+### The kit (`art/build_city.py` -> `city.glb`, 0.85 MB)
+- Parts, not buildings: a bay is 3 m wide, an upper floor 3.4 m, the ground floor 4.2 m. Brick, stone, concrete and glass walls, shop fronts, a lobby,
+  a shutter, balconies, a fire escape, roof gear, and broken versions of the stone and concrete walls with three kinds of torn-open room behind.
+- `src/citykit.ts` stacks them (`raise`) and comes out as one mesh per material. Walls get drawn brick, stone or concrete; the building's colour,
+  street grime and soot are multiplied in.
+- Windows are flat panes with a room worked out in the shader (walls, lamp, furniture, curtains, fire, smashed glass), so it shifts as you pass.
+
+### The block (`makeBlock`)
+- On the right of the barricade: brick flats, a glass block, a stone house, and a concrete one already half down.
+- At `ST.facade` the stone house is hit: its front is swapped for the broken one, lumps fly into the street, and it burns. Before, the fire hung
+  in the air over a side street.
+- The old houses there are still rolled and thrown away, so the dice give the same city everywhere else.
+
+### Cost
+- 78,000 triangles, 27 meshes. Drawing the street at 1280x720 took 11 to 15 ms without it and 13 to 17 ms with it; runs differ by about as much.
+
+### Checked
+- `34-block` is new: the block from seven places, before and after the hit. The full suite passes.
+
+### Known problems
+- Next to it the plain box buildings look plainer than before.
+- For walking up to: the shops have no insides but the painted ones, nothing is solid yet, and there are no light versions for far off.
+
+### Next steps
+1. If the user likes it: the left side of the street and the next block down, then the low and mid-rise blocks the jets pass.

@@ -4,7 +4,8 @@
 
 The body is a ready-made one (human.py, art/makehuman): shaped, posed onto our skeleton, with its own skin weights and a
 skin texture. Clothes are strokes (sdf.py) round that body, grown outward, so they fit. Hair and beards are grown lock by
-lock from the scalp. Animals, and the helpers shared with them, are in build_models.py.
+lock from the scalp: each lock is a narrow card that the game cuts into strands (src/hair.ts draws the picture). From far
+off, and for shadows, the same locks fused into one solid shape stand in for them. Animals, and the helpers shared with them, are in build_models.py.
 
 The face moves: besides the body's bones there are `jaw`, `lid`, `eye`, `brow` and `corner` (of the mouth), each turning
 about a point inside the head, and `fingers` and `tips` that close a hand. `nose` and `jaw` are also scaled a little per
@@ -24,6 +25,7 @@ from build_models import (OUT, PREVIEW, ONLY, reset, srgb, apply_mods, smooth, c
                           human_joints, human_bones, mirror)
 from sdf import Sdf
 from human import Human
+import foliage as F
 
 BLUE = (0.10, 0.15, 0.17)                    # the traveler's eyes
 H = None                                    # the Human being built, and the landmarks of its face (be)
@@ -182,7 +184,7 @@ def face_paint(ob, f, tribe, stubble=0.0):
     n2 = np.array([noise.noise(Vector(p) * 70 + Vector((3, 1, 7))) for p in P])
     if stubble or (tribe and not f):
         mix((stubble or 0.7) * beard_mask(P) * (0.8 + 0.5 * n2), (0.42, 0.40, 0.40) if stubble else (0.10, 0.08, 0.07))
-    mix(0.9 * ss(-0.010, 0.002, hairline(P)) * (P[:, 2] > 1.6), (0.07, 0.055, 0.045))
+    mix(0.9 * ss(-0.006, 0.006, hairline(P)) * (P[:, 2] > 1.6), (0.07, 0.055, 0.045))
     inside = (np.abs(P[:, 2] - MOUTH.z) < 0.02) & (ax < 0.022) & (P[:, 1] < MOUTH.y + 0.07)
     mix(ss(0.012, 0.020, P[:, 1] - MOUTH.y) * inside, (0.20, 0.045, 0.04))
     if tribe:
@@ -256,23 +258,42 @@ def teeth():
 
 
 def lashes(f):
-    """MakeHuman's strips of lash, cut into separate hairs."""
+    """MakeHuman's strips of lash, cut into separate hairs. A strip is a grid: rings one outside the other, the innermost on the lid."""
     rnd, vs, fs = random.Random(5), [], []
     for g in [k for k in H.helper if "eyelashes" in k]:
         Q = H.helper[g]
         c = np.array(EYE) * [1 if Q[:, 0].mean() > 0 else -1, 1, 1]
-        far = np.linalg.norm(Q - c, axis=1)
-        for q in H.hf[g].tolist():
-            q = sorted(dict.fromkeys(q), key=lambda i: far[i])
-            if len(q) < 4: continue
-            a, b = Q[q[0]], Q[q[1]]
-            e, d = (Q[q[2]], Q[q[3]]) if np.linalg.norm(Q[q[2]] - a) < np.linalg.norm(Q[q[3]] - a) else (Q[q[3]], Q[q[2]])
-            for t in (0.2, 0.7):
-                r, tip = a + (b - a) * t, e + (d - e) * (t + rnd.uniform(-0.1, 0.1))
-                L = rnd.uniform(0.55, 0.85) * (1 if f else 0.8)
-                w = (b - a) * (0.16 if f else 0.11)
-                i = len(vs)
-                vs += [r - w, r + w, r + (tip - r) * L]; fs.append((i, i + 1, i + 2))
+        quads = [list(dict.fromkeys(q)) for q in H.hf[g].tolist()]
+        at = {}
+        for k, q in enumerate(quads):
+            for i in range(4): at.setdefault(frozenset((q[i], q[(i + 1) % 4])), []).append(k)
+        # Walk out from every edge on the rim, quad by quad. The walks along the strip are the long ones; of the rest, keep those that start at the lid.
+        walks = []
+        for e, ks in at.items():
+            if len(ks) > 1: continue
+            row, k = [tuple(e)], ks[0]
+            while k is not None:
+                q, (u, v) = quads[k], row[-1]
+                i = q.index(u)
+                u2 = q[(i - 1) % 4] if q[(i + 1) % 4] == v else q[(i + 1) % 4]
+                row.append((u2, next(j for j in q if j not in (u, v, u2))))
+                k = next((j for j in at[frozenset(row[-1])] if j != k), None)
+            walks.append(np.array([(Q[u], Q[v]) for u, v in row]))
+        short = min(map(len, walks))
+        for W in walks:
+            if len(W) != short or np.linalg.norm(W[0] - c, axis=1).sum() > np.linalg.norm(W[-1] - c, axis=1).sum(): continue
+            for j in range(5 if f else 4):
+                t = (j + rnd.uniform(0.2, 0.8)) / (5 if f else 4)
+                L, lean = rnd.uniform(0.55, 0.95) * (1 if f else 0.75), rnd.uniform(-0.25, 0.25)
+                across = (W[0, 1] - W[0, 0]) / np.linalg.norm(W[0, 1] - W[0, 0]) * (0.00011 if f else 0.00009)
+                n0 = len(vs)
+                for d, w in ((0, 1.0), (0.5, 0.7), (1, 0)):
+                    x = d * L * (short - 1)
+                    i = min(int(x), short - 2)
+                    s = t + lean * d
+                    p = (W[i, 0] * (1 - s) + W[i, 1] * s) * (i + 1 - x) + (W[i + 1, 0] * (1 - s) + W[i + 1, 1] * s) * (x - i)
+                    vs += [p - across * w, p + across * w] if w else [p]
+                fs += [(n0, n0 + 1, n0 + 3), (n0, n0 + 3, n0 + 2), (n0 + 2, n0 + 3, n0 + 4)]
     ob = mesh_from([tuple(v) for v in vs], fs, "lashes")
     smooth(ob)
     paint(ob, lambda co, n: (0.35, 0.35, 0.35))
@@ -337,15 +358,16 @@ def beard_mask(P):
     return np.maximum(cheeks * under, tache) * (1 - lips)
 
 
-def locks(S, body, roots, flow, length, r0, r1, rnd, steps=4, lift=0.008, k=0.004):
-    """Grow a lock from each root (point, normal). `flow(p, n, i)` is which way it wants to go; it slides over the body."""
+def paths(body, roots, flow, length, rnd, steps=4, lift=0.008, stray=0.30):
+    """The line of a lock from each root (point, normal), and which way is out along it. `flow(p, n, i)` is which way it
+    wants to go; it slides over the body."""
     P = np.array([p for p, _ in roots]); N = np.array([n for _, n in roots])
     L = np.array([length(Vector(p)) * rnd.uniform(0.75, 1.2) for p in P])
     wob = np.array([[rnd.uniform(-1, 1) for _ in range(3)] for _ in P])
-    pts = [P - N * 0.004]
+    pts, outs = [P - N * 0.004], [N.copy()]
     cur = P + N * lift * 0.5
     for i in range(steps):
-        d = np.array([flow(Vector(p), Vector(n), i) for p, n in zip(cur, N)]) + wob * 0.30
+        d = np.array([flow(Vector(p), Vector(n), i) for p, n in zip(cur, N)]) + wob * stray
         d /= np.linalg.norm(d, axis=1)[:, None]
         cur = cur + d * (L / steps)[:, None]
         e = 0.002
@@ -354,14 +376,75 @@ def locks(S, body, roots, flow, length, r0, r1, rnd, steps=4, lift=0.008, k=0.00
             g = np.stack([body.near(cur + np.eye(3)[a] * e) - f0 for a in range(3)], 1) / e
             g /= np.maximum(np.linalg.norm(g, axis=1)[:, None], 1e-6)
             cur = cur + g * np.maximum(0, lift * (1 + 0.5 * (i / steps)) - f0)[:, None]
+            stuck = 0.9 * ss(1.75, 1.80, cur[:, 2])                                                                   # and on the scalp, until it can hang
+            cur = cur - g * (stuck * np.maximum(0, f0 - lift * 1.6))[:, None]
             N = g
-        pts.append(cur.copy())
-    for j in range(len(P)):
+        pts.append(cur.copy()); outs.append(N.copy())
+    return pts, outs
+
+
+def locks(S, body, roots, flow, length, r0, r1, rnd, steps=4, lift=0.008, k=0.004):
+    """Solid locks: the shape that stands in for hair from far off."""
+    pts, _ = paths(body, roots, flow, length, rnd, steps, lift)
+    for j in range(len(roots)):
         w = rnd.uniform(0.75, 1.25)
         for i in range(steps):
             ra, rb = (r0 + (r1 - r0) * (q / steps) ** 1.4 for q in (i, i + 1))
             S.cone(pts[i][j], pts[i + 1][j], ra * w, rb * w, k=k, one=True)
     return S
+
+
+def strands(M, body, roots, flow, length, width, strip, rnd, steps=5, lift=0.006, stray=0.3, roll=0.35, shade=1.0, sink=0.0):
+    """Locks as cards in the mesh `M`: each a ribbon along its path, wearing one strip of the picture in src/hair.ts.
+    `strip`: 0 a full lock, 1 clumped, 2 a few loose hairs, 3 a beard's. It is lit as a rounded lock, not as a flat ribbon."""
+    pts, outs = paths(body, roots, flow, length, rnd, steps, lift, stray)
+    strip = strip if isinstance(strip, tuple) else (strip,)
+    for j in range(len(roots)):
+        L = [Vector(q[j]) for q in pts]
+        L[0] -= Vector(outs[0][j]) * sink
+        w, turn, mirror, tone, c = width * rnd.uniform(0.75, 1.25), rnd.uniform(-roll, roll), rnd.random() < 0.5, shade * rnd.uniform(0.82, 1.2), rnd.choice(strip)
+        u0, u1 = c / 4 + 0.008, (c + 1) / 4 - 0.008
+        if mirror: u0, u1 = u1, u0
+        o = len(M.v)
+        for i, p in enumerate(L):
+            d = (L[min(steps, i + 1)] - L[max(0, i - 1)]).normalized()
+            n = Vector(outs[i][j])
+            n = (n - d * n.dot(d)).normalized()
+            side = d.cross(n)
+            f = i / steps
+            n2 = (n * math.cos(turn * f) + side * math.sin(turn * f)).normalized()                                    # lies flat at the root, turns as it hangs
+            side = d.cross(n2)
+            half = w / 2 * (0.5 + 0.75 * math.sin(min(1, f * 1.6) * math.pi / 1.7))
+            for s in (-1, 1):
+                M.v.append(p + side * (s * half) - n2 * half * 0.18)
+                M.n.append((n * 1.0 + side * s * 0.55).normalized())
+                M.c.append(tuple([tone * (0.82 + 0.26 * f)] * 3))
+                M.uv.append((u0 if s < 0 else u1, 0.004 + 0.99 * f))
+        for i in range(steps):
+            a = o + i * 2
+            M.f += [(a, a + 1, a + 3), (a, a + 3, a + 2)]
+
+
+def open_up(obs):
+    """Hair lies against hair, so the baked shade (bake_ao) takes nearly all of it for a hole: give back much of that. Call it
+    with the colours from before the bake."""
+    for ob, was in obs:
+        a = ob.data.color_attributes["Col"]
+        now = np.empty(len(a.data) * 4, np.float32)
+        a.data.foreach_get("color", now)
+        a.data.foreach_set("color", now * 0.4 + was * 0.6)
+
+
+def colours(ob):
+    c = np.empty(len(ob.data.vertices) * 4, np.float32)
+    ob.data.color_attributes["Col"].data.foreach_get("color", c)
+    return c
+
+
+def wear(M, name, mat):
+    ob = M.build(name, mat)
+    print("HAIR", name, len(M.f), "tris")
+    return ob
 
 
 def roots_on(body, mask, count, rnd, gap):
@@ -440,14 +523,9 @@ def light_parts():
         lo.modifiers.new("Armature", "ARMATURE").object = arm
 
 
-def far_hair(ob, faces, arm, bones, body=None):
-    """Hair for far away. Hundreds of separate locks cannot be thinned out, so they are fused into one shape first."""
-    lo = ob.copy()
-    lo.data = ob.data.copy()
-    bpy.context.scene.collection.objects.link(lo)
+def far_hair(lo, ob, faces, arm, bones, body=None):
+    """Hair for far away: the solid locks `lo`, fused into one shape, standing in for the cards `ob`."""
     lo.name = lo.data.name = ob.name + "_lo"
-    lo.modifiers.clear()
-    lo.vertex_groups.clear()
     m = lo.modifiers.new("fuse", "REMESH")
     m.mode, m.voxel_size = "VOXEL", 0.0065
     apply_mods(lo)
@@ -520,22 +598,30 @@ def cap(S, thick):
     S.cut(edge, k=0.004)
 
 
+def fringe_of(lo, hi):
+    """A mask: just inside the hairline, `lo` to `hi` of it."""
+    return lambda P: ((hairline(P) > lo) & (hairline(P) < hi)).astype(float)
+
+
 def short_hair(body, flesh):
-    """The traveler's: cut short, swept back and to one side."""
+    """The traveler's: cut short, swept back and to one side. Returns the cards and the solid shape."""
     rnd = random.Random(11)
     S = Sdf()
     cap(S, 0.0032)
-    rt = roots_on(body, lambda P: (hairline(P) > -0.001).astype(float), 330, rnd, 0.0062)
+    all_over = lambda P: (hairline(P) > -0.001).astype(float)
+    rt = roots_on(body, all_over, 330, rnd, 0.0062)
     def flow(p, n, i):
         top = float(ss(1.80, 1.86, p.z))
         return Vector((0.55, 0.75, 0.30 - 0.35 * i)) * top + Vector((p.x * 1.5, 0.45, -0.8)) * (1 - top) + n * 0.12
-    locks(S, flesh, rt, flow, lambda p: 0.024 + 0.040 * float(ss(1.80, 1.87, p.z)), 0.0068, 0.0020, rnd, steps=4, lift=0.0075, k=0.003)
-    hair = S.build("hair", res=0.0025)
-    displace(hair, 0.0012, 190, stretch=(1, 0.3, 0.5), seed=3)
-    slim(hair, 8500)
-    smooth(hair)
-    hair_tone(hair, 3)
-    return hair
+    length = lambda p: 0.024 + 0.040 * float(ss(1.80, 1.87, p.z))
+    locks(S, flesh, rt, flow, length, 0.0068, 0.0020, rnd, steps=4, lift=0.0075, k=0.003)
+    solid = S.build("hair_solid", res=0.0025)
+    M = F.Mesh()
+    strands(M, flesh, roots_on(body, all_over, 620, rnd, 0.0046), flow, length, 0.0135, 0, rnd, steps=3, lift=0.0030, shade=0.85)
+    strands(M, flesh, roots_on(body, all_over, 560, rnd, 0.0050), flow, lambda p: length(p) * 1.1, 0.0125, (0, 1), rnd, steps=4, lift=0.0068, stray=0.42, roll=0.6)
+    strands(M, flesh, roots_on(body, all_over, 110, rnd, 0.0110), flow, lambda p: length(p) * 1.2, 0.0120, 2, rnd, steps=4, lift=0.0100, stray=0.7, roll=0.9)
+    strands(M, flesh, roots_on(body, fringe_of(-0.0035, 0.004), 240, rnd, 0.0030), flow, lambda p: 0.018 + 0.6 * (length(p) - 0.024), 0.0085, (1, 2), rnd, steps=3, lift=0.0024, stray=0.45)
+    return wear(M, "hair", bpy.data.materials["hair"]), solid
 
 
 def build_tribe(f, you=False):
@@ -558,13 +644,16 @@ def build_tribe(f, you=False):
     br = brows(body, f, not you)
 
     if you:
-        hair = short_hair(body, flesh)
+        hair, solid = short_hair(body, flesh)
     else:
         # --- hair: never cut, pushed back from the face, hanging in locks
         rnd = random.Random(3 if f else 4)
         S = Sdf()
         cap(S, 0.0035)
         def flow(p, n, i):
+            brow = float(ss(-0.015, -0.055, p.y) * ss(1.775, 1.80, p.z))                                              # over the forehead it goes up and back first
+            if brow > 0 and i < 4:
+                return Vector((p.x * 7 + (0.22 if p.x > 0 else -0.22), 1.0, 0.30)) * brow + n * 0.1 + Vector((p.x * 3, 0.4, -0.5 - 0.1 * i)) * (1 - brow)
             away = Vector((p.x * 1.6, 0.75 if p.y < -0.03 else 0.22, 0)) * (1 if p.z > 1.74 else 0.15)
             fall = Vector((0, 0.10, -0.7 - 0.5 * i))
             part = Vector((0.5 if p.x > 0 else -0.5, 0.55, 0.1)) * max(0.0, 1 - i * 0.6) * (1 if p.z > 1.83 else 0.2)
@@ -575,12 +664,15 @@ def build_tribe(f, you=False):
                 return 0.30 if p.y > 0.0 else 0.24
             return 0.15 if p.y > 0.0 else 0.115
         locks(S, flesh, rt, flow, length, 0.0082, 0.0022, rnd, steps=7 if f else 6, lift=0.0075, k=0.003)
-        hair = S.build("hair", res=0.0026)
-        displace(hair, 0.0022, 130, stretch=(1, 1, 0.22), seed=2)
-        slim(hair, 11000 if f else 9700)
-        smooth(hair)
-        hair_tone(hair, 1)
-    set_mat(hair, hair_mat)
+        solid = S.build("hair_solid", res=0.0026)
+        M = F.Mesh()
+        grows = lambda P: (hairline(P) > np.where(P[:, 1] < -0.03, 0.002, -0.001)).astype(float)
+        n = 1.0 if f else 0.95
+        strands(M, flesh, roots_on(body, grows, int(330 * n), rnd, 0.0064), flow, lambda p: length(p) * 0.92, 0.0235, 0, rnd, steps=6, lift=0.0030, stray=0.2, shade=0.8)
+        strands(M, flesh, roots_on(body, grows, int(330 * n), rnd, 0.0064), flow, length, 0.0190, (0, 1, 1), rnd, steps=7, lift=0.0075, stray=0.34, roll=0.8)
+        strands(M, flesh, roots_on(body, grows, 90, rnd, 0.0120), flow, lambda p: length(p) * 1.08, 0.0170, 2, rnd, steps=7, lift=0.0115, stray=0.6, roll=1.2)
+        strands(M, flesh, roots_on(body, fringe_of(-0.0035, 0.005), 260, rnd, 0.0031), flow, lambda p: 0.070 + 0.04 * rnd.random(), 0.0100, (1, 2), rnd, steps=5, lift=0.0030, stray=0.22)
+        hair = wear(M, "hair", hair_mat)
 
     beard = None
     if not f and not you:
@@ -602,12 +694,12 @@ def build_tribe(f, you=False):
             q = p + off
             return 0.013 if q.z > 1.722 and q.y < -0.085 else 0.020 + 0.022 * float(ss(1.73, 1.67, q.z))
         locks(S, flesh, rb, bf, bl, 0.0036, 0.0010, rnd, steps=3, lift=0.0022, k=0.0015)
-        beard = S.build("beard", res=0.0014)
-        slim(beard, 7000)
-        smooth(beard)
-        hair_tone(beard, 5, 0.95)
-        set_mat(beard, hair_mat)
-        beard.name = "beard"
+        rough = S.build("beard_solid", res=0.0022)
+        M = F.Mesh()
+        strands(M, flesh, roots_on(body, chin, 560, rnd, 0.0029), bf, lambda p: bl(p) * 0.85, 0.0080, 3, rnd, steps=3, lift=0.0016, stray=0.35, shade=0.8)
+        strands(M, flesh, roots_on(body, chin, 420, rnd, 0.0034), bf, lambda p: bl(p) * 1.15, 0.0085, (3, 3, 2), rnd, steps=4, lift=0.0036, stray=0.6, roll=0.8)
+        strands(M, flesh, roots_on(body, lip, 210, rnd, 0.0013), bf, bl, 0.0050, 3, rnd, steps=3, lift=0.0020, stray=0.3)
+        beard = wear(M, "beard", hair_mat)
 
     # --- hide clothing: the body itself, grown outward
     fur_mat = material("fur", srgb(0x6e4a2e))
@@ -705,7 +797,9 @@ def build_tribe(f, you=False):
     link = wrist_link(J) if you else []
     allp = [body, hair, wrap, belt, fw, cloak, br] + link + ([beard] if beard else []) + [o for o, _ in ball + bite]
     cloak_hidden = [o for o in allp if o is not cloak]
+    was = [(o, colours(o)) for o in (hair, beard) if o]
     bake_ao(cloak_hidden, rays=24, dist=0.22, strength=0.55)
+    open_up(was)
     bake_ao([cloak])
 
     skin_body(body, arm)
@@ -713,8 +807,8 @@ def build_tribe(f, you=False):
     skin_to_face(br, arm, bones, body)
     if beard: skin_to_face(beard, arm, bones, body)
     skin_hair(hair, arm, bones, long=f)
-    far_hair(hair, 900, arm, bones)
-    if beard: far_hair(beard, 400, arm, bones, body)
+    far_hair(solid, hair, 900, arm, bones)
+    if beard: far_hair(rough, beard, 400, arm, bones, body)
     if you:                                                                                                           # the link on your wrist, half hidden
         for o in link: skin(o, arm, bones, rigid="forearm.R")
     skin_from(wrap, arm, body, skirt=(0.95, 0.62, 0.6))
@@ -775,8 +869,7 @@ def build_traveler():
     bite = teeth()
     br = brows(body, f, False)
 
-    hair = short_hair(body, flesh)
-    set_mat(hair, hair_mat)
+    hair, solid = short_hair(body, flesh)
 
     coat_mat = material("coat", srgb(0x2c3442))
     pants_mat = material("pants", srgb(0x262b36))
@@ -872,13 +965,15 @@ def build_traveler():
     set_mat(packglow, glow_mat); paint(packglow, lambda co, n: (1, 1, 1))
     device, screen = wrist_link(J)
 
+    was = [(hair, colours(hair))]
     bake_ao([body, hair, coat, trim, belt, straps, pants, boots, pack, roll, packglow, device, screen, br] + [o for o, _ in ball + bite], rays=24, dist=0.22, strength=0.55)
+    open_up(was)
 
     skin_body(body, arm)
     rig_face(ball + bite, arm, bones)
     skin_to_face(br, arm, bones, body)
     skin_hair(hair, arm, bones)
-    far_hair(hair, 700, arm, bones)
+    far_hair(solid, hair, 700, arm, bones)
     skin_from(coat, arm, body, skirt=(0.95, 0.57, 0.65), arms="sleeve")
     for o in (trim, belt, straps):
         skin_from(o, arm, body, skirt=(0.95, 0.57, 0.65))

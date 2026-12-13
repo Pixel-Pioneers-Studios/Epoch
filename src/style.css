@@ -214,7 +214,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   text-shadow: 0 1px 3px #000; text-align: center; line-height: 1.05;
 }
 #compass span small { display: block; font-size: 9px; color: var(--dim); }
-#compass span.card { color: var(--amber); font: 600 13px var(--serif); top: 7px; }
+#compass span.cardinal { color: var(--amber); font: 600 13px var(--serif); top: 7px; }
 /* Where the current mission is: always shown, pinned to the edge with an arrow when it is behind you. */
 #compass span.goal { color: #7ff3ff; font-weight: 600; z-index: 1; }
 #compass span.goal small { color: #bff8ff; }
