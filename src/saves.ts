@@ -12,7 +12,7 @@ export const PENDING_LOAD = 'epoch.pendingLoad';
 
 function valid(s: unknown): s is Snapshot {
   const x = s as Snapshot | null;
-  return !!x && x.v === 2 && (x.epoch === 1 || x.epoch === 2 || x.epoch === 3)
+  return !!x && x.v === 2 && (x.epoch === 1 || x.epoch === 2 || x.epoch === 3 || x.epoch === 4)
     && (x.path === 'wanderer' || x.path === 'ascendant') && Array.isArray(x.npcs) && typeof x.inv === 'object';
 }
 
@@ -50,13 +50,13 @@ export function download(s: Snapshot): void {
   const blob = new Blob([JSON.stringify(s, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `epoch-${['', 'I', 'II', 'III'][s.epoch]}-day${s.day}-${new Date(s.savedAt).toISOString().slice(0, 10)}.json`;
+  a.download = `epoch-${ROMAN[s.epoch]}-day${s.day}-${new Date(s.savedAt).toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const ROMAN = ['', 'I', 'II', 'III'];
-const ERA = ['', 'Spark', 'The First Harvest', 'Marks in Clay'];
+export const ROMAN = ['', 'I', 'II', 'III', 'IV'];
+const ERA = ['', 'Spark', 'The First Harvest', 'Marks in Clay', 'The Sea Raiders'];
 
 export function describe(s: Snapshot): { title: string; detail: string } {
   const mins = Math.floor(s.playTime / 60);

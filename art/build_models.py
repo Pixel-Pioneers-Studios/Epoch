@@ -9,7 +9,8 @@ skinned to a simple armature with distance-based weights, and ambient occlusion 
 them per character (skin / hair / fur / cloak).
 
 Blender axes: Z up, characters face -Y. glTF export turns that into three.js Y up, facing +Z.
-Bone suffix L = -X side, R = +X side (matches the old procedural rig's legL/armR naming).
+Bone suffix L = -X side, R = +X side. Characters face +Z in the game, so for people that is the mirror of their own
+left and right: `hand.L` is the right hand. makeHuman (src/models.ts) swaps them, so its armR is the true right arm.
 """
 import bpy, bmesh, math, os, random, sys
 from mathutils import Vector, Quaternion, Matrix, noise
@@ -1059,7 +1060,7 @@ def build_traveler():
     paint(boots, lambda co, n: (0.45, 0.45, 0.45) if co.z < 0.02 else (0.7, 0.7, 0.7) if co.z > 0.28 else (1, 1, 1))
     set_mat(boots, boot_mat)
 
-    # pack + wrist device
+    # pack + wrist device (on the traveler's own left wrist, +x: tools and weapons go in the right hand)
     pack = rbox("pack", (0, 0.2, 1.28), (0.32, 0.15, 0.42), bevel=0.04, rot=(0.08, 0, 0))
     set_mat(pack, pack_mat)
     paint(pack, lambda co, n: (1, 1, 1))
@@ -1069,15 +1070,15 @@ def build_traveler():
     packglow = rbox("packglow", (0, 0.278, 1.4), (0.2, 0.01, 0.022), bevel=0.004, rot=(0.08, 0, 0))
     set_mat(packglow, glow_mat)
     paint(packglow, lambda co, n: (1, 1, 1))
-    wx, wy, wz = mirror(J["wr"], -1)
-    ex, ey, ez = mirror(J["el"], -1)
+    wx, wy, wz = mirror(J["wr"], 1)
+    ex, ey, ez = mirror(J["el"], 1)
     band_c = Vector((wx, wy, wz)).lerp(Vector((ex, ey, ez)), 0.3)
     S = Sculpt(0.0)
-    S.seg(band_c + Vector((0.003, -0.002, 0.03)), band_c - Vector((-0.003, 0.002, 0.03)), 0.06)
+    S.seg(band_c + Vector((-0.003, -0.002, 0.03)), band_c - Vector((0.003, 0.002, 0.03)), 0.06)
     device = S.build("mb_device", res=0.006)
     set_mat(device, boot_mat)
     paint(device, lambda co, n: (1, 1, 1))
-    screen = rbox("screen", band_c + Vector((-0.062, 0, 0)), (0.012, 0.05, 0.04), bevel=0.004)
+    screen = rbox("screen", band_c + Vector((0.062, 0, 0)), (0.012, 0.05, 0.04), bevel=0.004)
     set_mat(screen, glow_mat)
     paint(screen, lambda co, n: (1, 1, 1))
 
@@ -1096,7 +1097,7 @@ def build_traveler():
     for o in (pack, roll, packglow):
         skin(o, arm, bones, rigid="spine")
     for o in (device, screen):
-        skin(o, arm, bones, rigid="forearm.L")
+        skin(o, arm, bones, rigid="forearm.R")
 
     preview("traveler", center=(0, 0, 1.0), dist=5.0)
     export(os.path.join(OUT, "traveler.glb"))

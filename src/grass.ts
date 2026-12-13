@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { heightAt, mulberry32, vnoise, smoothstep, WATER_Y, WORLD_HALF } from './noise';
 import { groundColor, type World } from './world';
-import { snowLine, SNOW_GLSL } from './snow';
+import { SNOW_GLSL } from './snow';
+import { AIR_GLSL } from './air';
+import { airUniforms, FOG_GLSL, LIGHT_GLSL } from './surface';
 
 /**
  * Short grass over the whole map, as clumps of blades that sway in the wind.
@@ -13,28 +15,31 @@ import { snowLine, SNOW_GLSL } from './snow';
  * shrink into the ground before the fog, and snow (snow.ts) buries them.
  */
 
-const TILE = 24;
-const SPACING = 0.7;
-/** Tiles are kept within REACH of a point AHEAD metres in front of the camera. */
-const REACH = 64;
-const AHEAD = 32;
-/** Clumps shrink away between FAR * 0.7 and FAR metres from the camera. */
-const FAR = 78;
-const BLADES = 5;
-/** Tiles built per frame once the first batch is in, so walking never hitches. */
-const PER_FRAME = 2;
+interface Spec {
+  tile: number; spacing: number;
+  /** Tiles are kept within `reach` of a point `ahead` metres in front of the camera. */
+  reach: number; ahead: number;
+  /** Clumps shrink away between far * 0.7 and far metres from the camera. */
+  far: number;
+  /** Tiles built per frame once the first batch is in, so walking never hitches. */
+  perFrame: number;
+  blades: number; size: number;
+}
+/** The whole field, and a thick short sward laid into it close to you, where the gaps would show. */
+const FIELD: Spec = { tile: 24, spacing: 0.7, reach: 64, ahead: 32, far: 78, perFrame: 2, blades: 6, size: 1 };
+const SWARD: Spec = { tile: 8, spacing: 0.34, reach: 17, ahead: 10, far: 26, perFrame: 2, blades: 6, size: 0.62 };
 
 interface Tile { key: string; cx: number; cz: number; mesh: THREE.InstancedMesh | null; dirty: boolean }
 
-function clumpGeometry(): THREE.BufferGeometry {
+function clumpGeometry(blades: number): THREE.BufferGeometry {
   const rng = mulberry32(4242);
   const pos: number[] = [], col: number[] = [], nor: number[] = [], h: number[] = [], idx: number[] = [];
   // Each blade: two quads tapering to a tip, bending more toward the top.
   const shape: [number, number][] = [[-1, 0], [1, 0], [-0.62, 0.5], [0.62, 0.5], [0, 1]];
-  for (let b = 0; b < BLADES; b++) {
+  for (let b = 0; b < blades; b++) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * 0.2;
     const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
-    const face = rng() * Math.PI, w = 0.03 + rng() * 0.02, ht = 0.3 + rng() * 0.3;
+    const face = rng() * Math.PI, w = 0.017 + rng() * 0.013, ht = 0.3 + rng() * 0.3;
     const la = a + (rng() - 0.5) * 1.4, lean = 0.06 + rng() * 0.16;
     const lx = Math.cos(la) * lean, lz = Math.sin(la) * lean;
     const px = Math.cos(face) * w, pz = Math.sin(face) * w;
@@ -44,7 +49,7 @@ function clumpGeometry(): THREE.BufferGeometry {
       // Lit like the ground under it (normals point up), darker at the root.
       const l = Math.hypot(lx * 0.5, 1, lz * 0.5);
       nor.push((lx * 0.5) / l, 1 / l, (lz * 0.5) / l);
-      const shade = 0.62 + 0.5 * t;
+      const shade = 0.4 + 0.75 * t;
       col.push(shade, shade, shade * 0.96);
       h.push(t);
     }
@@ -60,9 +65,21 @@ function clumpGeometry(): THREE.BufferGeometry {
 }
 
 export class Grass {
-  private group = new THREE.Group();
+  private layers: Layer[];
+  constructor(parent: THREE.Object3D, world: World, trampleR: () => number) {
+    this.layers = [FIELD, SWARD].map((s) => new Layer(parent, world, trampleR, s));
+    world.onGroundTaken = (x, z, r) => { for (const l of this.layers) l.invalidate(x, z, r); };
+  }
+  /** The ground has changed colour (Epoch IV's drought): replant every tile to match. */
+  recolour(): void { for (const l of this.layers) l.recolour(); }
+  update(dt: number, camera: THREE.Camera): void { for (const l of this.layers) l.update(dt, camera); }
+  get groups(): THREE.Object3D[] { return this.layers.map((l) => l.group); }
+}
+
+class Layer {
+  readonly group = new THREE.Group();
   private tiles = new Map<string, Tile>();
-  private geo = clumpGeometry();
+  private geo: THREE.BufferGeometry;
   private mat: THREE.MeshLambertMaterial;
   private time = { value: 0 };
   private trample = 0;
@@ -74,17 +91,22 @@ export class Grass {
   private up = new THREE.Vector3(0, 1, 0);
   private fwd = new THREE.Vector3();
 
+  recolour(): void { for (const t of this.tiles.values()) t.dirty = true; this.primed = false; }
+
   /** `trampleR`: how far from the camp the ground is worn bare by the settlement (it grows with each epoch). */
-  constructor(parent: THREE.Object3D, private world: World, private trampleR: () => number) {
+  constructor(parent: THREE.Object3D, private world: World, private trampleR: () => number, private spec: Spec) {
+    const FAR = spec.far;
+    this.geo = clumpGeometry(spec.blades);
     parent.add(this.group);
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = this.time;
-      sh.uniforms.uSnowLine = snowLine;
+      airUniforms(sh);
+      sh.uniforms.uWind = this.time;
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
           attribute float aH;
-          uniform float uTime;
+          uniform float uWind;
+          varying vec3 vWorldP;
           ${SNOW_GLSL}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           {
@@ -96,25 +118,31 @@ export class Grass {
             keep *= step(0.55 * smoothstep(26.0, 44.0, d), hsh);
             keep *= 1.0 - smoothstep(0.3, 0.75, snowCover(root, 1.0));
             // Wind: a steady lean, rolling gusts across the field, and a little flutter.
-            float gust = 0.5 + 0.5 * sin(uTime * 0.55 - root.x * 0.05 - root.z * 0.03);
-            float flutter = sin(uTime * 2.3 + root.x * 0.9 + root.z * 0.7);
+            float gust = 0.5 + 0.5 * sin(uWind * 0.55 - root.x * 0.05 - root.z * 0.03);
+            float flutter = sin(uWind * 2.3 + root.x * 0.9 + root.z * 0.7);
             vec3 wind = vec3(0.89, 0.0, 0.45) * (0.04 + 0.13 * gust + 0.025 * flutter) * aH * aH;
             mat3 im = mat3(instanceMatrix);
             transformed += transpose(im) * wind / dot(im[0], im[0]);
             transformed *= keep;
+            vWorldP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
           }`);
       // Blades are lit as the ground is, from either side.
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vWorldP;\n${AIR_GLSL}`)
+        .replace('#include <lights_lambert_pars_fragment>', `#include <lights_lambert_pars_fragment>\n${LIGHT_GLSL}`)
+        .replace('#include <fog_fragment>', FOG_GLSL)
+        .replace('#include <normal_fragment_begin>', `sThrough = 0.75; sSpec = 0.05; sGloss = 16.0;
+          #include <normal_fragment_begin>
           #ifdef DOUBLE_SIDED
             normal *= faceDirection;
           #endif`);
     };
-    this.mat.customProgramCacheKey = () => 'grass';
-    world.onGroundTaken = (x, z, r) => this.invalidate(x, z, r);
+    this.mat.customProgramCacheKey = () => `grass${spec.far}`;
   }
 
   /** Mark the tiles touching a circle to be rebuilt (something was built there). */
   invalidate(x: number, z: number, r: number): void {
+    const TILE = this.spec.tile;
     for (let cx = Math.floor((x - r) / TILE); cx <= Math.floor((x + r) / TILE); cx++) {
       for (let cz = Math.floor((z - r) / TILE); cz <= Math.floor((z + r) / TILE); cz++) {
         const t = this.tiles.get(`${cx},${cz}`);
@@ -124,6 +152,7 @@ export class Grass {
   }
 
   update(dt: number, camera: THREE.Camera): void {
+    const { tile: TILE, reach: REACH, ahead: AHEAD, perFrame: PER_FRAME } = this.spec;
     this.time.value += dt;
     const tr = this.trampleR();
     if (tr !== this.trample) {
@@ -171,7 +200,8 @@ export class Grass {
 
   private build(t: Tile): void {
     t.dirty = false;
-    const rng = mulberry32((t.cx * 73856093) ^ (t.cz * 19349663));
+    const { tile: TILE, spacing: SPACING, size: SIZE } = this.spec;
+    const rng = mulberry32((t.cx * 73856093) ^ (t.cz * 19349663) ^ (TILE * 83492791));
     const steps = Math.round(TILE / SPACING);
     const mats: THREE.Matrix4[] = [], cols: THREE.Color[] = [];
     for (let i = 0; i < steps; i++) {
@@ -188,12 +218,12 @@ export class Grass {
         if (roll > grassy) continue;
         if (!this.world.grassOk(x, z)) continue;
         const tall = 0.62 + 0.5 * vnoise(x * 0.07 - 3, z * 0.07 + 9) + size * 0.3;
-        const sc = tall * (0.55 + 0.45 * Math.min(1, grassy * 1.3));
+        const sc = SIZE * tall * (0.55 + 0.45 * Math.min(1, grassy * 1.3));
         this.q.setFromAxisAngle(this.up, turn * Math.PI * 2);
         mats.push(new THREE.Matrix4().compose(this.v.set(x, y - 0.02, z), this.q, this.s.set(sc, sc, sc)));
         // A touch greener and brighter than the ground, with some blades gone straw-coloured.
         const k = 0.95 + tint * 0.2;
-        cols.push(new THREE.Color(this.c.r * k * 0.95, this.c.g * k * 1.08, this.c.b * k * 0.85).lerp(STRAW, tint > 0.85 ? 0.35 : 0));
+        cols.push(new THREE.Color(this.c.r * k, this.c.g * k * 1.04, this.c.b * k * 0.85).lerp(STRAW, tint > 0.85 ? 0.35 : 0));
       }
     }
     this.drop(t);

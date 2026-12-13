@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { snowy } from './snow';
+import { surface, type Kind } from './surface';
 
 /**
  * Merges static scenery (valley trees, rocks and bushes, the town's buildings) into a few meshes per tile,
  * with a light version for far tiles, so the town costs a handful of draw calls instead of hundreds.
+ * The light version also casts the shadows of near tiles: nobody can tell, and it is a quarter of the triangles.
  *
  * Registered objects stay in the scene graph and stay the game's to move, hide or remove: the batcher only
  * moves their merged meshes onto a layer no camera draws. It watches each object's transform and visibility;
@@ -24,13 +25,16 @@ const HIDDEN = 7;
 const TINY = 0.35;
 
 interface Entry { root: THREE.Object3D; tile: Tile; sig: Float32Array; vis: boolean; still: number; merged: THREE.Mesh[] }
-interface Tile { entries: Set<Entry>; dirty: boolean; hi: THREE.Group; lo: THREE.Group; cx: number; cz: number }
+/** `seen.far`: the camera is far enough off for the light version. */
+interface Tile { entries: Set<Entry>; dirty: boolean; group: THREE.Group; seen: { far: boolean }; cx: number; cz: number }
+/** Where in a merged index each way of drawing it starts, and how long it runs (see `weld`). */
+interface Ranges { near: [number, number]; far: [number, number]; shadow: [number, number] }
 
 const mats = new Map<string, THREE.MeshLambertMaterial>();
-function mergedMat(flat: boolean, side: THREE.Side): THREE.MeshLambertMaterial {
-  const key = `${flat}${side}`;
+function mergedMat(flat: boolean, side: THREE.Side, kind: Kind): THREE.MeshLambertMaterial {
+  const key = `${flat}${side}${kind}`;
   let m = mats.get(key);
-  if (!m) { m = snowy(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side })); mats.set(key, m); }
+  if (!m) { m = surface(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: flat, side }), kind); mats.set(key, m); }
   return m;
 }
 
@@ -96,9 +100,8 @@ export class Statics {
     const cx = Math.floor(e[12] / TILE), cz = Math.floor(e[14] / TILE), key = `${cx},${cz}`;
     let tile = this.tiles.get(key);
     if (!tile) {
-      tile = { entries: new Set(), dirty: false, hi: new THREE.Group(), lo: new THREE.Group(), cx, cz };
-      tile.lo.visible = false;
-      this.parent.add(tile.hi, tile.lo);
+      tile = { entries: new Set(), dirty: false, group: new THREE.Group(), seen: { far: false }, cx, cz };
+      this.parent.add(tile.group);
       this.tiles.set(key, tile);
     }
     const entry: Entry = { root, tile, sig: new Float32Array(root.matrixWorld.elements), vis: false, still: 0, merged: [] };
@@ -119,9 +122,7 @@ export class Statics {
     for (const t of this.tiles.values()) {
       const x0 = t.cx * TILE, z0 = t.cz * TILE;
       const dx = Math.max(x0 - cam.x, 0, cam.x - x0 - TILE), dz = Math.max(z0 - cam.z, 0, cam.z - z0 - TILE);
-      const far = Math.hypot(dx, dz) > LOD_D;
-      t.hi.visible = !far;
-      t.lo.visible = far;
+      t.seen.far = Math.hypot(dx, dz) > LOD_D;
     }
   }
 
@@ -166,12 +167,10 @@ export class Statics {
 
   private rebuild(t: Tile): void {
     t.dirty = false;
-    for (const g of [t.hi, t.lo]) {
-      for (const c of g.children) (c as THREE.Mesh).geometry.dispose();
-      g.clear();
-    }
+    for (const c of t.group.children) (c as THREE.Mesh).geometry.dispose();
+    t.group.clear();
     this.inv.copy(this.parent.matrixWorld).invert();
-    type Bucket = { flat: boolean; side: THREE.Side; cast: boolean; hi: THREE.BufferGeometry[]; lo: THREE.BufferGeometry[] };
+    type Bucket = { flat: boolean; side: THREE.Side; kind: Kind; cast: boolean; full: THREE.BufferGeometry[]; tiny: THREE.BufferGeometry[]; big: THREE.BufferGeometry[]; light: THREE.BufferGeometry[] };
     const buckets = new Map<string, Bucket>();
     const world = new THREE.Matrix4();
     for (const en of t.entries) {
@@ -182,33 +181,38 @@ export class Statics {
         const m = o as THREE.Mesh;
         if (!m.isMesh || !this.visible(m) || !mergeable(m)) return;
         const mat = m.material as THREE.MeshLambertMaterial;
-        const key = `${mat.flatShading}${mat.side}${m.castShadow}`;
+        const kind = (mat.userData.kind ?? 'scenery') as Kind, key = `${mat.flatShading}${mat.side}${kind}${m.castShadow}`;
         let b = buckets.get(key);
-        if (!b) { b = { flat: mat.flatShading, side: mat.side, cast: m.castShadow, hi: [], lo: [] }; buckets.set(key, b); }
+        if (!b) { b = { flat: mat.flatShading, side: mat.side, kind, cast: m.castShadow, full: [], tiny: [], big: [], light: [] }; buckets.set(key, b); }
         world.multiplyMatrices(this.inv, m.matrixWorld);
         const vcol = mat.vertexColors;
-        b.hi.push(piece(m.geometry, world, mat.color, vcol));
         const lo = m.geometry.userData.lo as THREE.BufferGeometry | undefined;
         if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
         const r = m.geometry.boundingSphere!.radius * world.getMaxScaleOnAxis();
-        if (lo || r >= TINY) b.lo.push(piece(lo ?? m.geometry, world, mat.color, vcol));
+        (lo ? b.full : r < TINY ? b.tiny : b.big).push(piece(m.geometry, world, mat.color, vcol));
+        if (lo) b.light.push(piece(lo, world, mat.color, vcol));
         m.userData.statMask ??= m.layers.mask;
         m.layers.set(HIDDEN);
         en.merged.push(m);
       });
     }
     for (const b of buckets.values()) {
-      for (const [list, group] of [[b.hi, t.hi], [b.lo, t.lo]] as const) {
-        if (!list.length) continue;
-        const geo = mergeGeometries(list, false);
-        for (const g of list) g.dispose();
-        if (!geo) continue;
-        geo.computeBoundingSphere();
-        const mesh = new THREE.Mesh(geo, mergedMat(b.flat, b.side));
-        mesh.castShadow = b.cast;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-      }
+      // One index, laid out so that each way of drawing it is a single run: near = full, tiny, big; shadow = tiny, big,
+      // light; far = big, light. (`tiny` and `big` are the pieces that have no light version.)
+      const list = [...b.full, ...b.tiny, ...b.big, ...b.light];
+      const len = (l: THREE.BufferGeometry[]) => l.reduce((n, g) => n + g.index!.count, 0);
+      const f = len(b.full), y = len(b.tiny), g = len(b.big), l = len(b.light);
+      const geo = mergeGeometries(list, false);
+      for (const q of list) q.dispose();
+      if (!geo) continue;
+      geo.computeBoundingSphere();
+      const ranges: Ranges = { near: [0, f + y + g], shadow: [f, y + g + l], far: [f + y, g + l] };
+      const mesh = new THREE.Mesh(geo, mergedMat(b.flat, b.side, b.kind)), seen = t.seen;
+      mesh.castShadow = b.cast;
+      mesh.receiveShadow = true;
+      mesh.onBeforeRender = () => geo.setDrawRange(...(seen.far ? ranges.far : ranges.near));
+      mesh.onBeforeShadow = () => geo.setDrawRange(...(seen.far ? ranges.far : ranges.shadow));
+      t.group.add(mesh);
     }
   }
 
@@ -216,7 +220,7 @@ export class Statics {
   stats(): { tiles: number; objects: number; merged: number; meshes: number } {
     let merged = 0, meshes = 0;
     for (const en of this.entries.values()) if (en.merged.length) merged++;
-    for (const t of this.tiles.values()) meshes += t.hi.children.length + t.lo.children.length;
+    for (const t of this.tiles.values()) meshes += t.group.children.length;
     return { tiles: this.tiles.size, objects: this.entries.size, merged, meshes };
   }
 }

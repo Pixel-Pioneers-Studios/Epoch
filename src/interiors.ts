@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as M from './models';
 import { mulberry32 } from './noise';
+import { surface } from './surface';
 import type { Collider } from './world';
 
 /**
@@ -53,8 +54,8 @@ function doorLight(x: number, z: number, intensity: number): THREE.PointLight {
 
 function floorPool(r: number): THREE.Mesh {
   const m = new THREE.Mesh(
-    new THREE.CircleGeometry(r, 20),
-    new THREE.MeshBasicMaterial({ color: 0xbfd8e6, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.CircleGeometry(r * 1.5, 20),
+    new THREE.MeshBasicMaterial({ color: 0xbfd8e6, map: M.softDisc(), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }),
   );
   m.rotation.x = -Math.PI / 2;
   m.position.y = 0.03;
@@ -63,9 +64,9 @@ function floorPool(r: number): THREE.Mesh {
 
 function furs(rng: () => number, x: number, z: number, n: number, g: THREE.Group): void {
   for (let i = 0; i < n; i++) {
-    const hide = M.mesh(M.lumpy(new THREE.BoxGeometry(1.5, 0.08, 1.0, 3, 1, 2), 0.03, rng() * 9), [0x8a6239, 0x6e4a2e, 0x94704a][i % 3]);
-    hide.position.set(x + (rng() - 0.5) * 1.2 + i * 0.4, 0.04 + i * 0.03, z + (rng() - 0.5) * 0.8);
-    hide.rotation.y = rng() - 0.5;
+    const hide = M.makeHide(Math.floor(rng() * 6));
+    hide.position.set(x + (rng() - 0.5) * 1.2 + i * 0.4, 0.01 + i * 0.035, z + (rng() - 0.5) * 0.8);
+    hide.rotation.y = 1.57 + rng() - 0.5;
     g.add(hide);
   }
 }
@@ -81,7 +82,7 @@ export function buildCave(paintings: Painting[], lit = true): Interior {
 
   const floor = new THREE.Mesh(
     M.lumpy(new THREE.CircleGeometry(10, 28, 0, Math.PI * 2), 0.0, 1),
-    new THREE.MeshLambertMaterial({ color: 0x4a4038, flatShading: true }),
+    surface(new THREE.MeshLambertMaterial({ color: 0x4a4038 }), 'plain'),
   );
   floor.rotation.x = -Math.PI / 2;
   floor.scale.y = 0.8;
@@ -173,7 +174,7 @@ export function buildHut(seed: number): Interior {
   const colliders: Collider[] = [];
   const R = 4.4;
 
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 18), new THREE.MeshLambertMaterial({ color: 0x5c4a36, flatShading: true }));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(R, 18), surface(new THREE.MeshLambertMaterial({ color: 0x5c4a36 }), 'plain'));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
@@ -258,7 +259,8 @@ export function disposeInterior(i: Interior): void {
     m.geometry.dispose();
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
       if (M.sharedMats.has(mat)) continue;
-      (mat as THREE.MeshLambertMaterial).map?.dispose();
+      const map = (mat as THREE.MeshLambertMaterial).map;
+      if (map !== M.softDisc()) map?.dispose();
       mat.dispose();
     }
   });

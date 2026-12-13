@@ -33,6 +33,8 @@ export const STEPPE = { x: 128, z: -6, r: 38 };
 /** A lake in the south-west, past a gap in the valley rim. */
 export const LAKE = { x: -104, z: 92, r: 26 };
 export const WATER_Y = -1.2;
+/** Standing in the lake, at height `y`. Dry hollows elsewhere lie lower than its surface, so height alone does not say. */
+export const inLake = (x: number, z: number, y: number, deep = 0.15): boolean => y < WATER_Y - deep && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3;
 /** Half the side of the terrain mesh, and how far from the camp anyone can walk. */
 export const WORLD_HALF = 270;
 export const WORLD_R = 188;
@@ -58,7 +60,7 @@ export function heightAt(x: number, z: number): number {
   const sd = Math.hypot(x - STEPPE.x, z - STEPPE.z);
   h = h + (0.5 - h) * (1 - smoothstep(STEPPE.r * 0.5, STEPPE.r + 14, sd)) * 0.8; // flat open grass
   const cd = Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z);
-  h += Math.max(0, 1 - cd / 14) ** 2 * 9; // hill the cave is cut into
+  h += Math.max(0, 1 - Math.hypot(cd, 4) / 14) ** 2 * 14; // hill the cave is cut into, rounded at the top
   // The lake: a low beach, then a bowl under the water.
   const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
   h += (WATER_Y + 0.4 - h) * smoothstep(LAKE.r + 16, LAKE.r + 2, ld);

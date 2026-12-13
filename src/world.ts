@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { heightAt, mulberry32, smoothstep, vnoise, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL } from './noise';
+import { heightAt, mulberry32, smoothstep, vnoise, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL } from './noise';
 import * as M from './models';
 import { Statics } from './statics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { snowy } from './snow';
+import { surface } from './surface';
+import { Lake } from './water';
 
-export interface Collider { x: number; z: number; r: number }
-export type PickKind = 'stick' | 'grass' | 'flint' | 'grain' | 'clay' | 'ore';
+/** `thin`: a tree. The camera looks through it (surface.ts) instead of being pushed in by it. */
+export interface Collider { x: number; z: number; r: number; thin?: boolean }
+export type PickKind = 'stick' | 'grass' | 'flint' | 'grain' | 'clay' | 'ore' | 'bogiron';
 
 export interface Pickup {
   kind: PickKind;
@@ -20,37 +22,53 @@ export interface Pickup {
 }
 
 const G = {
-  grass: new THREE.Color(0x5f8a3a), grass2: new THREE.Color(0x4d7a33), dry: new THREE.Color(0xb3a450), dirt: new THREE.Color(0x8b7150),
-  stone: new THREE.Color(0x8c8478), rock: new THREE.Color(0x857d72), steppe: new THREE.Color(0xa89c52), sand: new THREE.Color(0xc2b38a),
-  mud: new THREE.Color(0x5e5a48), snow: new THREE.Color(0xe8ecef), pine: new THREE.Color(0x3f6a34),
+  grass: new THREE.Color(0x6b7a3c), grass2: new THREE.Color(0x586a35), dry: new THREE.Color(0xa39355), dirt: new THREE.Color(0x7d664a),
+  stone: new THREE.Color(0x7f776a), rock: new THREE.Color(0x777067), steppe: new THREE.Color(0x9d9155), sand: new THREE.Color(0xb3a27c),
+  mud: new THREE.Color(0x5e5a48), snow: new THREE.Color(0xe8ecef), pine: new THREE.Color(0x4a5a34),
 };
+
+/** Epoch IV's dry years: the grass goes to straw, and only patches of it keep some green. */
+let parched = false;
+const drought = new THREE.Color();
+const STRAW = [new THREE.Color(0xb59c5c), new THREE.Color(0x9a8a4c)];
 
 /**
  * The ground's colour at (x, z) (height y), written into `c`. Returns how grassy the spot is, 0..1: bare dirt,
  * stone, rock, sand, mud and snow have none. The grass (grass.ts) uses both so its blades match the ground.
+ * `kind`, if given, gets what the ground is made of there: bare earth, rock, sand (the rest is turf).
  */
-export function groundColor(x: number, z: number, y: number, c: THREE.Color): number {
+export function groundColor(x: number, z: number, y: number, c: THREE.Color, kind?: THREE.Vector3): number {
   const wDry = 1 - smoothstep(10, 22, Math.hypot(x - MEADOW.x, z - MEADOW.z));
   const wStone = 1 - smoothstep(5, 11, Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z));
   const wDirt = 1 - smoothstep(5, 13, Math.hypot(x, z - 1));
   const wPine = smoothstep(0.55, 0.8, vnoise(x * 0.018 + 40, z * 0.018)) * smoothstep(100, 125, Math.hypot(x, z)) * 0.7;
   const wSteppe = 1 - smoothstep(STEPPE.r * 0.6, STEPPE.r + 18, Math.hypot(x - STEPPE.x, z - STEPPE.z));
-  const wRock = smoothstep(5, 11, y);
+  // High ground is bare, and so is the hill over the cave.
+  const wRock = Math.max(smoothstep(5, 11, y), (1 - smoothstep(5, 13, Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z))) * 0.85);
   const wSand = 1 - smoothstep(WATER_Y + 0.5, WATER_Y + 1.1, y);
   const wMud = 1 - smoothstep(WATER_Y - 1.2, WATER_Y - 0.2, y);
   const wSnow = smoothstep(30, 40, y + vnoise(x * 0.2, z * 0.2) * 4);
   c.copy(G.grass).lerp(G.grass2, vnoise(x * 0.15, z * 0.15));
+  if (parched) {
+    const w = 0.55 + 0.4 * smoothstep(0.35, 0.6, vnoise(x * 0.05 + 9, z * 0.05));
+    c.lerp(drought.copy(STRAW[0]).lerp(STRAW[1], vnoise(x * 0.15, z * 0.15)), w);
+  }
   c.lerp(G.dry, wDry).lerp(G.stone, wStone).lerp(G.dirt, wDirt).lerp(G.pine, wPine).lerp(G.steppe, wSteppe);
   c.lerp(G.rock, wRock).lerp(G.sand, wSand).lerp(G.mud, wMud).lerp(G.snow, wSnow);
+  if (kind) {
+    const rock = Math.max(wRock * 0.85, wStone * 0.55) * (1 - wSnow), sand = Math.max(wSand, wMud);
+    kind.set(Math.max(wDirt, wStone * 0.45, wPine * 0.5) * (1 - rock) * (1 - sand), rock * (1 - sand), sand);
+  }
   return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow);
 }
 
-const ICE = new THREE.Color(0xd9e6ee);
-const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70, ore: 90 };
+const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70, ore: 90, bogiron: 100 };
 
 export class World {
   colliders: Collider[] = [];
   trees: THREE.Vector3[] = [];
+  /** The top of every tree in the valley, for birds to sit in. */
+  treeTops: THREE.Vector3[] = [];
   pickups: Pickup[] = [];
   fireCollider: Collider | null = null;
   /** Footprints you can walk across (fields) that new buildings must still avoid. */
@@ -64,9 +82,9 @@ export class World {
   readonly oreArea = new THREE.Vector3(ORE_AREA.x, 0, ORE_AREA.z);
   readonly steppe = new THREE.Vector3(STEPPE.x, 0, STEPPE.z);
   readonly lake = new THREE.Vector3(LAKE.x, WATER_Y, LAKE.z);
-  /** Called when something solid or a field is put down, so the grass under it can go (grass.ts). */
+  /** Called when something solid or a field is put down or taken away, so the grass there can follow (grass.ts). */
   onGroundTaken: ((x: number, z: number, r: number) => void) | null = null;
-  private water!: THREE.MeshPhongMaterial;
+  water!: Lake;
   /** Colliders bucketed into 8 m cells, so a big world stays cheap to walk around in. */
   private grid = new Map<number, Collider[]>();
 
@@ -106,31 +124,83 @@ export class World {
     }
   }
 
+  /** How far the ground falls away within `r` of a point: anything wide sits that much deeper, so no side of it floats. */
+  private drop(x: number, z: number, r: number): number {
+    const y = heightAt(x, z);
+    return Math.max(0, y - Math.min(heightAt(x + r, z), heightAt(x - r, z), heightAt(x, z + r), heightAt(x, z - r)));
+  }
+
   private place(obj: THREE.Object3D, x: number, z: number, sink = 0, fixed = false): void {
     obj.position.set(x, heightAt(x, z) - sink, z);
     this.scene.add(obj);
-    if (fixed) this.statics.add(obj);
+    if (fixed) { this.statics.add(obj); this.scenery.push(obj); }
+  }
+  private scenery: THREE.Object3D[] = [];
+  /** The merged wilds, and which vertices belong to the plant or rock at (x, z). */
+  private wilds: { geo: THREE.BufferGeometry; parts: { x: number; z: number; from: number; n: number }[] }[] = [];
+
+  /** Clear the trees, rocks and bushes off a place that something big is about to stand on. */
+  clearLand(x: number, z: number, r: number): void {
+    const off = (p: THREE.Vector3) => Math.hypot(p.x - x, p.z - z) > r;
+    for (const o of this.scenery) if (!off(o.position)) o.visible = false;
+    for (const w of this.wilds) {
+      const pos = w.geo.attributes.position as THREE.BufferAttribute;
+      for (const q of w.parts) {
+        if (Math.hypot(q.x - x, q.z - z) > r) continue;
+        for (let i = q.from; i < q.from + q.n; i++) pos.setXYZ(i, q.x, -50, q.z); // folded to nothing, out of sight
+        pos.needsUpdate = true;
+      }
+    }
+    this.trees = this.trees.filter(off);
+    this.treeTops = this.treeTops.filter(off);
   }
 
+  private ground: THREE.Mesh[] = [];
+
+  /** The ground, in tiles so a camera only draws what it faces. Normals come from the height itself, so tiles meet unseen. */
   private buildTerrain(): void {
-    const geo = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2, 200, 200);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const colors: number[] = [];
-    const c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      const y = heightAt(x, z);
-      pos.setY(i, y);
-      groundColor(x, z, y, c);
-      colors.push(c.r, c.g, c.b);
+    parched = false; // a new world starts green
+    const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true }), 'ground');
+    const T = 8, size = (WORLD_HALF * 2) / T, cells = 42, e = 0.6;
+    const index = new THREE.PlaneGeometry(1, 1, cells, cells).index!;
+    const n = new THREE.Vector3(), k = cells + 1;
+    for (let tz = 0; tz < T; tz++) for (let tx = 0; tx < T; tx++) {
+      const geo = new THREE.BufferGeometry();
+      const pos = new Float32Array(k * k * 3), nor = new Float32Array(k * k * 3);
+      for (let j = 0, i = 0; j < k; j++) for (let l = 0; l < k; l++, i += 3) {
+        const x = -WORLD_HALF + (tx + l / cells) * size, z = -WORLD_HALF + (tz + j / cells) * size;
+        pos[i] = x; pos[i + 1] = heightAt(x, z); pos[i + 2] = z;
+        n.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
+        nor[i] = n.x; nor[i + 1] = n.y; nor[i + 2] = n.z;
+      }
+      geo.setIndex(index);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(k * k * 3), 3));
+      geo.setAttribute('ground', new THREE.BufferAttribute(new Float32Array(k * k * 3), 3));
+      const m = new THREE.Mesh(geo, mat);
+      m.receiveShadow = true;
+      this.ground.push(m);
+      this.scene.add(m);
     }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    const ground = new THREE.Mesh(geo, snowy(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
-    ground.receiveShadow = true;
-    this.scene.add(ground);
+    this.paintGround();
   }
+
+  private paintGround(): void {
+    const c = new THREE.Color(), kind = new THREE.Vector3();
+    for (const g of this.ground) {
+      const { position: pos, color: col, ground } = g.geometry.attributes;
+      for (let i = 0; i < pos.count; i++) {
+        groundColor(pos.getX(i), pos.getZ(i), pos.getY(i), c, kind);
+        col.setXYZ(i, c.r, c.g, c.b);
+        ground.setXYZ(i, kind.x, kind.y, kind.z);
+      }
+      col.needsUpdate = ground.needsUpdate = true;
+    }
+  }
+
+  /** Epoch IV's dry years: the green goes out of the ground (the grass, once planted, has to be told to regrow). */
+  setDrought(on = true): void { parched = on; this.paintGround(); }
 
   private buildCave(): void {
     const cave = M.makeCave(this.rng);
@@ -157,8 +227,10 @@ export class World {
     // forest to the north-east, plus scattered trees
     const tryTree = (x: number, z: number) => {
       if (!this.free(x, z, 0.6, avoid)) return;
-      this.place(M.makeTree(rng), x, z, 0, true);
-      this.addCollider({ x, z, r: 0.55 });
+      const tree = M.makeTree(rng);
+      this.place(tree, x, z, 0, true);
+      this.treeTops.push(new THREE.Vector3(x, new THREE.Box3().setFromObject(tree).max.y, z));
+      this.addCollider({ x, z, r: 0.55, thin: true });
       this.trees.push(new THREE.Vector3(x, heightAt(x, z), z));
     };
     for (let i = 0; i < 260 && this.trees.length < 85; i++) {
@@ -182,15 +254,15 @@ export class World {
     for (let i = 0; i < 90; i++) {
       const x = (rng() - 0.5) * 170, z = (rng() - 0.5) * 170;
       if (Math.hypot(x, z) < 9) continue;
-      this.place(M.makeBush(rng), x, z, 0, true);
+      this.place(M.makeBush(rng), x, z, 0.06 + this.drop(x, z, 0.7), true);
     }
 
     // camp dressing: hide bedding and bones near the cave
     for (let i = 0; i < 4; i++) {
-      const hide = M.mesh(new THREE.BoxGeometry(1.6, 0.06, 1.1), [0x8a6239, 0x6e4a2e][i % 2]);
+      const hide = M.makeHide(i);
       const x = -5 + i * 3.3, z = this.cavePos.z + 3.5 + (i % 2);
-      hide.rotation.y = rng() - 0.5;
-      this.place(hide, x, z, -0.03, true);
+      hide.rotation.y = 1.57 + rng() - 0.5;
+      this.place(hide, x, z, 0, true);
     }
 
     // pickups
@@ -254,7 +326,7 @@ export class World {
       put(`${kind}${Math.floor(rng() * 3)}_lo`, x, y - 0.05, z, s, sy, s, vary(), rot);
       occupied.push({ x, z, r: 0.6 });
       if (Math.hypot(x, z) < WORLD_R + 3) {
-        this.addCollider({ x, z, r: 0.55 * s });
+        this.addCollider({ x, z, r: 0.55 * s, thin: true });
         this.trees.push(new THREE.Vector3(x, y, z));
       }
       trees++;
@@ -276,7 +348,7 @@ export class World {
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (lakeD(x, z) < LAKE.r || heightAt(x, z) > 30) continue;
       const r = 0.35 + rng() * 0.3;
-      put(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.05, z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
+      put(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.08 - this.drop(x, z, r * 1.6), z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
     }
     // Tall grass on the steppe, and reeds along the lake shore.
     for (let i = 0; i < 1400; i++) {
@@ -308,15 +380,19 @@ export class World {
         const g = base.clone().applyMatrix4(m);
         const col = g.attributes.color as THREE.BufferAttribute, c = k.cols[i];
         for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * c.r, col.getY(j) * c.g, col.getZ(j) * c.b);
+        g.userData.at = [p.x, p.z];
         (isGrass ? t.grass : t.solid).push(g);
       });
     }
-    const mat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true }));
-    const grassMat = snowy(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const grassMat = surface(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'blade');
     for (const t of tiles.values()) {
       for (const [list, shadow] of [[t.solid, true], [t.grass, false]] as const) {
         if (!list.length) continue;
         const merged = mergeGeometries(list);
+        let from = 0;
+        const parts = list.map((g) => { const n = g.attributes.position.count, [x, z] = g.userData.at as [number, number]; from += n; return { x, z, from: from - n, n }; });
+        this.wilds.push({ geo: merged, parts });
         list.forEach((g) => g.dispose());
         const m = new THREE.Mesh(merged, shadow ? mat : grassMat);
         m.castShadow = shadow;
@@ -349,21 +425,10 @@ export class World {
     }
   }
 
-  private buildLake(): void {
-    this.water = new THREE.MeshPhongMaterial({ color: 0x3f7f9a, transparent: true, opacity: 0.82, shininess: 90, specular: 0x9fd0ea, depthWrite: false });
-    const water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 17, 64), this.water);
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(LAKE.x, WATER_Y, LAKE.z);
-    water.receiveShadow = true;
-    this.scene.add(water);
-  }
+  private buildLake(): void { this.water = new Lake(this.scene); }
 
   /** 0..1: how much of the lake is iced over (the time skip's glacials). */
-  setFrozen(f: number): void {
-    this.water.color.setHex(0x3f7f9a).lerp(ICE, f);
-    this.water.opacity = 0.82 + 0.16 * f;
-    this.water.shininess = 90 - 60 * f;
-  }
+  setFrozen(f: number): void { this.water.frozen.value = f; }
 
   /** Epoch II: wild grain around the meadow's edge and clay by the rocks to the west. */
   addHarvestPickups(): void {
@@ -398,6 +463,20 @@ export class World {
       const o = M.makeOreRock(rng);
       this.addPickup('ore', o.root, x, z, 2, o.shards);
       this.addCollider({ x, z, r: 0.75 });
+      n++;
+    }
+  }
+
+  /** Epoch IV: cakes of rust-red bog ore in the mud along the lake's near shore, either side of where boats can land. */
+  addBogIronPickups(): void {
+    if (this.pickups.some((p) => p.kind === 'bogiron')) return;
+    const rng = this.rng, toCamp = Math.atan2(-LAKE.z, -LAKE.x);
+    let n = 0;
+    for (let i = 0; i < 120 && n < 8; i++) {
+      const a = toCamp + (i % 2 ? 1 : -1) * (0.65 + rng() * 0.7), r = LAKE.r + 1 + rng() * 4;
+      const x = LAKE.x + Math.cos(a) * r, z = LAKE.z + Math.sin(a) * r;
+      if (!this.isClear(x, z, 1) || this.pickups.some((p) => Math.hypot(p.pos.x - x, p.pos.z - z) < 2.5)) continue;
+      this.addPickup('bogiron', M.makeBogIron(rng), x, z, 2);
       n++;
     }
   }
@@ -462,7 +541,7 @@ export class World {
 
   /** True when (x,z) is inside a tree, rock, hut or the cave mouth, so the camera should stop short of it. */
   blocksView(x: number, z: number): boolean {
-    for (const c of this.near(x, z, 9)) if (Math.hypot(c.x - x, c.z - z) < c.r * 0.85) return true;
+    for (const c of this.near(x, z, 9)) if (!c.thin && Math.hypot(c.x - x, c.z - z) < c.r * 0.85) return true;
     return false;
   }
 
@@ -485,6 +564,14 @@ export class World {
   addSoft(x: number, z: number, r: number): void {
     this.soft.push({ x, z, r });
     this.onGroundTaken?.(x, z, r);
+  }
+
+  /** Give back ground taken with addSoft. */
+  removeSoft(x: number, z: number): void {
+    const i = this.soft.findIndex((c) => c.x === x && c.z === z);
+    if (i < 0) return;
+    const [c] = this.soft.splice(i, 1);
+    this.onGroundTaken?.(x, z, c.r); // the grass looks again, and grows back
   }
 
   /** True when grass can grow at (x, z): nothing solid, no field or road, not the cave mouth or a pickup. */

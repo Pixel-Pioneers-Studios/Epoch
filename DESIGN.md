@@ -67,7 +67,10 @@ blade. Fight back (click; the spear hits harder), run (they are slower than a sp
 (E; easier with Trust, harder with Awe). Beaten or calmed, they back off and Envy drops. Dying ends the run: back to the
 start of the epoch (Epoch I starts over from the gate).
 
-## Might and the War General (planned, from Epoch 4)
+## Might and the War General (from Epoch 4)
+*Built in Epoch IV:* earning and losing Might, the offer of command at 50 on both paths, four orders in the fight, barracks
+and a trophy in the timelapse. *Still planned:* vanishing after the war, and rivals who arm in reply.
+
 A third earned stat next to Awe and Trust. Like the paths, nobody picks it.
 - **Might** rises when you win fights (Envy attacks, raiders), fight in battles, teach weapons and drills by hand,
   and choose force in a crisis (sally out, strike first, break a riot). It falls when you talk fights down, spare a
@@ -139,6 +142,8 @@ plague, a famine, a fire, a collapse, a war), plus one big idea to teach. Rules 
    take in refugees from the fallen kingdoms (more hands, more Envy), a simplified script of ~25 signs (the alphabet,
    early). Timelapse to 430 BCE: iron tools everywhere, a harbour, a council house, an alphabet if you taught it,
    and a rival city growing across the bay.
+   *Built (12 Dec):* all of the above. As built: 2 drilled soldiers are required and a standing guard of 4 is the goal, the
+   grain goal is 20, the script has 22 signs, and the timelapse ends the game at a summary until Epoch V exists.
 5. **The Plague Inside the Walls** (430 BCE) ⚔. *The Plague of Athens.* The city leads a league in a long war with
    a rival land power. Their army burns the farms, so the whole countryside crowds inside the walls, and a plague
    arrives by ship. You cannot explain germs, so you teach habits: boil water, wash, burn bedding, keep the sick

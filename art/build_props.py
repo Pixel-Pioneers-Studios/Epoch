@@ -127,7 +127,7 @@ def pine(name, seed, detail):
     rnd = random.Random(seed)
     H = 4.6 + rnd.random() * 1.2
     parts = []
-    trunk = tapered(name + "_trunk", (0, 0, -0.1), (0, 0, H * 0.92), 0.24, 0.05, segs=7 if detail else 5,
+    trunk = tapered(name + "_trunk", (0, 0, -0.1), (0, 0, H * (0.92 if detail else 0.6)), 0.24, 0.05 if detail else 0.12, segs=7 if detail else 5,
                     rings=4 if detail else 1, wobble=0.015, seed=seed)
     paint_bark(trunk, 0x4e3624, 0x6e4e34, seed)
     parts.append(trunk)
@@ -197,7 +197,7 @@ def broadleaf(name, seed, detail):
     paint_leaves(crown, 0x1c3a1e, 0x6a9a48, H + 0.2, H + 2.6, seed)
     parts.append(crown)
     ob = join(parts, name)
-    finish(ob, name, 1600 if detail else 90, ao=(16, 1.0, 0.7))
+    finish(ob, name, 1600 if detail else 210, ao=(16, 1.0, 0.7))
 
 
 # ------------------------------------------------------------------ rocks, shards
@@ -327,6 +327,50 @@ def sticks(name, seed):
     finish(ob, name, 900, ao=(10, 0.2, 0.5))
 
 
+def hide(name, seed):
+    """A whole skin laid out flat, hair side up: neck, four leg flaps and a tail, rumpled, about 1.7 m long (along Y)."""
+    rnd = random.Random(seed)
+    # How far the outline reaches at each angle: the trunk, then a lobe for every part that was cut open and spread.
+    lobes = [(1.571, 0.30, 0.20), (-1.571, 0.16, 0.10)]  # neck, tail
+    for a in (0.72, math.pi - 0.72, -0.80, math.pi + 0.80):
+        lobes.append((a + (rnd.random() - 0.5) * 0.16, 0.34 + rnd.random() * 0.08, 0.17))
+    S, R = 60, 9
+    verts, faces = [Vector((0, 0, 0))], []
+    for r in range(1, R + 1):
+        t = r / R
+        for s in range(S):
+            a = s / S * math.tau
+            reach = 1.0 / math.sqrt((math.cos(a) / 0.46) ** 2 + (math.sin(a) / 0.66) ** 2)
+            for at, by, wide in lobes:
+                d = (a - at + math.pi) % math.tau - math.pi
+                reach += by * math.exp(-(d / wide) ** 2)
+            reach *= 1 + 0.05 * noise.noise(Vector((math.cos(a) * 5, math.sin(a) * 5, seed)))
+            p = Vector((math.cos(a) * reach * t, math.sin(a) * reach * t, 0))
+            # Rumples, and edges that curl a little off the ground.
+            p.z = 0.018 + 0.035 * abs(noise.noise(p * 3.1 + Vector((seed, 0, 0)))) + 0.02 * t ** 6 * (1 + noise.noise(p * 6))
+            verts.append(p)
+    for s in range(S):
+        faces.append((0, 1 + s, 1 + (s + 1) % S))
+    for r in range(R - 1):
+        for s in range(S):
+            a, b = 1 + r * S + s, 1 + r * S + (s + 1) % S
+            faces.append((a, a + S, b + S, b))
+    ob = B.mesh_from(verts, faces, name)
+    sol = ob.modifiers.new("sol", "SOLIDIFY")
+    sol.thickness = 0.016
+    B.apply_mods(ob)
+    back, side, skin = lin(0x8a6440), lin(0xb08a5e), lin(0xc9ae88)
+
+    def pelt(co, n):
+        k = min(1.0, abs(co.x) / 0.42)  # darker down the spine, paler to the belly, bare skin at the cut edge
+        c = back.lerp(side, k * k)
+        if n.z < 0.35:
+            c = skin
+        return tuple(c * (0.9 + 0.2 * noise.noise(co * 6 + Vector((seed, 3, 0)))))
+    B.paint(ob, pelt)
+    finish(ob, name, 1300, ao=(10, 0.15, 0.4))
+
+
 # ------------------------------------------------------------------ build all
 
 def main():
@@ -347,6 +391,8 @@ def main():
     grass("reed_lo", 520, False, blades=9, h0=0.8, h1=1.2, base=0x4a6a2a, tip=0x9aae58)
     sticks("sticks0_hi", 600)
     sticks("sticks1_hi", 601)
+    hide("hide0", 620)
+    hide("hide1", 621)
     for i in range(3):
         shard(f"flake{i}", 700 + i, 0.42, 0.16)
         shard(f"crystal{i}", 710 + i, 0.34, 0.14)

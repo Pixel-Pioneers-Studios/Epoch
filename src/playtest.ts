@@ -29,7 +29,7 @@ const DT = 1 / FPS;
 export interface Issue { kind: string; who: string; detail: string; t: number; count: number }
 type Focus = string | [number, number, number];
 export interface ShotOpts {
-  /** 'player', 'npc:Ama', 'npc:0', 'wolf', 'wolf:1', 'cat', 'deer:3', 'mammoth:0', 'fire', 'cave', or a point. */
+  /** 'player', 'npc:Ama', 'npc:0', 'wolf', 'wolf:1', 'cat', 'deer:3', 'mammoth:0', 'bird:crow:2', 'fire', 'cave', or a point. */
   focus?: Focus;
   /** Distance from the subject (default suits its size). */
   dist?: number;
@@ -56,6 +56,8 @@ export class Playtest {
   t = 0;
   issues = new Map<string, Issue>();
   toasts: { t: number; text: string }[] = [];
+  /** Every sound the game would have made (nothing is audible here). */
+  heard: { t: number; name: string; vol: number }[] = [];
   /** What the bot did, for the report. */
   log: string[] = [];
   /** Real milliseconds per simulated frame (no drawing). */
@@ -93,6 +95,7 @@ export class Playtest {
       this.toasts.push({ t: +this.t.toFixed(1), text: msg.replace(/<[^>]+>/g, '') });
       toast(msg, kind);
     };
+    game.sound.onPlay = (name, vol) => { this.heard.push({ t: +this.t.toFixed(2), name, vol }); };
     addEventListener('error', (e) => this.issue('error', 'page', String(e.message)));
     addEventListener('unhandledrejection', (e) => this.issue('error', 'page', String(e.reason?.stack ?? e.reason)));
     const ce = console.error.bind(console);
@@ -111,8 +114,8 @@ export class Playtest {
     this.note('new game: landed');
   }
 
-  /** Jump to the start of Epoch II or III, as `?epoch=` does. */
-  resume(epoch: 2 | 3, path: 'wanderer' | 'ascendant' = 'wanderer'): void {
+  /** Jump to the start of Epoch II, III or IV, as `?epoch=` does. */
+  resume(epoch: 2 | 3 | 4, path: 'wanderer' | 'ascendant' = 'wanderer'): void {
     document.getElementById('title')?.classList.add('hidden');
     this.game.resume(epoch, path);
     this.step(1);
@@ -193,6 +196,8 @@ export class Playtest {
     G.preds.forEach((p: Any) => out.push({ name: p.kind === 'cat' ? 'cat' : 'wolf:' + w++, root: p.rig.root, size: 1.1, face: () => p.face }));
     (G.mammoths ?? []).forEach((m: Any, i: number) => out.push({ name: 'mammoth:' + i, root: m.rig.root, size: 3.5, face: () => m.rig.root.rotation.y }));
     (G.villagers ?? []).forEach((v: Any, i: number) => out.push({ name: 'villager:' + i, root: v.rig.root, size: 1.7, face: () => v.face }));
+    // Not while they are aboard: the lake bed is a long way under the deck.
+    (G.siege?.raiders ?? []).forEach((r: Any, i: number) => { if (r.state !== 'ship' && r.state !== 'hop') out.push({ name: 'raider:' + i, root: r.rig.root, size: 1.7, face: () => r.face }); });
     for (const e of this.extra) out.push({ name: e.name, root: e.root, size: 2, face: () => e.root.rotation.y });
     return out;
   }
@@ -210,6 +215,7 @@ export class Playtest {
     if (G.busy) { this.prevPos.clear(); this.prevBones.clear(); this.prevTurn.clear(); return; }
     const outdoor: THREE.Object3D = G.outdoor;
     const _p = new THREE.Vector3(), _q = new THREE.Quaternion();
+    for (const l of G.birds.lost()) this.issue('bird', l.split(':')[0], l);
     for (const s of this.subjects()) {
       const r = s.root;
       const vis = this.shown(r);
@@ -271,6 +277,10 @@ export class Playtest {
     if (name.startsWith('npc:')) {
       const n = G.npcs.find((x: Any) => x.name === name.slice(4));
       return n ? `task ${n.task} (phase ${n.phase}${n.held ? ', holding ' + n.held : ''})` : '?';
+    }
+    if (name.startsWith('raider:')) {
+      const r = G.siege?.raiders[+name.slice(7)];
+      return r ? `state ${r.state} for ${r.t.toFixed(2)} s (gait ${r.gait}, swing ${r.swing.toFixed(2)}, flinch ${r.flinch.toFixed(2)}, guard ${r.guard.toFixed(2)})` : '?';
     }
     const p = G.preds.find((x: Any) => x.rig.root === this.subject(name)?.root);
     return p ? `state ${p.state}` : 'moving';
@@ -419,6 +429,14 @@ export class Playtest {
 
   subject(name: string): Subject | undefined {
     const all = this.subjects();
+    const bird = /^bird:(\w+)(?::(\d+))?$/.exec(name);
+    if (bird) {
+      const b = this.G.birds.find(bird[1], +(bird[2] ?? 0));
+      if (!b) return undefined;
+      const root = new THREE.Object3D();
+      root.position.copy(b.pos);
+      return { name, root, size: bird[1] === 'heron' ? 1 : bird[1] === 'sparrow' ? 0.2 : 0.4, face: () => b.face };
+    }
     if (name === 'wolf') return all.find((s) => s.name.startsWith('wolf:') && this.shown(s.root)) ?? all.find((s) => s.name.startsWith('wolf:'));
     if (/^npc:\d+$/.test(name)) return all.filter((s) => s.name.startsWith('npc:'))[+name.slice(4)];
     return all.find((s) => s.name === name);
@@ -449,7 +467,7 @@ export class Playtest {
     if (o) this.frameCamera(o);
     G.world.statics.update(0, G.camera.position);
     M.updateLods(G.camera.position);
-    G.renderer.render(G.scene, G.camera);
+    G.draw(true);
   }
 
   /**

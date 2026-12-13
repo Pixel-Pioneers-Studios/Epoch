@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Snow for the ice ages. One shared uniform, the snow line (world Y): ground, rocks, trees and roofs above it turn
- * white where they face up. 1000 means no snow at all, and the shaders skip the work.
+ * white where they face up (surface.ts). 1000 means no snow at all, and the shaders skip the work.
  */
 export const snowLine = { value: 1000 };
 
@@ -20,31 +20,6 @@ float snowCover(vec3 p, float up) {
   return smoothstep(uSnowLine - 1.5, uSnowLine + 1.5, p.y + n) * smoothstep(0.25, 0.6, up);
 }
 `;
-
-/** Patch a Lambert material so it takes snow. Costs nothing visible while the snow line is off. */
-export function snowy<T extends THREE.Material>(m: T): T {
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSnowLine = snowLine;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSnowP;\nvarying float vSnowUp;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          vec4 sp = vec4(transformed, 1.0);
-          vec3 sn = objectNormal;
-          #ifdef USE_INSTANCING
-            sp = instanceMatrix * sp;
-            sn = mat3(instanceMatrix) * sn;
-          #endif
-          vSnowP = (modelMatrix * sp).xyz;
-          vSnowUp = normalize(mat3(modelMatrix) * sn).y;
-        }`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSnowP;\nvarying float vSnowUp;\n' + SNOW_GLSL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), snowCover(vSnowP, vSnowUp));');
-  };
-  m.customProgramCacheKey = () => 'snowy';
-  return m;
-}
 
 /** Falling snow in a box around a point, for the coldest stretches of the time skip. */
 export class Snowfall {

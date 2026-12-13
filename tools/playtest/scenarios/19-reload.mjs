@@ -1,0 +1,185 @@
+/** Everything about the city that a save has to bring back, read from the game and from what is standing in the world. */
+const read = (pt) => {
+  const G = pt.G, c = G.siege.city, shown = [];
+  G.scene.traverse((o) => { if (o.name && /well|archive/i.test(o.name) && o.visible) shown.push(o.name); });
+  return {
+    might: Math.round(G.might), house: G.house, fired: G.fired, well: G.well, refugees: G.refugees, letters: G.letters, command: G.command, lineLost: G.lineLost,
+    raided: G.raided, archive: G.archive, trust: Math.round(G.trust), envy: Math.round(G.envy), block: G.saveBlock(),
+    npcs: G.npcs.map((n) => `${n.name}/${n.role}/${n.drilled ?? '-'}`), burning: c.burning(), shown: [...new Set(shown)].sort(),
+    goals: document.getElementById('objectives').innerText,
+  };
+};
+
+/** Where everything stands, to the centimetre. From the world itself, not from the record a save keeps of it. */
+const town = (pt) => {
+  const G = pt.G, w = G.world, n = (v) => +v.toFixed(2), at = (p) => p && [n(p.x), n(p.z)];
+  const c = G.siege?.city, stakes = (im) => im && { n: im.count, sum: n(im.instanceMatrix.array.reduce((a, v) => a + v, 0)) };
+  const solid = G.outdoor.children.filter((o) => o.visible && (o.isGroup || o.isMesh) && G.world.statics.entries.has(o) && !G.fields.some((f) => f.rig.root === o)); // fields have a list of their own
+  return {
+    huts: G.huts.map((h) => [...at(h.pos), h.obj.visible]),
+    // Every building in the batcher (houses, granaries, furnaces, racks, carts, pots, the monument): place, turn and size.
+    buildings: solid.map((o) => [n(o.position.x), n(o.position.z), n(o.rotation.y), n(o.scale.x)].join()).sort(),
+    fields: G.fields.map((f) => [...at(f.pos), f.sown]),
+    hearths: G.extraFires.map((f) => at(f.root.position)),
+    carts: G.carts.map((o) => at(o.position)),
+    pots: G.pots, villagers: G.villagers.length,
+    store: at(G.store?.pos), kiln: at(G.kiln?.pos), monument: at(G.monument?.pos),
+    palisade: stakes(G.palisade?.shafts), wall: stakes(G.cityWall?.meshes[0]), roads: stakes(G.roads?.mesh),
+    tablets: c?.site && [...at(c.site.pos), n(c.site.yaw), c.site.scale], well: c && at(c.wellPos),
+    breach: at(G.siege?.breach), bloomery: at(G.siege?.site),
+    ground: [w.colliders, w.soft].map((l) => l.map((o) => `${n(o.x)},${n(o.z)},${n(o.r)}`).sort()),
+  };
+};
+/** What two towns disagree on, briefly. */
+const differ = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+  .map((k) => `${k}: ${JSON.stringify(a[k])?.slice(0, 120)} -> ${JSON.stringify(b[k])?.slice(0, 120)}`);
+
+/** Really reload the page: back at the title, with nothing left of the game that was. */
+async function refresh(t) {
+  await t.page(() => { window.__old = true; location.href = location.pathname + '?playtest'; });
+  const t0 = Date.now();
+  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
+    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+/** Reload, and load `snap` (or, without one, the quicksave) as the menu would. */
+async function reload(t, snap) {
+  await refresh(t);
+  await t.page((pt, snap) => {
+    document.getElementById('title')?.classList.add('hidden');
+    pt.G.loadSnapshot(snap ?? JSON.parse(localStorage.getItem('epoch.slot.quick')));
+    pt.step(0.5);
+  }, snap ?? null);
+}
+
+/** Save, reload, load, and compare. Leaves a picture from the same spot on either side. */
+async function roundTrip(t, name, label) {
+  await t.page((pt) => { pt.G.closeDialogue(); pt.setPhase(0.3); pt.step(1.5); });
+  const before = await t.page(town);
+  const err = await t.page((pt) => { pt.G.closeDialogue(); return pt.G.saveTo('quick'); });
+  t.check(`${label}: it saves`, err === null, String(err));
+  const view = { focus: 'fire', dist: 62, height: 48, angle: 0.8 };
+  await t.shot(`${name}-before`, `${label}: before the reload`, view);
+  await reload(t);
+  await t.page((pt) => pt.step(1.5));
+  const after = await t.page(town), diff = differ(before, after);
+  t.check(`${label}: everything stands where it did`, !diff.length && before.fields.length > 0 && before.buildings.length > 0,
+    diff.length ? diff : `${before.huts.length} huts, ${before.buildings.length} buildings, ${before.fields.length} fields`);
+  await t.shot(`${name}-after`, `${label}: after the reload`, view);
+}
+
+/** Live through the years for real (the timelapse, frame by frame) and walk back in. */
+const liveOn = (pt) => {
+  const G = pt.G, from = G.epoch;
+  G.closeDialogue();
+  G.beginTimeSkip();
+  const skip = pt.until(() => G.mode === 'skip', 5), end = pt.until(() => G.mode === 'end', 60);
+  G.nextEpoch();
+  return { from, skip, end, now: pt.until(() => G.epoch === from + 1 && !G.busy, 10) };
+};
+
+export default {
+  about: `Two things the other Epoch IV scenarios take for granted. First a raid that nobody stops: one of the raiders with a
+torch has to find his own way through the gap to the house of tablets and set it alight. Then a real save, a real page
+reload and a real load: the raked-out house, the well, the two refugees, the letters and the command all have to be there,
+and the town has to stand exactly where it stood. Then the same in Epochs II, III and IV for a town grown by live timelapses.`,
+  query: 'epoch=4',
+  async run(t) {
+    await t.page((pt) => {
+      const G = pt.G, s = G.siege, f = G.world.firePos;
+      G.met = G.contacted = G.seen = G.armed = G.bloomBuilt = G.bloomed = true; G.granary = 16; G.askT = 1e9; G.trust = 70;
+      const h = s.city.site.pos, e = s.city.site.front;
+      pt.teleport(e.x + (e.x - h.x) * 1.6 + 3, e.z + (e.z - h.z) * 1.6 + 3, Math.atan2(h.x - e.x, h.z - e.z));
+      G.hp = 100; pt.setPhase(0.75); pt.step(0.5);
+      s.begin();
+    });
+    // Nobody in his way, and you out of reach.
+    const seen = await t.page((pt) => { const G = pt.G, s = G.siege; const at = pt.until(() => { G.hp = 100; return s.raiders.some((r) => r.arson && r.state === 'loot'); }, 90); const i = s.raiders.findIndex((r) => r.arson); return { at, i, alarm: s.alarm, state: s.raiders.filter((r) => r.torch).map((r) => `${r.state}@${r.pos.x | 0},${r.pos.z | 0}`) }; });
+    t.check('the raider with the torch finds the house of tablets on his own', seen.at >= 0, seen);
+    if (seen.at >= 0) await t.film('torch', 'The torch going under the eaves', { focus: 'raider:' + seen.i, frames: 8, every: 0.3, dist: 6, height: 2.5, angle: 2.4 });
+    const lit = await t.page((pt) => pt.until(() => pt.G.house === 1, 6));
+    t.check('he sets it alight', lit >= 0, lit);
+    await t.page((pt) => pt.step(4));
+    await t.shot('burning', 'The house alight in the raid: game camera');
+    const over = await t.page((pt) => { const G = pt.G; const a = pt.until(() => { G.hp = 100; return !G.siege.alarm && !G.siege.city.burning(); }, 240); return { a, house: G.house, broke: G.siege.broke, toasts: pt.toasts.slice(-8).map((x) => x.text) }; });
+    t.check('the raid and the fire both end', over.a >= 0 && over.house >= 2, over);
+
+    // A town with all of it, saved to a slot.
+    await t.page((pt) => {
+      const G = pt.G, c = G.siege.city;
+      G.closeDialogue(); G.siege.clearField();
+      G.house = 4; G.well = 3; G.refugees = 2; G.letters = 2; G.command = 1; G.might = 55;
+      c.admitted();
+      const free = G.npcs.filter((n) => n.role === 'none');
+      free.slice(0, 2).forEach((n) => { n.role = 'soldier'; n.drilled = 'hand'; });
+      G.siege.restore(); G.refreshHeld();
+      pt.setPhase(0.2); pt.teleport(G.world.firePos.x + 4, G.world.firePos.z + 4, 0); pt.step(1); G.closeDialogue();
+    });
+    const { before, err } = await t.page((pt, src) => { const before = eval('(' + src + ')')(pt); return { before, err: pt.G.saveTo('quick') }; }, read.toString());
+    t.check('it saves', err === null, { err, block: before.block });
+    await t.shot('before', 'Before the reload: game camera');
+    const stood = await t.page(town);
+    await reload(t);
+    const after = await t.page((pt, src) => eval('(' + src + ')')(pt), read.toString());
+    const diff = Object.keys(before).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])).map((k) => `${k}: ${JSON.stringify(before[k])} -> ${JSON.stringify(after[k])}`);
+    t.check('after a real reload it is the same town', !diff.length, diff.length ? diff : after);
+    await t.page((pt) => pt.step(2));
+    await t.shot('after', 'After the reload: game camera');
+    const moved = differ(stood, await t.page(town));
+    t.check('and it stands where it did: houses, fields, the well, the house of tablets', !moved.length, moved.length ? moved : `${stood.buildings.length} buildings, ${stood.fields.length} fields`);
+
+    // The same for a town nobody faked: Epoch I played with people of these trades, then every timelapse lived through.
+    await refresh(t);
+    await t.page((pt) => {
+      pt.newGame();
+      const G = pt.G;
+      // Not the trades a faked run has: no hide-worker, so a load that faked Epoch I would put up racks this town never had.
+      ['firekeeper', 'hunter', 'hunter', 'builder'].forEach((r, i) => { G.npcs[i].role = r; G.npcs[i].knowsFire = true; });
+      G.met = G.contacted = G.seen = G.fireBuilt = G.fireLit = G.everLit = G.feasted = true; G.askT = 1e9; G.food = 80;
+      const p = G.hutPlot(); G.placeHut(p[0], p[1]);
+    });
+    const trades = [null, null, ['farmer', 'farmer', 'baker', 'potter', 'builder'], ['farmer', 'scribe', 'smith', 'wheelwright', 'builder', 'baker']];
+    for (const epoch of [2, 3, 4]) {
+      const on = await t.page(liveOn);
+      t.check(`Epoch ${epoch}: reached through a live timelapse`, on.skip >= 0 && on.end >= 0 && on.now >= 0, on);
+      // Some of it built since the epoch began, by the people in it.
+      await t.page((pt, roles) => {
+        const G = pt.G;
+        G.met = G.contacted = G.seen = true; G.askT = 1e9; G.hp = 100;
+        roles?.forEach((r, i) => { if (G.npcs[i]) G.npcs[i].role = r; });
+        for (let i = 0; i < 4; i++) { const sp = G.fieldSpot(G.epoch < 4); if (sp) G.sowField(G.addField(sp.x, sp.z)); }
+        if (G.epoch === 2) { G.addQuern(); G.addPot(); }
+        if (G.epoch === 3) G.addCart();
+        pt.step(1.5);
+      }, trades[epoch] ?? null);
+      await roundTrip(t, `live${epoch}`, `Epoch ${epoch}, grown live`);
+      if (epoch === 3) await roundTrip(t, 'twice', 'Epoch 3, loaded a second time');
+    }
+
+    // Dying sends you back to the checkpoint from the start of the epoch: the same town, without the fields dug since.
+    const lived = await t.page(town);
+    const quick = await t.page(() => { sessionStorage.setItem('epoch.retry', 'continue'); return localStorage.getItem('epoch.slot.quick'); });
+    await refresh(t);
+    await t.page((pt) => { pt.setPhase(0.3); pt.step(2); });
+    const again = await t.page(town);
+    const same = (o) => { const { fields, ground, ...rest } = o; void ground; return { ...rest, fields: fields.slice(0, lived.fields.length - 4).map((f) => f.slice(0, 2)) }; };
+    const off = differ(same(lived), same(again));
+    t.check('after a death, the start of the epoch is in the same town', !off.length && again.fields.length === lived.fields.length - 4, off.length ? off : `${lived.fields.length} -> ${again.fields.length} fields`);
+
+    // A save from before layouts were kept: the town is laid out afresh, but it loads, with as many fields as it had.
+    const old = await t.page((pt, quick) => {
+      const s = JSON.parse(quick);
+      delete s.base.layout;
+      s.fields = s.fields.slice(0, 5);
+      return s;
+    }, quick);
+    await reload(t, old);
+    const o = await t.page((pt) => {
+      const G = pt.G, rigs = G.fields.map((f) => f.rig.root), soil = G.world.soft.filter((c) => c.r === 1.7).length;
+      return { mode: G.mode, epoch: G.epoch, fields: G.fields.length, drawn: rigs.every((r) => r.parent === G.outdoor), soil, logged: G.layout.reduce((n, b) => n + (b.k === 'field') - (b.k === 'fallow'), 0) };
+    });
+    t.check('a save from before layouts were kept still loads, and leaves no ghost fields', o.mode === 'play' && o.epoch === 4 && o.fields === 5 && o.drawn && o.soil === o.logged, o);
+    await roundTrip(t, 'old', 'An old save, saved again');
+  },
+};

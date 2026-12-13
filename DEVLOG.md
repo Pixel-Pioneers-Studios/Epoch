@@ -128,7 +128,7 @@
   cloak is a hidden mesh on every tribe model (`M.addCloak(rig, color)` replaces `makeCloak`). Deer: stag (antlers) and doe, 50/50.
 - Runtime (`models.ts`): `loadCharacters()` is awaited in `main.ts` before `new Game`. `instance()` clones a GLB and
   creates proxy Groups (`legL`, `kneeR`, `armR`, `head`, …) that keep the old rig's meaning; bones follow them in an
-  `updateMatrixWorld` override, so `animateHuman` and deer code are unchanged. Held items mount on `hand.R`.
+  `updateMatrixWorld` override, so `animateHuman` and deer code are unchanged. Held items mount on `hand.R` (since 2026-12-12 `hand.L`, the true right hand).
   Deer lower legs fold automatically from the upper-leg swing.
 - Materials: smooth Lambert × vertex colours, tinted per character (skin/hair/fur/cloak); shells are double-sided with
   `shadowSide = BackSide` (fixes banded shadow acne). Shared geometry is flagged `userData.shared` and not disposed.
@@ -417,3 +417,213 @@ Most of what is left in Epoch III is the sun's shadow pass (characters and near 
   are modelled hanging at the game's rest angle (`TAIL_REST`, kept in step with `models.ts`). Calves hide `tusks`.
 - `blender -b --factory-startup -P art/build_models.py -- public/models [preview_dir] wolf,sabrecat,mammoth`.
   An empty preview argument (`""`) now means no previews (it used to write them into the current folder).
+
+## 2026-12-12: Epoch IV, first slice (The Sea Raiders)
+
+### Done
+- **Arrival, c. 1177 BCE:** an earthquake has opened the city wall on the lake side, the ground has gone to straw, fields
+  yield less, and there is no tin. The wall is solid now; people path through the gate or the breach.
+- **Iron:** dig bog ore by the lake, build a bloomery, smelt a bloom, teach an Ironsmith, get a sword beaten from it.
+  Spare blooms become iron spearheads for the guard.
+- **Soldiers:** the shield-wall lesson. How cleanly they were drilled, iron spearheads, and you standing near them all
+  decide how long their nerve lasts.
+- **The raid:** three ships, ten raiders or more. They land, run for the gap, fight the line, slip past it, loot the storehouse and flee
+  the way they came. Townspeople run indoors. You strike with click and block with R or the right mouse button.
+- Afterwards, calling the town to the hearth. Resting in the cave leads to a summary: the timelapse to 430 BCE is not built.
+- Code in `src/epoch4.ts` (class `Siege`), models in `art/build_epoch4.py` -> `public/models/epoch4.glb`.
+  Jump straight in with `?epoch=4`.
+- Also fixed for every epoch: the gathering animation no longer swaps hands in one frame, and messages no longer cover
+  the compass. Someone coming over to talk waits until you finish what you are holding E for.
+
+### Measured (`13-raid-odds`: the line without the player, two runs of each)
+- Two soldiers with a sloppy drill kill 2-4 raiders, then break: 16 grain lost. Two drilled through the wrist link break
+  almost at once. Four drilled cleanly, with iron spearheads, kill 9-10 and lose nothing.
+- It took repeated runs to see this: in three towns out of four, most soldiers were stuck behind a house and never reached the
+  breach, and fleeing raiders could get stuck too. Both now follow a route map (`src/routes.ts`) made when the alarm goes
+  up. The scenario checks that every soldier is at the breach when the raiders get there.
+- Everyone else now goes along a house when they walk into one instead of pushing at it (`detours` in `game.ts`, all epochs).
+
+### Next steps
+1. Play the raid by hand: difficulty has only been tuned with a scripted player.
+2. ~~The rest of Epoch IV~~ Done the same day, see below.
+
+### Handedness
+- Everyone was left-handed: characters face +Z, so the models' `.R` bones (+X) are their left side. `makeHuman` now maps
+  the rig's L/R to the character's own left and right, arms and legs together. The models' bone names are unchanged.
+- Pose signs stayed as they were: most were already written for a true right-hander (torso twists, guard "across",
+  shield yaw), so the swap corrected them. Only `fear` and `orate` had to change.
+- The traveler's wrist device moved to the left wrist (`art/build_models.py`), and thrown spears leave from the right.
+- `14-handedness` checks all of this and films a spear throw.
+
+## 2026-12-12 (evening): The rest of Epoch IV, and birds
+
+### Epoch IV (`src/city4.ts`, class `City4`, owned by `Siege`)
+- **The house of tablets:** one raider carries a torch and runs past the fighting to set it alight. Stop him, put the fire
+  out, or let it burn and rake the tablets out of the ash, baked hard. If it never burns, you can bake them yourself.
+- **Refugees:** after the raid, people from a fallen city walk up to the breach and sit down. Two of them, Kerowo and Aleka,
+  get up and speak to you. Let them in (two more townspeople, more Envy), feed them and send them on, or turn them away.
+- **The well:** dig, dig deeper, line the shaft. Neighbours come to help, then to draw water, and the harvest recovers (2 -> 5).
+- **The script:** teach a scribe 22 signs, one for each sound. They pass it on by themselves.
+- **Might:** rises with fighting, drilling and forging, falls when you talk people down. At 50, before the raid, the guard
+  asks you to lead it. If you accept, keys 1-4 in the fight are hold, advance, fall back and form on me.
+- **1177 to 430 BCE:** a harbour with traders, a council house, barracks and a trophy, and a rival city across the bay, built from
+  what you taught. Ends at a summary until Epoch V exists.
+
+### Birds (`src/birds.ts`, models in `art/build_birds.py`)
+- Sparrows, crows, gulls, herons, and now and then a wedge of cranes. They feed, perch, wheel over the lake and roost at
+  night. They fly up when you come close (closer if you crouch) and when a predator or someone running does. Crows find carcasses.
+- In the first sowing lesson, a bad row brings them down on the seed.
+- Each species is two instanced meshes, so all the birds together cost eight draw calls.
+
+### Bugs the playtester found
+- On "advance", soldiers kept walking back to the breach they were already standing in.
+- The guard's offer of command was lost for good if the soldier was far away when it came up. It now waits and tries again.
+- A student whose practice spot ended up inside the well froze the lesson. Lessons now start after 4 s regardless.
+- Wild trees grew through the rival city, and the end summary was cut off at the top on short windows.
+
+### Checked
+- `16-archive`, `17-city`, `18-years4`, `15-birds`, and `19-reload`: a raid nobody stops, where the torch-bearer has to find the
+  house himself, then a real save, page reload and load.
+- The raid odds are unchanged by the torch-bearer: two hand-drilled soldiers kill 4-5 then break; four with iron kill 9-10 and lose
+  nothing.
+
+### Saves keep the town's layout
+- `Game.layout` lists everything built, in order: what, where and in which epoch. It is saved with the start-of-epoch checkpoint
+  and in full saves (`SaveData.layout`). Loading puts the same things back in the same order instead of faking the earlier
+  timelapses. The order matters because walls and roads go round whatever was already there.
+- What an epoch's setup places (storehouse, kiln, breach, bloomery, house of tablets, well) is looked up with `Game.recall`.
+- Anything new that gets built must call `Game.log`, and needs a case in `Game.putBack`, or it will be missing after a load.
+- A building's look and turn come from its position (`rngAt`), so it also comes back looking the same.
+- Going back to the start of an epoch after a death now keeps the town too.
+- `19-reload` compares positions across real page reloads, for the faked Epoch IV town and for one grown through all three live
+  timelapses, plus a second load, a death and an old save.
+
+### Known problems
+- Saves made before layouts were recorded (below) still lay the town out afresh the first time they load. It stays put from the
+  next save on.
+- ~~Lining the well snaps the traveler's arms once~~ Fixed the same night, see "Combat, and a cheaper city".
+
+### Next steps
+1. Play Epoch IV by hand: the raid, the fire, and giving orders. All tuning so far is with a scripted player.
+2. Epoch V, The Plague Inside the Walls.
+
+## 2026-12-12 (night): Sound, and a loading screen
+
+### Sound (`src/synth.ts` makes it, `src/sound.ts` plays it)
+- The game was silent after the intro. Now: footsteps by ground (grass, dirt, stone, snow, water), wind, crickets, birds, the lake,
+  the fire, wolves howling and growling, the sabre-tooth, blows, tools, voices without words, your own breath and heartbeat.
+- Music is mostly silence: a bone flute now and then over a low drone, and drums while something hunts you.
+- Everything is synthesised in code, about 190 seconds of it in 0.6 s: no audio files. Most sounds have several takes.
+- `Game.updateSound` hands over what can be heard, and `Sound.update` works out feet, work, animals, weather and music by
+  itself. Only one-off events call `sound.play`. New NPC actions need a line in `WORK` (beat matched to `chop` in `models.ts`).
+- Inside, the outdoors is muffled, and the cave echoes. Settings has Volume, Sounds and Music.
+- Written for Epoch I. Later epochs get the shared sounds and the raid gets the drums, but sword blows, ships, kilns and
+  crowds have none of their own yet.
+
+### Loading (`src/loading.ts`)
+- Models, sounds, the valley, shaders and (first time) the intro's code are all ready before the title appears.
+- Models are kept in the browser's Cache storage under a fingerprint of their contents (`vite.config.ts`), so a second visit
+  downloads none. A rebuilt model is fetched again and the old copy deleted. Off in dev, where models change under the server.
+- A failed download says so and offers to try again.
+
+### Checked
+- `20-sound`: steps against the legs, flint then fire then gasps, growl then snarl then bite, drums starting and stopping,
+  and every recording for clipping, silence and bad loops. `playtest.heard` lists what would have been played.
+- The production build in real time: levels at the speakers, storage, a blocked download. This caught the cave echo's sample
+  rate stopping every loop from starting, which the stepped tests cannot see.
+
+### Next steps
+1. Listen to it. Levels and shapes were measured, but nobody has heard it yet: the voices are the likeliest to sound wrong.
+2. Light and surfaces (sky, textures, night, water).
+
+
+## 2026-12-12 (late night): Light and surfaces
+
+### How it looks now, and where it is done
+- `src/air.ts`: where the sun or moon is, the haze, the mist. `updateLighting` sets it once a frame from three palettes (day,
+  golden hour, night) and the sky, the lake and every surface read it, so far hills fade into exactly the sky behind them.
+- `src/sky.ts`: sun, drifting clouds, moon, stars. Worked out per pixel.
+- `src/textures.ts`: eight tiling patterns (turf, soil, rock, bark, leaf, fur, cloth, skin) drawn in code in about 0.3 s behind
+  the loading screen. They hold relief and light/dark, no colour: the models' painted colours stay.
+- `src/surface.ts`: `surface(material, kind, moves)` turns a plain Lambert material into one of those. No model has texture
+  coordinates; patterns are projected from three sides. **Every new material should go through it**, or it will look like plastic
+  and fade to the wrong colour with distance. `scenery` (the default) guesses bark, leaf, stone or clay from the painted colour.
+  It replaces `snowy`; snow still settles on the land, never on people.
+- The ground is 8 x 8 smooth tiles that know what they are made of (`groundColor`'s `kind`), and a thick sward of short grass
+  grows close to the camera.
+- `src/water.ts`: the lake mirrors the sky, and within 70 m the hills, trees and people too. Clear at the edge; ices over.
+- `src/post.ts`: the picture is drawn in full brightness range, then gets corner shading, contact shadows, glow, sun shafts,
+  exposure and a light grade. Draw with `game.draw()`, never `renderer.render`, or it will not match.
+- Fire is drawn in a shader on sheets that face you. Skins in the camp, cave and huts are modelled now (`hide0`, `hide1` in
+  `art/build_props.py`); far trees got enough faces to keep their trunks.
+
+### Speed (M4 Air, 2880x1800, real time)
+- Epoch I: 60 fps at full sharpness, walking, at the lake and by the fire at night.
+- `Post.pace` lowers the sharpness of the 3D picture (never below 60 %) if frames keep coming late, and raises it again later.
+- **The Epoch IV city needs it**: it holds 60 fps at 60-70 % sharpness. It wants fewer draws before the next epoch adds more.
+- The sun's shadows are redrawn every other frame. Settings has Effects (Low drops shading, glow, shafts and the mirror).
+
+### Also fixed
+- Wolves walked straight at you and pushed for ever against any rock or tree in between, and the pack waited for the one that was
+  stuck. They go round now; `06-wolf-attack` starts them behind the cave and the trees.
+- The hill over the cave came to a spike, flint floated above its stones, and bushes hung in the air on slopes.
+
+### Checked
+- `21-look`: every hour of the day, the lake, fire, skins, faces, nightfall, the ice age and the plainest settings, with limits on
+  how dark night and how bright noon may be. Full suite: 22 scenarios, no failures.
+
+### Known problems
+- Tree crowns are still rounded shapes with leaves drawn on them, not branches.
+- The faces and bodies are the weakest thing on screen now that the rest has improved.
+- The intro has its own renderer and got none of this: its glows are still hard-edged balls.
+
+### Next steps
+1. Combat and camera: dodge, a heavy blow, impacts, trees that fade out of the way.
+2. Draw the Epoch IV city with less work.
+
+
+## 2026-12-12 (later that night): Combat, and a cheaper city
+
+### Fighting (`src/fight.ts` has the numbers)
+- **Click** is a quick blow. **Hold** it and the arm stays back; after half a second a heavy blow goes through. It costs breath, no
+  shield stops it, and it leaves a raider reeling. Let go early, or be out of breath, and it is an ordinary blow. Works with the sword,
+  the spear and bare hands.
+- **Space** in a fight springs you the way you are walking, or straight back. For a third of a second nothing touches you. With nobody
+  near it still jumps (`Game.inFight` decides, and the key hint changes with it).
+- When something connects: the world nearly stops for a few frames, the camera kicks (a setting, Camera shake), drops or splinters fly the
+  way the blow went, and whoever it was slides back instead of jumping there. Raiders and shields finally make a sound when struck.
+- Blows land part way through the stroke, on whoever is in front of you *then*. They used to land the moment you clicked.
+- Attackers must pass `from` to `Game.hurt`, or their blow cannot be dodged or blocked. It returns false if it never touched you.
+
+### Camera
+- Trees no longer push the camera in. Whatever is in the scenery between you and the camera (trunks, crowns, eaves, walls; not rock) is cut
+  away in `surface.ts` around the line to you. Its shadow stays. Houses and rocks still push the camera in.
+
+### Drawing the city
+- **The people were the cost, not the buildings**: about nine meshes each, drawn again for shadows. `src/bodies.ts` welds what a person wears into
+  one mesh. `showPart` marks it for welding again, so change clothes through that, never by setting `visible`.
+- All grain stands in two instanced meshes, and field soil is batched. Put a field in place before anything grows on it.
+- Shadows are cast by the light versions of people, houses and trees. One index holds both versions, and the part to draw is picked just before each draw.
+- Same test, old code against new, 2880x1620 (M4): draws 1050-1700 -> 370-520, triangles 2.3-3.6 -> 1.6-2.1 million, processor time per frame
+  4-5 -> 2 ms, whole frame 20-24 -> 18-20 ms. Epoch I is unchanged at about 14 ms.
+- So the city **still lowers its sharpness** to hold 60 fps on a full 2880x1800 screen, mostly to 70-80 % where it was 70-80 % with more late frames.
+  What is left is work per pixel (ground, post effects, surfaces), not the number of things.
+
+### Also fixed
+- Any hollow lower than the lake counted as water, and the breach is one: the raid was fought at wading speed, splashing, with no jumping. See `inLake`.
+- Arms and legs no longer snap when one action follows another, or as a throw or thrust begins.
+- Soldiers called out while still walking to shelter no longer appear at its door.
+
+### Checked
+- `22-combat` (blows, dodge, trees), `23-cost` (a budget for draws and triangles, and the people up close), and a duel with a wolf in `06-wolf-attack`.
+- Raid odds still hold: every check in `13-raid-odds` passes.
+
+### Known problems
+- `16-archive` fails now and then, on how many people have reached the fire or whether the scribe speaks. The code from before tonight does it too.
+- A raider struck in mid-run can still jerk a limb for one frame.
+
+### Next steps
+1. Play a wolf and a raid by hand. Hold time, dodge length and the kick were set by measurement and film, and nobody has felt them yet.
+2. Faces and bodies: the weakest thing on screen.
+3. Bring the intro up to the new look; it still has its own plain renderer.
+4. Epoch V, The Plague Inside the Walls.

@@ -17,7 +17,7 @@
       <div id="prompt"></div>
       <div id="holdbar" class="hidden"><div id="holdfill"></div></div>
       <div id="inventory"></div>
-      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> jump <kbd>Q</kbd> crouch <kbd>Click</kbd> throw / strike <kbd>E</kbd> interact <kbd>F</kbd> use 2879 tech <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Scroll</kbd> zoom <kbd>Esc</kbd> pause</div>
+      <div id="help"><kbd>WASD</kbd> move <kbd>Shift</kbd> sprint <kbd>Space</kbd> <span id="space-help">jump</span> <kbd>Q</kbd> crouch <kbd>Click</kbd> throw / strike <kbd>E</kbd> interact <kbd>F</kbd> use 2879 tech <kbd>C</kbd> <span id="craft-help">craft spear</span> <kbd>H</kbd> send hunt <kbd>Scroll</kbd> zoom <kbd>Esc</kbd> pause</div>
       <div id="compass"></div>
       <div id="crosshair" class="hidden"></div>
       <div id="crouch-tag" class="hidden">Crouching</div>
@@ -37,7 +37,14 @@
       </div>
     </div>
 
-    <div id="title" class="screen">
+    <div id="loading" role="status" aria-live="polite">
+      <h1>EPOCH</h1>
+      <div class="load-track"><i id="load-fill"></i></div>
+      <p id="load-what">Loading</p>
+      <button id="load-retry" class="menu-btn hidden">Try again</button>
+    </div>
+
+    <div id="title" class="screen hidden">
       <div class="panel story">
         <h1>EPOCH</h1>
         <p class="tag">Year 2879. Humanity is losing.</p>

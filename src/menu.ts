@@ -10,9 +10,9 @@ const CONTROLS: [string, string][] = [
   ['W A S D', 'Move'],
   ['Mouse', 'Look and aim'],
   ['Shift', 'Sprint'],
-  ['Space', 'Jump'],
+  ['Space', 'Jump; in a fight, spring aside (or back, standing still)'],
   ['Q', 'Crouch'],
-  ['Click', 'Throw spear / strike'],
+  ['Click', 'Throw spear / strike (hold for a heavy blow)'],
   ['E', 'Interact (hold for longer actions)'],
   ['F', 'Use 2879 tech (they will see it)'],
   ['C', 'Craft'],
@@ -326,21 +326,27 @@ export class Menu {
         }
         return seg;
       };
-      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls') => choice(key, [[true, 'On'], [false, 'Off']]);
+      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls' | 'shake') => choice(key, [[true, 'On'], [false, 'Off']]);
 
       head('Controls');
       row('Mouse sensitivity', slider('sensitivity', 0.3, 3, 0.05, (v) => `${v.toFixed(2)}×`));
       row('Invert vertical look', toggle('invertY'));
       head('Display');
       row('Field of view', slider('fov', 45, 85, 1, (v) => `${v}°`));
+      row('Camera shake', toggle('shake'), 'The jolt when a blow lands');
       row('Resolution', choice('resolution', [[1, 'Low'], [1.5, 'Medium'], [2, 'High']]), 'Lower runs faster on big screens');
       row('Shadows', choice('shadows', [['off', 'Off'], ['low', 'Low'], ['high', 'High']]));
+      row('Effects', choice('effects', [['low', 'Low'], ['high', 'High']]), 'Soft shading, glow and reflections');
       row('Name labels', toggle('showLabels'));
       row('Compass', toggle('showCompass'));
       row('Controls bar', toggle('showControls'), 'The key hints along the bottom');
+      head('Sound');
+      const pct = (v: number) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`);
+      row('Volume', slider('volume', 0, 1, 0.05, pct));
+      row('Sounds', slider('sounds', 0, 1, 0.05, pct));
+      row('Music', slider('music', 0, 1, 0.05, pct));
       head('Game');
       row('Autosave', choice('autosave', [[0, 'Off'], [2, '2 min'], [5, '5 min'], [10, '10 min']]), 'Also saves at each new epoch and when you leave');
-      row('Intro volume', slider('volume', 0, 1, 0.05, (v) => `${Math.round(v * 100)}%`));
 
       const foot = document.createElement('div');
       foot.className = 'row-inline';

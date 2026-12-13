@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
+import { Body } from './bodies';
+import { air } from './air';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
 /** Materials shared across the whole game. Unloading an interior must never dispose these. */
@@ -7,7 +10,7 @@ export function mat(color: number): THREE.MeshLambertMaterial {
   const key = String(color);
   let m = cache.get(key);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ color, flatShading: true });
+    m = surface(new THREE.MeshLambertMaterial({ color, flatShading: true }), 'scenery', true);
     cache.set(key, m);
     sharedMats.add(m);
   }
@@ -34,13 +37,13 @@ export interface HumanRig {
   root: THREE.Group;
   /** Inside root: animateHuman moves it for the gait's rise and fall and to kneel, so callers can keep setting root. */
   body: THREE.Group;
-  /** Hip pivots. */
+  /** Hip pivots. L and R are the character's own left (+X, facing +Z) and right (-X) throughout. */
   legL: THREE.Group;
   legR: THREE.Group;
-  /** Shoulder pivots. */
+  /** Shoulder pivots. z: positive swings an arm toward +X (the right arm in across the body, the left arm out). */
   armL: THREE.Group;
   armR: THREE.Group;
-  /** Held-item mount, on the right forearm. */
+  /** Held-item mount, in the right hand. */
   hand: THREE.Group;
   kneeL: THREE.Group;
   kneeR: THREE.Group;
@@ -53,6 +56,11 @@ export interface HumanRig {
   head: THREE.Group;
   seed: number;
   cloak?: THREE.Mesh;
+  hair?: THREE.Mesh;
+  /** At the left fist: a shield hangs here, kept upright whatever the arm does (see animateHuman). */
+  shield: THREE.Group;
+  /** Centred in the skull. */
+  helm: THREE.Group;
 }
 
 /** Low-poly cylinder; `sides` kept small so flat shading reads as facets. */
@@ -75,7 +83,7 @@ export function lumpy(geo: THREE.BufferGeometry, amt: number, seed = 1): THREE.B
 const coatMats = new Map<number, THREE.MeshLambertMaterial>();
 export function coatMat(color: number): THREE.MeshLambertMaterial {
   let m = coatMats.get(color);
-  if (!m) { m = new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide }); coatMats.set(color, m); sharedMats.add(m); }
+  if (!m) { m = surface(new THREE.MeshLambertMaterial({ color, flatShading: true, side: THREE.DoubleSide }), 'hide', true); coatMats.set(color, m); sharedMats.add(m); }
   return m;
 }
 
@@ -89,14 +97,17 @@ const PROTOS = ['traveler', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf
 type ProtoName = (typeof PROTOS)[number];
 const protos = new Map<ProtoName, THREE.Object3D>();
 
-/** Load every character model. Must finish before the Game is constructed. */
-export async function loadCharacters(): Promise<void> {
-  const [{ GLTFLoader }] = await Promise.all([import('three/examples/jsm/loaders/GLTFLoader.js')]);
-  const loader = new GLTFLoader();
-  // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py).
-  const props = Promise.all([loadProps(loader, 'props.glb'), loadProps(loader, 'structures.glb')]);
+interface Loader { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.Group }> }
+
+/** Unpack every model from its file (`file` gives the bytes: see loading.ts). Must finish before the Game is constructed. */
+export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer>): Promise<void> {
+  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const loader: Loader = new GLTFLoader();
+  // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py);
+  // epoch4.glb: the bloomery, the raiders' ships, arms and armour (art/build_epoch4.py); birds.glb: art/build_birds.py.
+  const props = Promise.all(['props.glb', 'structures.glb', 'epoch4.glb', 'birds.glb'].map(async (f) => loadProps(loader, await file(f))));
   await Promise.all(PROTOS.map(async (n) => {
-    const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`);
+    const g = await loader.parseAsync(await file(`${n}.glb`), '');
     g.scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         const m = o as THREE.SkinnedMesh;
@@ -124,8 +135,8 @@ export async function loadCharacters(): Promise<void> {
  */
 const propGeos = new Map<string, THREE.BufferGeometry>();
 
-async function loadProps(loader: { loadAsync(url: string): Promise<{ scene: THREE.Object3D }> }, file: string): Promise<void> {
-  const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}`);
+async function loadProps(loader: Loader, data: ArrayBuffer): Promise<void> {
+  const g = await loader.parseAsync(data, '');
   g.scene.updateMatrixWorld(true);
   g.scene.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -159,20 +170,20 @@ export function propGeo(name: string): THREE.BufferGeometry {
 
 const propMats = new Map<string, THREE.MeshLambertMaterial>();
 /** Vertex-coloured material for props; `tint` multiplies the baked colours. */
-export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = false): THREE.MeshLambertMaterial {
+export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = false, kind: Kind = 'scenery'): THREE.MeshLambertMaterial {
   const c = new THREE.Color(tint);
-  const key = c.getHexString() + (doubleSide ? 'd' : '');
+  const key = c.getHexString() + (doubleSide ? 'd' : '') + kind;
   let m = propMats.get(key);
   if (!m) {
-    m = new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide });
+    m = surface(new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }), kind, true);
     propMats.set(key, m);
     sharedMats.add(m);
   }
   return m;
 }
 
-function prop(name: string, tint: number | THREE.Color = 0xffffff, doubleSide = false): THREE.Mesh {
-  const m = new THREE.Mesh(propGeo(name), propMat(tint, doubleSide));
+function prop(name: string, tint: number | THREE.Color = 0xffffff, doubleSide = false, kind: Kind = 'scenery'): THREE.Mesh {
+  const m = new THREE.Mesh(propGeo(name), propMat(tint, doubleSide, kind));
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
@@ -200,6 +211,7 @@ function charMat(name: string, tint: THREE.Color | number): THREE.Material {
     else {
       const shell = name === 'hair' || name === 'fur' || name === 'cloak' || name === 'coat' || name === 'pants' || name === 'boot';
       m = new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: shell ? THREE.DoubleSide : THREE.FrontSide });
+      surface(m, SKINS[name] ?? 'plain', true);
       // Thin shells would self-shadow in bands if both faces cast; only their inner faces cast.
       m.shadowSide = THREE.BackSide;
     }
@@ -212,25 +224,38 @@ function charMat(name: string, tint: THREE.Color | number): THREE.Material {
 /* ---------------------------------------------------------------- character distance versions */
 
 interface LodPair { hi: THREE.Mesh; lo: THREE.Mesh }
-const lodRigs = new Set<{ root: THREE.Object3D; pairs: LodPair[]; far: boolean }>();
+interface LodRig { root: THREE.Object3D; pairs: LodPair[]; far: boolean; /** People: the one mesh they are drawn as (bodies.ts), and the parts it is welded from. */ body?: Body; parts: THREE.Mesh[]; model: string; stale: boolean }
+const lodRigs = new Set<LodRig>();
 /** Characters further than this from the camera draw their `_lo` parts (with a little hysteresis). */
-const LOD_FAR = 24, LOD_NEAR = 21;
+const LOD_FAR = 15, LOD_NEAR = 13;
+/** Parts that have been welded into a whole sit on this layer, which no camera draws. */
+const WELDED = 7;
 
-/** Swap characters between their full and light parts by distance. Call once a frame before rendering. */
+/** Swap characters between their full and light parts by distance, and weld people into one mesh. Call once a frame before rendering. */
 export function updateLods(cam: THREE.Vector3): void {
   for (const r of lodRigs) {
     if (!r.root.parent) continue;
     const e = r.root.matrixWorld.elements;
     const d = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z);
     const far = r.far ? d > LOD_NEAR : d > LOD_FAR;
+    if (r.body && r.stale) {
+      r.stale = false;
+      r.body.dress(r.model, r.parts.filter((m) => !m.userData.off).map((m) => ({
+        hi: m as THREE.SkinnedMesh, lo: (m.userData.lo ?? m) as THREE.SkinnedMesh, name: m.userData.matName as string, tint: (m.material as THREE.MeshLambertMaterial).color,
+      })));
+      for (const m of r.parts) { m.layers.set(WELDED); (m.userData.lo as THREE.Mesh | undefined)?.layers.set(WELDED); }
+    }
     if (far === r.far) continue;
     r.far = far;
+    if (r.body) r.body.far = far;
     for (const p of r.pairs) { p.hi.userData.far = far; showPart(p.hi, !p.hi.userData.off); }
   }
 }
 
 /** Show or hide a character part (beard, cloak, pack...), whichever distance version is drawn. */
 function showPart(m: THREE.Mesh, on: boolean): void {
+  const r = m.userData.rig as LodRig | undefined;
+  if (r && (on === !!m.userData.off || m.material !== m.userData.wore)) { r.stale = true; m.userData.wore = m.material; }
   m.userData.off = !on;
   const lo = m.userData.lo as THREE.Mesh | undefined;
   const far = !!m.userData.far && !!lo;
@@ -269,7 +294,14 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
     lo.visible = false;
     pairs.push({ hi, lo });
   }
-  if (pairs.length) lodRigs.add({ root, pairs, far: false });
+  if (pairs.length) {
+    const person = name === 'traveler' || name === 'tribe_m' || name === 'tribe_f';
+    // Lit trim and screens are not a surface like the rest, and stay meshes of their own.
+    const parts = person ? Object.values(meshes).filter((m) => BODY_PARTS.includes(m.userData.matName)) : [];
+    const rig: LodRig = { root, pairs, far: false, parts, model: name, stale: true, body: person ? new Body(sharedMats) : undefined };
+    for (const m of parts) m.userData.rig = rig;
+    lodRigs.add(rig);
+  }
   model.updateMatrixWorld(true);
   const drives: Drive[] = [];
   const bones: Record<string, THREE.Bone> = {};
@@ -338,10 +370,13 @@ export function makeHuman(o: {
 }): HumanRig {
   const seed = ++humanSeed * 1.37;
   const name: ProtoName = o.traveler ? 'traveler' : o.female ? 'tribe_f' : 'tribe_m';
+  // The rig's L and R are the character's own left and right. The models' bone suffixes are not: characters face +Z, so
+  // their right side is -X, which art/build_models.py calls `.L`. Arms and legs swap together, so every gait still
+  // swings each arm against the leg on its own side.
   const map = {
-    legL: 'thigh.L', legR: 'thigh.R', kneeL: 'shin.L', kneeR: 'shin.R', footL: 'foot.L', footR: 'foot.R',
-    armL: 'upperarm.L', armR: 'upperarm.R', elbowL: 'forearm.L', elbowR: 'forearm.R',
-    chest: 'spine', head: 'head', hand: 'hand.R',
+    legL: 'thigh.R', legR: 'thigh.L', kneeL: 'shin.R', kneeR: 'shin.L', footL: 'foot.R', footR: 'foot.L',
+    armL: 'upperarm.R', armR: 'upperarm.L', elbowL: 'forearm.R', elbowR: 'forearm.L',
+    chest: 'spine', head: 'head', hand: 'hand.L',
   };
   const tints: Record<string, number> = { skin: o.skin, hair: o.hair, fur: o.fur || 0x6e4a2e };
   if (o.coat !== undefined) tints.coat = o.coat;
@@ -361,10 +396,14 @@ export function makeHuman(o: {
   // Held items sit on a grip inside the hand mount, so actions can turn a spear's point forward or a digging stick down.
   const hand = new THREE.Group();
   inst.mount('hand', new THREE.Vector3(0, -0.075, 0.035)).add(hand);
+  const shield = new THREE.Group();
+  inst.mount('elbowL', new THREE.Vector3(0, -0.27, 0.02)).add(shield);
+  const helm = inst.mount('head', new THREE.Vector3(0, 0.13, -0.01));
   if (o.scale) inst.root.scale.setScalar(o.scale);
+  inst.root.userData.female = !!o.female; // whose voice they have (game.ts)
   return {
     root: inst.root, body: inst.body, legL: P.legL, legR: P.legR, kneeL: P.kneeL, kneeR: P.kneeR, armL: P.armL, armR: P.armR,
-    elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak,
+    elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak, hair: inst.meshes.hair, shield, helm,
   };
 }
 
@@ -383,7 +422,7 @@ export function addCloak(r: HumanRig, color = 0x8a6a48): void {
  */
 export type Act =
   | 'strike' | 'flint' | 'dig' | 'sow' | 'reap' | 'gather' | 'knap' | 'carve' | 'scrape' | 'grind' | 'cook'
-  | 'write' | 'pump' | 'hammer' | 'build' | 'mold' | 'toss' | 'pull' | 'orate' | 'eat';
+  | 'write' | 'pump' | 'hammer' | 'build' | 'mold' | 'toss' | 'pull' | 'orate' | 'eat' | 'drill';
 
 /**
  * `crouch` (0..1) folds the legs and leans in for stalking; `air` (0..1) tucks the legs mid-jump;
@@ -402,6 +441,14 @@ export interface Pose {
   kneel?: number;
   /** 0..1: sitting on the heels, forearms on the knees (by a fire). */
   squat?: number;
+  /** 0..1: behind a raised shield, weapon drawn back. */
+  guard?: number;
+  /** A one-shot 0..1: a spear thrust past the rim of the shield. */
+  jabP?: number;
+  /** 0..1: how much of the body is behind a swing or thrust: a deeper wind-up and a longer follow-through. */
+  heavy?: number;
+  /** 0..1: a low spring aside; `dodgeX` (their own left positive) and `dodgeZ` (forward positive) say which way. */
+  dodge?: number; dodgeX?: number; dodgeZ?: number;
 }
 export const CROUCH_DROP = 0.42;
 
@@ -416,7 +463,7 @@ interface Tg {
 type Part = Partial<Tg>;
 const LEG_KEYS = new Set<keyof Tg>(['legL', 'legR', 'kneeL', 'kneeR', 'drop', 'footL', 'footR', 'lean']);
 
-interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number }
+interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number; swingP: number; swingW: number; /** 1 as a new act takes over from another, fading: the joints move across instead of snapping. */ settle: number }
 const animStates = new WeakMap<HumanRig, AnimState>();
 
 const TAU = Math.PI * 2;
@@ -593,15 +640,17 @@ function digPart(w: number): Part {
 
 /** Pick something up off the ground: bend, reach, straighten with it. Loops every 1.4 s, alternating hands. */
 function gatherPart(w: number): Part {
-  const t = w % 1.4, left = Math.floor(w / 1.4) % 2 === 1;
+  const t = w % 1.4, odd = Math.floor(w / 1.4) % 2;
+  // Which hand reaches: it changes over while standing up between picks, not in an instant.
+  const left = lerp(odd, 1 - odd, sm((t - 0.9) / 0.5));
   const down = t < 0.35 ? sm(t / 0.35) : t < 0.55 ? 1 : 1 - sm((t - 0.55) / 0.3);
   const reach = lerp(-0.5, -1.3, down), reachE = lerp(-1.6, -0.25, down);
   const rest = lerp(0, -0.9, down), restE = -0.15 - 0.3 * down;
   return {
     legL: -0.75 * down, kneeL: 1.25 * down, legR: -0.55 * down, kneeR: 1.1 * down, drop: 0.14 * down,
     chest: 0.05 + 0.95 * down, headX: 0.2 * down,
-    armR: left ? rest : reach, elbowR: left ? restE : reachE, armL: left ? reach : rest, elbowL: left ? reachE : restE,
-    armRz: left ? 0 : 0.12, armLz: left ? -0.12 : 0,
+    armR: lerp(reach, rest, left), elbowR: lerp(reachE, restE, left), armL: lerp(rest, reach, left), elbowL: lerp(restE, reachE, left),
+    armRz: 0.12 * (1 - left), armLz: -0.12 * left,
   };
 }
 
@@ -744,11 +793,11 @@ function actPart(act: Act, w: number, seed: number): Part {
       };
     }
     case 'orate': {
-      // Tablet held up in the left hand, the right hand out to the crowd.
+      // Tablet held up in the right hand (where held items go), the left hand out to the crowd.
       const g = osc(0.45);
       return {
-        chest: -0.05, headX: -0.12, armL: -1.0, elbowL: -1.1, armLz: -0.15,
-        armR: -0.9 + 0.25 * g, armRz: -0.45 + 0.15 * osc(0.3), elbowR: -0.5 - 0.2 * g, chestY: 0.1 * osc(0.2),
+        chest: -0.05, headX: -0.12, armR: -1.0, elbowR: -1.1, armRz: 0.15,
+        armL: -0.9 + 0.25 * g, armLz: 0.45 - 0.15 * osc(0.3), elbowL: -0.5 - 0.2 * g, chestY: 0.1 * osc(0.2),
       };
     }
     case 'eat': {
@@ -786,8 +835,9 @@ function throwPart(p: number): Part {
 }
 
 /** Two-handed thrust with the spear point forward, lunging off the front foot. */
-function stabPart(p: number): Part {
-  const chest = path([[0, 0.1], [0.25, 0], [0.45, 0.4], [0.7, 0.35], [1, 0.1]], p);
+function stabPart(p: number, heavy = 0): Part {
+  const h = heavy;
+  const chest = path([[0, 0.1], [0.25, -0.12 * h], [0.45, 0.4 + 0.2 * h], [0.7, 0.35 + 0.2 * h], [1, 0.1]], p);
   const armR = path([[0, -0.5], [0.25, -0.35], [0.45, -1.4], [0.65, -1.35], [1, -0.6]], p);
   const elbowR = path([[0, -1.5], [0.25, -1.75], [0.45, -0.2], [0.65, -0.3], [1, -1.0]], p);
   return {
@@ -795,24 +845,49 @@ function stabPart(p: number): Part {
     armL: path([[0, -0.95], [0.25, -0.85], [0.45, -1.45], [0.65, -1.4], [1, -0.8]], p),
     elbowL: path([[0, -1.3], [0.25, -1.5], [0.45, -0.35], [0.65, -0.4], [1, -1.0]], p),
     armLz: path([[0, -0.2], [0.45, -0.35], [1, -0.2]], p), armRz: path([[0, 0.1], [0.45, 0.25], [1, 0.1]], p),
-    chestY: path([[0, -0.15], [0.25, -0.3], [0.45, 0.2], [1, 0]], p),
-    legL: path([[0, -0.2], [0.25, -0.25], [0.45, -0.75], [0.7, -0.7], [1, -0.2]], p), kneeL: path([[0, 0.2], [0.45, 0.75], [1, 0.2]], p),
-    legR: path([[0, 0.15], [0.45, 0.45], [1, 0.1]], p), kneeR: path([[0, 0.1], [0.45, 0.25], [1, 0.1]], p),
-    drop: path([[0, 0], [0.45, 0.1], [1, 0]], p),
+    chestY: path([[0, -0.15], [0.25, -0.3 - 0.4 * h], [0.45, 0.2 + 0.2 * h], [1, 0]], p),
+    legL: path([[0, -0.2], [0.25, -0.25], [0.45, -0.75 - 0.2 * h], [0.7, -0.7 - 0.2 * h], [1, -0.2]], p), kneeL: path([[0, 0.2], [0.45, 0.75 + 0.2 * h], [1, 0.2]], p),
+    legR: path([[0, 0.15], [0.25, 0.15 + 0.15 * h], [0.45, 0.45 + 0.15 * h], [1, 0.1]], p), kneeR: path([[0, 0.1], [0.45, 0.25], [1, 0.1]], p),
+    drop: path([[0, 0], [0.45, 0.1 + 0.07 * h], [1, 0]], p),
   };
 }
 
 /** A club or blade brought down overhand: wind up to 0.5, strike by 0.68, recover. */
-function swingPart(p: number): Part {
+function swingPart(p: number, heavy = 0): Part {
+  const h = heavy;
   return {
-    armR: path([[0, -0.6], [0.5, -2.6], [0.55, -2.65], [0.68, -0.5], [0.8, -0.35], [1, -0.3]], p),
+    armR: path([[0, -0.6], [0.5, -2.6 - 0.35 * h], [0.55, -2.65 - 0.35 * h], [0.68, -0.5], [0.8, -0.35 + 0.15 * h], [1, -0.3]], p),
     elbowR: path([[0, -0.6], [0.5, -1.4], [0.68, -0.2], [1, -0.4]], p),
     armRz: path([[0, 0], [0.5, -0.25], [0.68, 0.35], [1, 0.05]], p),
     armL: path([[0, -0.5], [0.5, -0.9], [0.68, -0.2], [1, -0.2]], p), elbowL: -0.6,
-    chestY: path([[0, 0], [0.5, -0.45], [0.68, 0.35], [1, 0.05]], p),
-    chest: path([[0, 0.05], [0.5, -0.1], [0.68, 0.45], [1, 0.1]], p),
-    legL: path([[0, 0], [0.5, -0.15], [0.68, -0.6], [1, -0.2]], p), kneeL: path([[0, 0.1], [0.68, 0.55], [1, 0.1]], p),
-    legR: path([[0, 0], [0.68, 0.35], [1, 0.05]], p), kneeR: 0.1,
+    chestY: path([[0, 0], [0.5, -0.45 - 0.35 * h], [0.68, 0.35 + 0.25 * h], [1, 0.05]], p),
+    chest: path([[0, 0.05], [0.5, -0.1 - 0.12 * h], [0.68, 0.45 + 0.25 * h], [0.82, 0.4 + 0.25 * h], [1, 0.1]], p),
+    legL: path([[0, 0], [0.5, -0.15 - 0.1 * h], [0.68, -0.6 - 0.3 * h], [1, -0.2]], p), kneeL: path([[0, 0.1], [0.68, 0.55 + 0.3 * h], [1, 0.1]], p),
+    legR: path([[0, 0], [0.5, 0.2 * h], [0.68, 0.35 + 0.2 * h], [1, 0.05]], p), kneeR: 0.1 + 0.15 * h,
+    drop: path([[0, 0], [0.5, 0.03 * h], [0.68, 0.12 * h], [1, 0]], p),
+  };
+}
+
+/** Set behind the shield: left arm up and across, right arm cocked; a spear is levelled, a sword stands upright. */
+function guardPart(blade: boolean): Part {
+  const chest = 0.14, armR = -0.2, elbowR = -1.65;
+  return {
+    armL: -0.85, elbowL: -0.95, armLz: -0.32, armR, elbowR, armRz: 0.12, chest, chestY: -0.22, headX: -0.05,
+    grip: blade ? 0.25 : aimGrip(1.6, chest, armR, elbowR),
+    legL: -0.42, kneeL: 0.5, legR: 0.28, kneeR: 0.3, drop: 0.07,
+  };
+}
+
+/** A one-handed thrust over the shield's rim, the shield held where it is: draw back to 0.3, out by 0.5, recover. */
+function jabPart(p: number, blade = false): Part {
+  const chest = path([[0, 0.14], [0.3, 0.05], [0.5, 0.34], [0.7, 0.3], [1, 0.14]], p);
+  const armR = path([[0, -0.2], [0.3, 0.25], [0.5, -1.45], [0.68, -1.4], [1, -0.2]], p);
+  const elbowR = path([[0, -1.65], [0.3, -1.85], [0.5, -0.12], [0.68, -0.2], [1, -1.65]], p);
+  return {
+    chest, armR, elbowR, grip: aimGrip(blade ? 0.05 : 1.62, chest, armR, elbowR),
+    chestY: path([[0, -0.22], [0.3, -0.4], [0.5, 0.3], [1, -0.22]], p),
+    legL: path([[0, -0.42], [0.3, -0.38], [0.5, -0.72], [0.7, -0.7], [1, -0.42]], p), kneeL: path([[0, 0.5], [0.5, 0.8], [1, 0.5]], p),
+    drop: path([[0, 0.07], [0.5, 0.13], [1, 0.07]], p),
   };
 }
 
@@ -831,7 +906,7 @@ function blend(tg: Tg, part: Part, w: number, wLegs: number): void {
 export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, work = 0, pose: Pose = {}): void {
   let s = animStates.get(r);
   if (!s) {
-    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0 };
+    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0, swingP: 0, swingW: 0, settle: 0 };
     animStates.set(r, s);
   }
   const kSoft = 1 - Math.exp(-dt * 30);
@@ -898,13 +973,13 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   // ---- the act
   const act = pose.act ?? 'strike';
   if (work > 0) {
-    if (!s.working || act !== s.act) s.clock = 0;
+    if (!s.working || act !== s.act) { s.clock = 0; s.settle = 1; }
     s.working = true;
     s.act = act;
     s.clock += dt;
   } else s.working = false;
   s.actW += ((work > 0 ? 1 : 0) - s.actW) * (1 - Math.exp(-dt * 10));
-  if (s.actW > 0.001) blend(tg, actPart(s.act, s.clock, r.seed), s.actW, s.actW * (1 - a));
+  if (s.actW > 0.001) blend(tg, s.act === 'drill' ? { ...guardPart(false), ...jabPart((s.clock * 0.7) % 1, !!r.hand.userData.blade) } : actPart(s.act, s.clock, r.seed), s.actW, s.actW * (1 - a));
 
   // ---- held postures: they belong to standing still, so walking fades them out of the legs
   const kneel = pose.kneel ?? 0, squat = pose.squat ?? 0, fear = pose.fear ?? 0;
@@ -918,14 +993,32 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
     }, kneel, kneel * (1 - a));
   }
   if (fear > 0.001) {
-    blend(tg, { armL: -1.5, armR: -1.4, elbowL: -1.8, elbowR: -1.85, armLz: 0.3, armRz: -0.3, chest: -0.22, headX: -0.18 }, fear, 0);
+    blend(tg, { armL: -1.5, armR: -1.4, elbowL: -1.8, elbowR: -1.85, armLz: -0.3, armRz: 0.3, chest: -0.22, headX: -0.18 }, fear, 0);
   }
+
+  const guard = pose.guard ?? 0;
+  if (guard > 0.001) blend(tg, guardPart(!!r.hand.userData.blade), guard, guard * (1 - a));
 
   // ---- one-shots, over everything
   const still = (1 - a) * (1 - air);
-  if (pose.throwP !== undefined) blend(tg, throwPart(pose.throwP), 1, still);
-  if (pose.stabP !== undefined) blend(tg, stabPart(pose.stabP), 1, still);
-  if (pose.swingP !== undefined) blend(tg, swingPart(pose.swingP), 1, still);
+  if (pose.throwP !== undefined) blend(tg, throwPart(pose.throwP), sm(pose.throwP / 0.16), still * sm(pose.throwP / 0.16));
+  if (pose.stabP !== undefined) blend(tg, stabPart(pose.stabP, pose.heavy), sm(pose.stabP / 0.16), still * sm(pose.stabP / 0.16));
+  // A swing eases in from wherever the arms were, and out again when it is knocked aside half way.
+  if (pose.swingP !== undefined) { s.swingP = pose.swingP; s.swingW = sm(pose.swingP / 0.14); } else s.swingW *= Math.exp(-dt * 14);
+  if (s.swingW > 0.01) {
+    const part = swingPart(s.swingP, pose.heavy), w = s.swingW;
+    if (guard > 0.3) { delete part.armL; delete part.elbowL; delete part.armLz; } // the shield stays up through the blow
+    blend(tg, part, w, still * w);
+  }
+  if (pose.jabP !== undefined) blend(tg, jabPart(pose.jabP), 1, still);
+  // Springing aside: low, knees bent, the whole body thrown the way they are going, feet apart to land on.
+  const dodge = pose.dodge ?? 0, dX = pose.dodgeX ?? 0, dZ = pose.dodgeZ ?? 0;
+  if (dodge > 0.001) {
+    blend(tg, {
+      legL: -0.85 - 0.3 * dZ, legR: -0.85 + 0.3 * dZ, kneeL: 1.5, kneeR: 1.5, footL: -0.3, footR: -0.3, drop: 0.24, lean: 0.3 * dZ,
+      chest: 0.45, headX: -0.4, chestY: 0, armL: -0.55, armR: -0.55, elbowL: -1.2, elbowR: -1.2, armLz: 0.35 + 0.2 * dX, armRz: -0.35 + 0.2 * dX,
+    }, dodge, dodge);
+  }
   const hit = pose.hit ?? 0;
   if (hit > 0.001) {
     blend(tg, { chest: -0.35, headX: -0.3, armL: -0.6, armR: -0.6, armLz: 0.45, armRz: -0.45, elbowL: -1.2, elbowR: -1.2, kneeL: 0.25, kneeR: 0.25, drop: 0.03 }, hit, hit);
@@ -934,7 +1027,8 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   // ---- apply
   // Smoothing softens changes of pose, but on a run it would trim every joint's swing and the fitted footfall with
   // it, so a settled run drives the joints exactly (getting into and out of the run is smoothed by s.run and s.amt).
-  const k = lerp(kSoft, 1, R * (1 - s.actW));
+  s.settle *= Math.exp(-dt * 7);
+  const k = lerp(kSoft * (1 - 0.72 * s.settle), 1, R * (1 - s.actW));
   const ease = (o: THREE.Object3D, v: number) => { o.rotation.x += (v - o.rotation.x) * k; };
   ease(r.legL, tg.legL); ease(r.legR, tg.legR); ease(r.kneeL, tg.kneeL); ease(r.kneeR, tg.kneeR);
   ease(r.armL, tg.armL); ease(r.armR, tg.armR); ease(r.elbowL, tg.elbowL); ease(r.elbowR, tg.elbowR);
@@ -943,11 +1037,22 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   r.armL.rotation.z += (tg.armLz - r.armL.rotation.z) * k;
   r.armR.rotation.z += (tg.armRz - r.armR.rotation.z) * k;
   r.chest.rotation.y += (tg.chestY - r.chest.rotation.y) * k;
+  if (pose.dodge !== undefined) {
+    const side = (o: THREE.Object3D, v: number) => { o.rotation.z += (v * dodge - o.rotation.z) * k; };
+    side(r.body, -0.42 * dX); side(r.legL, 0.22 + 0.25 * dX); side(r.legR, -0.22 + 0.25 * dX);
+  }
   r.hand.rotation.x += wrapPi(tg.grip - r.hand.rotation.x) * k;
   s.y += (-tg.drop - s.y) * k;
   r.body.position.y = s.y;
   // The lean pivots at the feet; slide back by as much as it carries the hips forward, so they stay over the root.
   r.body.position.z = -0.93 * Math.sin(r.body.rotation.x);
+
+  // A shield hangs from the fist: undo the arm's pitch so it stays upright, turned out to the side until it is raised.
+  if (r.shield.children.length) {
+    const up = r.body.rotation.x + r.chest.rotation.x + r.armL.rotation.x + r.elbowL.rotation.x;
+    const yaw = 1.25 * (1 - Math.max(guard, s.act === 'drill' ? s.actW : 0));
+    r.shield.rotation.set(-up, r.shield.rotation.y + (yaw - r.shield.rotation.y) * (1 - Math.exp(-dt * 10)), 0);
+  }
 
   // Idle life: breathing (hard after a sprint), glancing around; the head holds still against the shoulders' twist.
   const now = performance.now() / 1000;
@@ -1134,7 +1239,8 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
 
 /* ---------------------------------------------------------------- items */
 
-export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot' | 'stylus' | 'tablet' | 'copper' | 'ore';
+export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot' | 'stylus' | 'tablet' | 'copper' | 'ore'
+  | 'sword' | 'bronzesword' | 'ironspear' | 'bogiron' | 'iron' | 'torch';
 
 export function makeItem(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
@@ -1188,6 +1294,28 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
     t.rotation.x = -0.9;
     t.position.set(0, 0.05, 0.14);
     g.add(t);
+  } else if (kind === 'sword' || kind === 'bronzesword') {
+    g.add(prop(kind === 'sword' ? 'sword_iron' : 'sword_bronze'));
+  } else if (kind === 'ironspear') {
+    g.add(prop('spear_iron'));
+  } else if (kind === 'torch') {
+    const s = mesh(new THREE.CylinderGeometry(0.03, 0.025, 0.7, 5), 0x4a3420);
+    s.rotation.x = Math.PI / 2;
+    s.position.z = 0.2;
+    g.add(s);
+    for (const [h, w, c] of [[0.42, 0.11, 0xff7a1a], [0.26, 0.07, 0xffd070]] as const) {
+      const f = glow(new THREE.ConeGeometry(w, h, 6), c);
+      f.rotation.x = Math.PI / 2;
+      f.position.z = 0.5 + h / 2;
+      g.add(f);
+    }
+  } else if (kind === 'iron') {
+    g.add(prop('bloom'));
+  } else if (kind === 'bogiron') {
+    const c = prop('bog0');
+    c.scale.setScalar(0.2);
+    c.position.z = 0.12;
+    g.add(c);
   } else if (kind === 'copper' || kind === 'ore') {
     const c = kind === 'copper'
       ? mesh(new THREE.BoxGeometry(0.12, 0.08, 0.28), 0xc8743a)
@@ -1209,7 +1337,19 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
 
 export function setHeld(r: HumanRig, kind: ItemKind | null): void {
   r.hand.clear();
+  r.hand.userData.blade = kind === 'sword' || kind === 'bronzesword';
   if (kind) r.hand.add(makeItem(kind));
+}
+
+/** Give them a round shield on the left arm and a helmet (or take them away). */
+export function setArmour(r: HumanRig, kind: 'raider' | 'city' | null, helmet = true): void {
+  r.shield.clear();
+  r.helm.clear();
+  if (r.hair) showPart(r.hair, !(kind === 'city' && helmet)); // a close cap: the hair is tucked up inside
+  if (!kind) return;
+  r.shield.rotation.y = 1.25;
+  r.shield.add(prop(`shield_${kind}`));
+  if (helmet) r.helm.add(prop(`helm_${kind}`));
 }
 
 /* ---------------------------------------------------------------- nature */
@@ -1253,14 +1393,17 @@ export function makeFlintRock(rng: () => number): { root: THREE.Group; shards: T
   root.add(makeRock(rng, 0.75, 0x6d6a66));
   const shards = new THREE.Group();
   for (let i = 0; i < 4; i++) {
-    const s = shardMesh(`flake${i % 3}`, 0x34405a);
-    s.position.set((rng() - 0.5) * 0.9, 0.3 + rng() * 0.2, (rng() - 0.5) * 0.9);
+    const s = shardMesh(`flake${i % 3}`, 0x3d434e);
+    s.position.set((rng() - 0.5) * 0.6, rng() * 0.12, (rng() - 0.5) * 0.6); // rooted in the stone
     s.rotation.set((rng() - 0.5) * 0.9, rng() * 6, (rng() - 0.5) * 0.9);
     shards.add(s);
   }
   root.add(shards);
   return { root, shards };
 }
+
+/** A whole skin spread on the ground, hair up, ~1.7 m long. */
+export const makeHide = (i: number): THREE.Mesh => prop(`hide${i % 2}`, [0xffffff, 0xb8a090, 0xe0c8a8][i % 3], false, 'fur');
 
 export function makeStickPile(rng: () => number): THREE.Group {
   const g = new THREE.Group();
@@ -1318,6 +1461,65 @@ export interface FireRig {
   glow: THREE.Mesh;
 }
 
+let disc: THREE.CanvasTexture | null = null;
+/** White fading to nothing at the edge: pools of light on the ground. Shared. */
+export function softDisc(): THREE.CanvasTexture {
+  if (disc) return disc;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let i = 0; i <= 8; i++) r.addColorStop(i / 8, `rgba(255,255,255,${((Math.cos((i / 8) * Math.PI) + 1) / 2) ** 1.5})`);
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return (disc = new THREE.CanvasTexture(c));
+}
+
+/** A sheet that always turns to face the eye (about its foot), with fire drawn on it. */
+const FLAME_GEO = (() => { const g = new THREE.PlaneGeometry(1, 1, 1, 6); g.translate(0, 0.5, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 1.2); g.userData.shared = true; return g; })();
+let flame: THREE.ShaderMaterial | null = null;
+function fireMat(): THREE.ShaderMaterial {
+  if (flame) return flame;
+  flame = new THREE.ShaderMaterial({
+    uniforms: { uTime: air.uTime },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying float vSeed;
+      void main() {
+        vUv = uv;
+        vec4 base = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vSeed = fract(base.x * 3.7 + base.z * 5.3) * 40.0;
+        vec3 up = vec3(0.0, 1.0, 0.0), side = normalize(cross(up, cameraPosition - base.xyz));
+        // Seen from above, the flames lean toward the eye a little, so they never thin to a line.
+        vec3 eye = normalize(cameraPosition - base.xyz), rise = normalize(up - eye * max(0.0, eye.y) * 0.6);
+        vec3 w = base.xyz + side * position.x * length(modelMatrix[0].xyz) + rise * position.y * length(modelMatrix[1].xyz);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime; varying vec2 vUv; varying float vSeed;
+      float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), u.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), u.x), u.y); }
+      void main() {
+        float t = uTime * 1.7 + vSeed, y = vUv.y;
+        vec2 p = vec2(vUv.x * 3.6 + vSeed, y * 2.4 - t * 1.5);
+        float a = n(p) * 0.5 + n(p * 2.1 + vec2(0.0, -t * 0.7)) * 0.32 + n(p * 4.3 + vec2(1.7, -t * 1.6)) * 0.18;
+        // Round and wide at the foot, narrowing to tongues that lick from side to side and break off at the top.
+        float x = (vUv.x - 0.5) * 2.0 + (a - 0.5) * 1.5 * y + sin(t * 1.3 + y * 3.0) * 0.14 * y;
+        float wide = 0.78 * pow(max(0.0, 1.0 - y), 0.8) * sqrt(smoothstep(-0.02, 0.26, y));
+        float f = 1.0 - abs(x) / max(0.02, wide);
+        f = f * 0.9 - y * 0.35 + (a - 0.48) * (0.9 + y * 2.4);
+        f *= smoothstep(1.0, 0.7, y);
+        float al = smoothstep(0.02, 0.45, f);
+        if (al < 0.01) discard;
+        vec3 c = mix(vec3(0.75, 0.07, 0.004), vec3(1.0, 0.25, 0.015), smoothstep(0.02, 0.4, f));
+        c = mix(c, vec3(1.0, 0.5, 0.09), smoothstep(0.35, 0.95, f));
+        gl_FragColor = vec4(c * (0.7 + 0.75 * smoothstep(0.1, 0.9, f)) * al, al * 0.5);
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
+  sharedMats.add(flame);
+  return flame;
+}
+
 export function makeFire(rng: () => number): FireRig {
   const root = new THREE.Group();
   for (let i = 0; i < 10; i++) {
@@ -1343,23 +1545,23 @@ export function makeFire(rng: () => number): FireRig {
 
   const flames = new THREE.Group();
   const flameMeshes: THREE.Mesh[] = [];
-  const specs: [number, number, number, number][] = [
-    [0xff5a14, 0.42, 1.3, 0],
-    [0xff9a2a, 0.3, 1.0, 0.1],
-    [0xffe27a, 0.16, 0.7, 0.2],
-  ];
-  for (const [c, r, h, off] of specs) {
-    const f = glow(new THREE.ConeGeometry(r, h, 6), c, 0.92);
-    f.position.y = h / 2 + 0.05 + off * 0.2;
-    flames.add(f);
+  // A few tongues at different depths, so the fire has some thickness as you walk round it.
+  for (const [x, z, w, h] of [[0, 0, 1.15, 1.75], [0.2, 0.12, 0.75, 1.15], [-0.18, 0.16, 0.7, 1.05], [0.02, -0.2, 0.8, 1.3]]) {
+    const f = new THREE.Mesh(FLAME_GEO, fireMat());
+    f.position.set(x, 0.06, z);
+    const g = new THREE.Group(); // the game scales and turns the mesh; its size is its own
+    g.scale.set(w, h, w);
+    g.add(f);
+    f.renderOrder = 5;
+    flames.add(g);
     flameMeshes.push(f);
   }
   flames.visible = false;
   root.add(flames);
 
   const g = new THREE.Mesh(
-    new THREE.CircleGeometry(3.2, 24),
-    new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.CircleGeometry(3.6, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff7a2a, map: softDisc(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
   );
   g.rotation.x = -Math.PI / 2;
   g.position.y = 0.06;
@@ -1459,67 +1661,103 @@ export function makeClayLump(rng: () => number): THREE.Group {
 
 export interface FieldRig {
   root: THREE.Group;
-  stalks: THREE.InstancedMesh;
-  heads: THREE.InstancedMesh;
-  soil: THREE.Mesh;
+  /** Where each plant stands in the plot, its height and lean. */
+  spots: { x: number; z: number; h: number; tilt: number }[];
+  /** Its place in the shared grain, once something grows here. */
+  slot: number;
 }
 
 const STALK_GEO = new THREE.CylinderGeometry(0.018, 0.026, 1, 3);
 STALK_GEO.translate(0, 0.5, 0);
 const HEAD_GEO = new THREE.ConeGeometry(0.06, 0.22, 4);
 
-/** A tilled plot: furrowed soil plus two instanced meshes of grain (2 draw calls), grown with `setFieldGrowth`. */
+const ROWS = 4, PER_ROW = 7, PLANTS = ROWS * PER_ROW;
+
+/** All the grain of a town stands in two instanced meshes, however many fields there are. */
+class Grain {
+  private stalks!: THREE.InstancedMesh;
+  private heads!: THREE.InstancedMesh;
+  private free: number[] = [];
+  private used = 0;
+  private room = 0;
+
+  constructor(private parent: THREE.Object3D) { this.grow(32); }
+
+  private grow(room: number): void {
+    const make = (geo: THREE.BufferGeometry, old?: THREE.InstancedMesh) => {
+      const m = new THREE.InstancedMesh(geo, old?.material ?? surface(new THREE.MeshLambertMaterial({ flatShading: true }), 'blade'), room * PLANTS);
+      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * PLANTS * 3), 3);
+      if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor!.array); old.removeFromParent(); old.dispose(); }
+      m.count = this.used * PLANTS;
+      m.castShadow = m.receiveShadow = true;
+      m.frustumCulled = false; // it spreads over the whole town
+      this.parent.add(m);
+      return m;
+    };
+    this.stalks = make(STALK_GEO, this.stalks);
+    this.heads = make(HEAD_GEO, this.heads);
+    this.room = room;
+  }
+
+  set(f: FieldRig, g: number): void {
+    if (f.slot < 0) {
+      if (g <= 0.01) return;
+      f.slot = this.free.pop() ?? this.used++;
+      if (this.used > this.room) this.grow(this.room * 2);
+    }
+    f.root.updateMatrix();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), ripe = Math.max(0, (g - 0.6) / 0.4);
+    const stalk = GREEN.clone().lerp(GOLD, ripe), head = HEAD_G.clone().lerp(HEAD_Y, ripe);
+    const bare = g <= 0.01, h = Math.max(0.001, g * 1.15), hs = bare ? 0 : g > 0.45 ? (g - 0.45) / 0.55 : 0.001;
+    f.spots.forEach((s, i) => {
+      const at = f.slot * PLANTS + i;
+      e.set(s.tilt, 0, s.tilt * 0.7);
+      q.setFromEuler(e);
+      m.compose(new THREE.Vector3(s.x, 0.08, s.z), q, bare ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(1, s.h * h, 1)).premultiply(f.root.matrix);
+      this.stalks.setMatrixAt(at, m);
+      const top = new THREE.Vector3(0, s.h * h + 0.08, 0).applyQuaternion(q).add(new THREE.Vector3(s.x, 0, s.z));
+      m.compose(top, q, new THREE.Vector3(hs, hs, hs)).premultiply(f.root.matrix);
+      this.heads.setMatrixAt(at, m);
+      this.stalks.setColorAt(at, stalk);
+      this.heads.setColorAt(at, head);
+    });
+    for (const im of [this.stalks, this.heads]) { im.count = this.used * PLANTS; im.instanceMatrix.needsUpdate = true; im.instanceColor!.needsUpdate = true; }
+    if (bare) { this.free.push(f.slot); f.slot = -1; }
+  }
+}
+const grains = new WeakMap<THREE.Object3D, Grain>();
+
+/** A tilled plot: furrowed soil, and grain that grows with `setFieldGrowth`. Put it where it belongs before anything grows on it. */
 export function makeField(rng: () => number, size = 3): FieldRig {
   const root = new THREE.Group();
   const soil = mesh(lumpy(new THREE.BoxGeometry(size, 0.12, size, 4, 1, 4), 0.03, rng() * 9), 0x5e432c, false);
   soil.position.y = 0.02;
   root.add(soil);
-  for (let r = 0; r < 4; r++) {
+  for (let r = 0; r < ROWS; r++) {
     const f = mesh(new THREE.BoxGeometry(size * 0.94, 0.06, 0.12), 0x4a3422, false);
-    f.position.set(0, 0.09, -size / 2 + (r + 0.5) * (size / 4));
+    f.position.set(0, 0.09, -size / 2 + (r + 0.5) * (size / ROWS));
     root.add(f);
   }
-  const rows = 4, per = 7, n = rows * per;
-  const stalks = new THREE.InstancedMesh(STALK_GEO, new THREE.MeshLambertMaterial({ color: 0x6f9a3a, flatShading: true }), n);
-  const heads = new THREE.InstancedMesh(HEAD_GEO, new THREE.MeshLambertMaterial({ color: 0x7fa040, flatShading: true }), n);
-  const spots: { x: number; z: number; h: number; tilt: number }[] = [];
-  for (let r = 0; r < rows; r++) for (let i = 0; i < per; i++) {
+  const spots: FieldRig['spots'] = [];
+  for (let r = 0; r < ROWS; r++) for (let i = 0; i < PER_ROW; i++) {
     spots.push({
-      x: -size / 2 + ((i + 0.5) / per) * size + (rng() - 0.5) * 0.12,
-      z: -size / 2 + (r + 0.5) * (size / rows) + (rng() - 0.5) * 0.12,
+      x: -size / 2 + ((i + 0.5) / PER_ROW) * size + (rng() - 0.5) * 0.12,
+      z: -size / 2 + (r + 0.5) * (size / ROWS) + (rng() - 0.5) * 0.12,
       h: 0.85 + rng() * 0.3,
       tilt: (rng() - 0.5) * 0.25,
     });
   }
-  stalks.userData.spots = spots;
-  for (const im of [stalks, heads]) { im.castShadow = true; im.receiveShadow = true; root.add(im); }
-  const rig = { root, stalks, heads, soil };
-  setFieldGrowth(rig, 0);
-  return rig;
+  return { root, spots, slot: -1 };
 }
 
 const GREEN = new THREE.Color(0x6f9a3a), GOLD = new THREE.Color(0xd8b24a), HEAD_G = new THREE.Color(0x7fa040), HEAD_Y = new THREE.Color(0xe2bd55);
 /** 0 = bare soil, 1 = ripe and golden. */
 export function setFieldGrowth(f: FieldRig, g: number): void {
-  const spots = f.stalks.userData.spots as { x: number; z: number; h: number; tilt: number }[];
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  const h = Math.max(0.001, g * 1.15);
-  spots.forEach((s, i) => {
-    e.set(s.tilt, 0, s.tilt * 0.7);
-    q.setFromEuler(e);
-    m.compose(new THREE.Vector3(s.x, 0.08, s.z), q, new THREE.Vector3(1, s.h * h, 1));
-    f.stalks.setMatrixAt(i, m);
-    const top = new THREE.Vector3(0, s.h * h + 0.08, 0).applyQuaternion(q).add(new THREE.Vector3(s.x, 0, s.z));
-    const hs = g > 0.45 ? (g - 0.45) / 0.55 : 0.001;
-    m.compose(top, q, new THREE.Vector3(hs, hs, hs));
-    f.heads.setMatrixAt(i, m);
-  });
-  f.stalks.instanceMatrix.needsUpdate = true;
-  f.heads.instanceMatrix.needsUpdate = true;
-  const ripe = Math.max(0, (g - 0.6) / 0.4);
-  (f.stalks.material as THREE.MeshLambertMaterial).color.copy(GREEN).lerp(GOLD, ripe);
-  (f.heads.material as THREE.MeshLambertMaterial).color.copy(HEAD_G).lerp(HEAD_Y, ripe);
-  f.stalks.visible = f.heads.visible = g > 0.01;
+  const p = f.root.parent;
+  if (!p) return;
+  let grain = grains.get(p);
+  if (!grain) grains.set(p, grain = new Grain(p));
+  grain.set(f, g);
 }
 
 /** Saddle quern: a flat grinding stone with a hand stone on top. */
@@ -1584,6 +1822,77 @@ export function makeFurnace(_rng: () => number): THREE.Group {
   mouth.position.set(0, 0.3, 0.62);
   g.add(mouth);
   g.userData.mouth = mouth;
+  return g;
+}
+
+/* ---------------------------------------------------------------- Epoch IV (art/build_epoch4.py) */
+
+/** A shaft furnace for iron, with its bellows; `userData.mouth` glows while it is worked. */
+export function makeBloomery(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(prop('bloomery'));
+  const mouth = glow(new THREE.CircleGeometry(0.17, 12), 0xffa24a);
+  mouth.position.set(0, 0.24, 0.5);
+  g.add(mouth);
+  g.userData.mouth = mouth;
+  return g;
+}
+
+let brazierN = 0;
+/** A watch-fire on legs: coals by day, flames (`userData.flames`) once it is lit. */
+export function makeBrazier(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(prop('brazier'));
+  const flames = new THREE.Group();
+  const f = makeFlame(brazierN++);
+  f.scale.setScalar(0.36);
+  f.position.y = 1.02;
+  flames.add(f);
+  g.add(flames);
+  g.userData.flames = flames;
+  return g;
+}
+
+export const makeShip = (): THREE.Mesh => prop('ship');
+/** The house of tablets after the fire: the same footprint as makeArchive. */
+export const makeArchiveRuin = (): THREE.Mesh => prop('archive_burnt');
+export const makeWellPit = (): THREE.Mesh => prop('well_pit');
+export const makeWell = (): THREE.Mesh => prop('well');
+/* What the years to 430 BCE build. The pier runs out along +z from the shore with its deck at y 0; ships point +z. */
+export const makeCouncil = (): THREE.Mesh => prop('council');
+export const makeBarracks = (): THREE.Mesh => prop('barracks');
+export const makeTrophy = (): THREE.Mesh => prop('trophy');
+export const makeStele = (): THREE.Mesh => prop('stele');
+export const makePier = (): THREE.Mesh => prop('pier');
+export const makeTrader = (): THREE.Mesh => prop('trader');
+/** The city across the bay, ~38 m wide, with 8 m of foundations below y 0. */
+export const makeRival = (): THREE.Mesh => prop('rival');
+
+const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+/** One of three sheets of fire, ~2.4 m tall, unlit: it is its own light. */
+function makeFlame(i: number): THREE.Mesh { return new THREE.Mesh(propGeo(`flame${i % 3}`), flameMat); }
+
+/** Fire along the front and roof of the house of tablets, sized for makeArchive at scale 1. The game scales each tongue. */
+export function makeBlaze(): THREE.Group {
+  const g = new THREE.Group();
+  for (const [x, y, z] of [[-3.4, 0.3, 3], [-1.6, 0.3, 3.1], [2.1, 0.3, 3], [3.8, 0.3, 2.9], [-4, 3, 1], [-2.2, 3.1, -0.6], [-0.2, 3.1, 1.6], [1.6, 3.1, -0.4], [3.6, 3, 1.2], [0.6, 3.1, -1.6]]) {
+    const tongue = makeFlame(g.children.length);
+    tongue.position.set(x, y, z);
+    tongue.rotation.y = g.children.length * 2.1;
+    g.add(tongue);
+  }
+  return g;
+}
+
+export const makeRubble = (i: number): THREE.Mesh => prop(`rubble${i % 2}`);
+/** The torn end of the city wall: full height at -x, stepping down to nothing at +x. */
+export const makeWallEnd = (): THREE.Mesh => prop('wall_end');
+
+/** A cake of bog ore in black mud. */
+export function makeBogIron(rng: () => number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(prop(rng() < 0.5 ? 'bog0' : 'bog1'));
+  g.rotation.y = rng() * 6;
   return g;
 }
 

@@ -5,21 +5,27 @@ export interface Settings {
   invertY: boolean;
   /** Play-view field of view in degrees. */
   fov: number;
+  /** The camera jolts when a blow lands. */
+  shake: boolean;
   /** Highest device-pixel ratio to render at: lower is faster. */
   resolution: 1 | 1.5 | 2;
   shadows: 'off' | 'low' | 'high';
+  /** Soft corner shading, glow, sun shafts and the lake's mirror. `low` leaves them out. */
+  effects: 'low' | 'high';
   /** Minutes between autosaves; 0 turns them off. */
   autosave: 0 | 2 | 5 | 10;
-  /** 0..1, for the intro's sound. */
+  /** 0..1 each: everything, then the world's sounds and the music within that. */
   volume: number;
+  sounds: number;
+  music: number;
   showControls: boolean;
   showLabels: boolean;
   showCompass: boolean;
 }
 
 export const DEFAULTS: Settings = {
-  sensitivity: 1, invertY: false, fov: 55, resolution: 2, shadows: 'high', autosave: 5,
-  volume: 0.8, showControls: true, showLabels: true, showCompass: true,
+  sensitivity: 1, invertY: false, fov: 55, shake: true, resolution: 2, shadows: 'high', effects: 'high', autosave: 5,
+  volume: 0.8, sounds: 1, music: 0.8, showControls: true, showLabels: true, showCompass: true,
 };
 
 const KEY = 'epoch.settings';

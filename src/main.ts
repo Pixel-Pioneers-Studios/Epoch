@@ -1,13 +1,38 @@
 import { Game } from './game';
 import { loadCharacters } from './models';
 import { Menu } from './menu';
-import { PENDING_LOAD, latestSlot, parseImport } from './saves';
+import { Sound } from './sound';
+import { drawTextures } from './textures';
+import { breathe, failed, loaded, modelFile, progress, tidy } from './loading';
+import { PENDING_LOAD, ROMAN, latestSlot, parseImport } from './saves';
 
 const INTRO_SEEN = 'epoch.introSeen';
 
-await loadCharacters();
-const game = new Game(document.getElementById('app')!);
+/** Everything up front, behind the loading screen: models, sounds, the valley itself, and the intro if it is next. */
+async function load(): Promise<Game> {
+  progress('models', 0, 'Fetching the valley');
+  const sound = new Sound();
+  const models = loadCharacters(modelFile);
+  models.catch(() => {}); // reported below, once the sounds are done
+  // Sound is never worth failing over: without it the game plays on in silence.
+  await sound.prepare((f) => progress('sounds', f)).catch((e) => console.warn('no sound', e));
+  await models;
+  progress('models', 1, 'Growing the grass');
+  await breathe();
+  await drawTextures((f) => progress('world', f * 0.3), breathe);
+  const g = new Game(document.getElementById('app')!, sound);
+  progress('world', 0.6, 'Waking the tribe');
+  await breathe();
+  g.warm();
+  if (!localStorage.getItem(INTRO_SEEN)) await import('./cutscene').catch(() => {});
+  progress('world', 1);
+  await breathe();
+  return g;
+}
+const game = await load().catch((e) => { failed(e); throw e; });
+void tidy();
 
+document.getElementById('title')!.classList.remove('hidden');
 const hideTitle = () => document.getElementById('title')!.classList.add('hidden');
 
 // New game: the intro (first time only), then straight through the gate. Nobody picks a path; what you do decides it.
@@ -33,8 +58,8 @@ document.getElementById('next-epoch')!.onclick = () => game.nextEpoch();
 // An old start-of-epoch checkpoint (saved by every build before full saves): still offered when there is no full save.
 const save = Game.loadSave();
 const legacy = save ? {
-  label: `Epoch ${save.epoch === 2 ? 'II' : 'III'} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'}), from its start`,
-  go: () => { hideTitle(); game.resume(save.epoch as 2 | 3, save.path, save); },
+  label: `Epoch ${ROMAN[save.epoch]} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'}), from its start`,
+  go: () => { hideTitle(); game.resume(save.epoch as 2 | 3 | 4, save.path, save); },
 } : null;
 
 const menu = new Menu(game, begin, playIntro, legacy);
@@ -57,7 +82,7 @@ const retry = sessionStorage.getItem('epoch.retry');
 sessionStorage.removeItem('epoch.retry');
 if (!pending && retry === 'continue' && save) {
   hideTitle();
-  game.resume(save.epoch as 2 | 3, save.path, save);
+  game.resume(save.epoch as 2 | 3 | 4, save.path, save);
 } else if (!pending && retry) {
   hideTitle();
   game.start();
@@ -66,9 +91,9 @@ if (!pending && retry === 'continue' && save) {
 // ?epoch=2 or ?epoch=3 (optionally &path=ascendant) skips straight there with a typical earlier run.
 const q = new URLSearchParams(location.search);
 const jump = q.get('epoch');
-if (jump === '2' || jump === '3') {
+if (jump === '2' || jump === '3' || jump === '4') {
   hideTitle();
-  game.resume(jump === '2' ? 2 : 3, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
+  game.resume(Number(jump) as 2 | 3 | 4, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
 }
 
 if (import.meta.env.DEV) (window as unknown as { epoch: Game }).epoch = game;
@@ -82,3 +107,5 @@ if (import.meta.env.DEV && q.has('intro')) {
   game.suspended = true;
   import('./cutscene').then(({ playIntro }) => playIntro(() => { game.suspended = false; game.start(); }, Number(q.get('intro')) || 0));
 }
+
+loaded();
