@@ -246,6 +246,24 @@ export const RECIPES = {
       return seamless(o, 2);
     },
   },
+  rain: {
+    takes: 1, loop: true, peak: 0.45, make: (r) => {
+      const n = 9, o = shape(filter(noise(r, n), 'bp', 2600, 0.35), () => 0.5);
+      mix(o, shape(filter(noise(r, n), 'bp', 700, 0.5), (t) => 0.3 + 0.1 * Math.sin((TAU * t) / 4.1)), 0.7);
+      for (let k = 0; k < 240; k++) mix(o, bubble(r, 1200 + r() * 2600), 0.03 + r() * 0.07, r() * (n - 0.3)); // drops off the leaves
+      return seamless(o, 1.2);
+    },
+  },
+  /** A crack, then the sky rolling away from you. */
+  thunder: {
+    takes: 2, peak: 0.9, make: (r) => {
+      const n = 5.5, o = shape(filter(noise(r, n, 0.9), 'lp', (t) => 420 * Math.exp(-t * 0.7) + 60, 0.7), (t) => hitEnv(t, 0.02, 1.3) * (0.65 + 0.35 * Math.sin(t * 9 + Math.sin(t * 5))));
+      mix(o, shape(filter(noise(r, 0.5), 'bp', 1400, 0.5), (t) => hitEnv(t, 0.002, 0.07)), 0.5);
+      for (let k = 0; k < 6; k++) mix(o, thump(r, 0.9, 36 + r() * 16, 0.25, 0.5), 0.3 + r() * 0.4, r() * 3);
+      return valley(o, 1, 0.2);
+    },
+  },
+  trumpet: { takes: 2, peak: 0.8, make: (r) => { const n = 1.9, k = 0.92 + r() * 0.16; return valley(throat(r, n, (t) => k * along([[0, 260], [0.2, 470], [0.9, 520], [1.4, 430], [1.9, 280]], t), [[520, 2, 1], [1250, 2.5, 0.9], [2500, 3, 0.5]], (t) => ease(0, 0.08, t) * (1 - ease(1.2, n, t)), { rough: 0.45, roughHz: 44, breath: 0.5, soft: 0.15 }), 1.4, 0.16); } },
   water: {
     takes: 1, loop: true, peak: 0.45, make: (r) => {
       const n = 10.5, o = shape(filter(noise(r, n, 0.6), 'bp', 520, 0.6), (t) => 0.25 + 0.5 * Math.max(0, Math.sin((TAU * t) / 2.6)) ** 2 + 0.3 * Math.max(0, Math.sin((TAU * t) / 3.7 + 1)) ** 2);

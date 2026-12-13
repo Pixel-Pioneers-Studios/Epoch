@@ -16,7 +16,7 @@ import { surface, type Kind } from './surface';
 
 const TILE = 32;
 /** Tiles further than this from the camera (to the tile's edge) draw their light version. */
-const LOD_D = 64;
+const LOD_D = 44;
 /** Seconds an object must hold still before it is merged. */
 const SETTLE = 1;
 /** Layer no camera renders: merged originals live here. */

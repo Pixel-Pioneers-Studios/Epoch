@@ -38,6 +38,8 @@ export interface SoundCtx {
   dark: number;
   /** 0 .. 1, the ice ages. */
   cold: number;
+  /** 0..1: how hard it is raining on you. */
+  rain: number;
   /** Someone means you harm (a rival, a raid), beyond the beasts. */
   threat: boolean;
 }
@@ -352,6 +354,7 @@ export class Sound {
       this.loop('crickets', x.mode === 'skip' ? 0 : 0.16 * smoothstep(0.6, 1, x.dark) * (1 - x.cold) * (1 - high));
       const dx = at.x - LAKE.x, dz = at.z - LAKE.z, d = Math.hypot(dx, dz) || 1, shore = Math.min(d, LAKE.r);
       this.loop('water', 0.7 * (1 - x.cold), new THREE.Vector3(LAKE.x + (dx / d) * shore, -1, LAKE.z + (dz / d) * shore));
+      this.loop('rain', x.rain * 0.8);
       if (x.fire) this.loop('fire', 0.35 + 0.75 * x.fire.size, x.fire.pos);
       else this.loop('fire', 0);
     }

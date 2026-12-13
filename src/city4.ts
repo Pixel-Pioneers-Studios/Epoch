@@ -29,6 +29,8 @@ interface Refugee {
   rig: M.HumanRig; pos: THREE.Vector3; face: number; walkT: number; path: THREE.Vector3[]; wait: number;
   /** Sitting down, eased; and whether they want to. */
   squat: number; sit: boolean; speed: number; name?: string;
+  /** Talking to you, eased. */
+  talk?: number;
 }
 
 /** The two who speak for them: they become townspeople if you let them in. */
@@ -167,11 +169,12 @@ export class City4 {
     const free = g.npcs.filter((o) => o.task === 'wander' && o !== g.dialogueNpc && !o.inside && o.rig.root.visible && o !== g.rival?.n && (pick ? pick(o) : true))
       .sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at)).slice(0, n);
     const base = Math.atan2(g.ppos.x - at.x, g.ppos.z - at.z);
+    const route = free.length ? g.siege!.routeTo(at, ring + 1) : undefined;
     free.forEach((o, i) => {
       const a = base + (i % 2 ? 1 : -1) * (0.55 + Math.floor(i / 2) * 0.5);
       o.task = 'errand';
       o.target = null;
-      o.errand = { to: new THREE.Vector3(at.x + Math.sin(a) * ring, 0, at.z + Math.cos(a) * ring), look: at, t: 20, ...e };
+      o.errand = { to: new THREE.Vector3(at.x + Math.sin(a) * ring, 0, at.z + Math.cos(a) * ring), look: at, t: 20, route, ...e };
     });
     return free;
   }
@@ -497,7 +500,9 @@ export class City4 {
       r.pos.y = heightAt(r.pos.x, r.pos.z);
       r.rig.root.position.copy(r.pos);
       r.rig.root.rotation.y = r.face;
-      M.animateHuman(r.rig, r.walkT, moving ? 1 : 0, dt, 0, { squat: r.squat, tired: moving ? 0 : r.sit ? 0 : 0.5 });
+      const talking = g.guest === r;
+      r.talk = (r.talk ?? 0) + ((talking ? 1 : 0) - (r.talk ?? 0)) * (1 - Math.exp(-dt * 5));
+      M.animateHuman(r.rig, r.walkT, moving ? 1 : 0, dt, 0, { talk: r.talk * 0.8, kneel: g.path === 'ascendant' ? r.talk : 0, squat: r.squat, tired: moving ? 0 : r.sit ? 0 : 0.5 });
       if (g.refugees > REF.waiting && !to) {
         if (g.refugees === REF.in) this.settle(r, i);
         else if (r.pos.distanceTo(g.ppos) > 40) { r.rig.root.removeFromParent(); this.refugees.splice(i, 1); }
@@ -517,6 +522,7 @@ export class City4 {
   private parley(): void {
     const g = this.g, wand = g.path === 'wanderer';
     g.modal = true;
+    g.guest = this.refugees[0] ?? null;
     const feed = 12, send = 6;
     g.ui.openDialogue(`${LEADERS[0][0]} — from across the sea`, `${LEADERS[0][0]} stays on his feet, barely. "We had a city. It had a king, and a wall higher than yours, and forty men who could write. <b>It burned in one night.</b> ${LEADERS[1][0]} carried the lists out. There is nobody left who can read them." Behind him a child is asleep sitting up.${wand ? '' : ' He looks at the way the others look at you, and goes down on one knee.'}`, [
       {

@@ -24,7 +24,8 @@ front of it (the scribe on their knees if you let it burn), a black roofless rui
     const h = await t.page(setup, true);
     t.check('the city has a house of tablets', !!h, h);
     if (!h) return;
-    await t.page((pt) => pt.step(9));
+    // Some of them have the whole town to cross.
+    await t.page((pt) => { const G = pt.G, s = G.siege.city.site; pt.step(8); pt.until(() => G.npcs.filter((n) => n.task === 'errand' && n.pos.distanceTo(s.pos) - s.r < 6).length >= 3, 7); pt.step(1); });
     await t.shot('burning', 'The house alight, people running to it: game camera');
     const focus = await t.page((pt) => { const s = pt.G.siege.city.site; return [s.pos.x, s.pos.y, s.pos.z]; });
     const angle = await t.page((pt) => pt.G.siege.city.site.yaw);

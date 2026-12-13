@@ -31,13 +31,71 @@ export function glowTex(): THREE.Texture {
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
   const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.25, 'rgba(255,255,255,0.6)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  // The way light really falls off, all but gone long before the edge: a gentler slope shows its rim as a disc in the dark.
+  for (let i = 0; i <= 24; i++) { const u = i / 24; rg.addColorStop(u, `rgba(255,255,255,${(Math.exp(-u * u * 14) * 0.75 + 0.25 * (1 - u) ** 4) * (1 - u * u)})`); }
   g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
   t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   texCache.set('glow', t);
   return t;
 }
+
+/** A ball of fire: ragged, white in the middle, dying to red at the edges. */
+function blastTex(): THREE.Texture {
+  let t = texCache.get('blast');
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!, r = rng(8);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 46; i++) {
+    const a = r() * 6.28, d = r() ** 0.7 * 38, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, rad = 7 + r() * 17 * (1 - d / 60), hot = 1 - d / 42;
+    const rg = g.createRadialGradient(x, y, 0, x, y, rad);
+    rg.addColorStop(0, `rgba(255,${120 + hot * 120},${30 + hot * 130},0.34)`); rg.addColorStop(1, 'rgba(160,30,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+  }
+  t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  texCache.set('blast', t);
+  return t;
+}
+
+/** Seconds, for every flame there is. */
+const flameT = { value: 0 };
+const WHITE = new THREE.Color(0xffffff);
+const flameGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.42, 0);
+/** A standing fire about `size` m tall: tongues of it climbing a card that turns to face you. */
+export function flame(size: number, seed = Math.random() * 50): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  const m = new THREE.Mesh(flameGeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: flameT, uSeed: { value: seed }, uOn: { value: 1 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() {
+      vUv = uv;
+      vec4 o = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float s = length(modelMatrix[0].xyz);
+      vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), cameraPosition - o.xyz));
+      o.xyz += (side * position.x + vec3(0.0, position.y, 0.0)) * s;
+      gl_Position = projectionMatrix * viewMatrix * o;
+    }`,
+    fragmentShader: /* glsl */ `uniform float uT, uSeed, uOn; varying vec2 vUv;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        vec2 p = vec2((vUv.x - 0.5) * 2.0, vUv.y);
+        vec2 q = vec2(p.x * 2.2 + uSeed, p.y * 2.6 - uT * 1.9);
+        float f = n(q) * 0.5 + n(q * 2.1 + 7.0) * 0.3 + n(q * 4.3 - uT) * 0.2;
+        p.x += (n(vec2(uSeed, p.y * 2.0 - uT * 1.4)) - 0.5) * p.y * 0.9;
+        float wide = 0.72 * (1.0 - p.y * 0.75), body = 1.0 - abs(p.x) / max(0.05, wide);
+        float heat = clamp(body * 1.15 + f * 1.1 - 0.35 - p.y * 1.25, 0.0, 1.0) * smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.75, abs(vUv.x - 0.5) * 2.0);
+        vec3 c = mix(vec3(0.9, 0.09, 0.01), vec3(2.4, 0.75, 0.1), smoothstep(0.1, 0.5, heat));
+        c = mix(c, vec3(3.6, 2.3, 0.9), smoothstep(0.5, 0.95, heat));
+        gl_FragColor = vec4(c * uOn, smoothstep(0.02, 0.35, heat));
+      }`,
+  }));
+  m.scale.setScalar(size);
+  m.frustumCulled = false;
+  return m;
+}
+export const burn = (t: number): void => { flameT.value = t; };
 
 /** A soft lumpy puff for smoke (normal blending). */
 function puffTex(): THREE.Texture {
@@ -194,6 +252,7 @@ export class Fx {
     }
     for (let i = 0; i < nFire; i++) {
       const s = sprite(0xffa050, 1, 0);
+      s.material.map = blastTex();
       s.visible = false; scene.add(s);
       this.fire.push({ s, age: 1, life: 0, grow: 0, rise: 0, base: 1, op: 0, vx: 0, vz: 0 });
     }
@@ -212,7 +271,8 @@ export class Fx {
     const x = this.fire[this.fi++ % this.fire.length];
     x.s.position.copy(p); x.age = 0; x.life = life; x.base = size * 0.3; x.grow = size; x.rise = rise; x.op = 1;
     x.vx = 0; x.vz = 0;
-    (x.s.material as THREE.SpriteMaterial).color.set(color);
+    (x.s.material as THREE.SpriteMaterial).color.set(color).lerp(WHITE, 0.6).multiplyScalar(2.6);
+    x.s.material.rotation = Math.random() * 6.28;
     x.s.visible = true;
   }
   /** An explosion: a white flash, a fireball, licks of fire thrown out, and smoke that climbs. */
@@ -372,7 +432,7 @@ export function buildCity(seed = 2879): City {
   };
 
   // The ground: asphalt everywhere, pavements raised on each block.
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x111014, roughness: 0.92 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x1a181b, roughness: 0.78 }));
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
 
@@ -593,7 +653,9 @@ export function buildCity(seed = 2879): City {
     const g = mergeGeometries(list, false)!;
     list.forEach((x) => x.dispose());
     g.computeBoundingSphere();
-    group.add(new THREE.Mesh(g, m));
+    const whole = new THREE.Mesh(g, m);
+    whole.castShadow = whole.receiveShadow = true;
+    group.add(whole);
   };
   add(warm, facade(windowTex(11, ['#ffb35a', '#ff9a4a', '#ffd9a0', '#ffe8c0'], 0.32)));
   add(cool, facade(windowTex(12, ['#bfe6ff', '#8fd8ff', '#ffd9a0', '#e8f4ff'], 0.3)));
@@ -605,14 +667,17 @@ export function buildCity(seed = 2879): City {
   const smoke: { s: THREE.Sprite; v: number; p: number; at: THREE.Vector3; w: number }[] = [];
   const smokeMat = () => new THREE.SpriteMaterial({ map: puffTex(), color: 0x1e1719, transparent: true, opacity: 0, depthWrite: false });
   burning.forEach((p, i) => {
-    const s = sprite(0xff6a20, 5 + r() * 7, 0.85);
+    // Those beside the barricade stand close to the camera; kept small, or they fill it.
+    const size = p.z > -25 ? 2.2 + r() * 1.5 : 5 + r() * 7;
+    for (let j = 0; j < 2; j++) {
+      const f = flame(size * (j ? 0.6 : 0.95), r() * 50);
+      f.position.copy(p).add(new THREE.Vector3(j * size * 0.28, -size * 0.2, j * 0.4));
+      group.add(f);
+    }
+    const s = sprite(0xff6a20, size * 2.2, 0.35);
     s.position.copy(p);
     group.add(s);
     fires.push({ s, base: s.scale.x, p: r() * 10 });
-    const s2 = sprite(0xffb050, 2 + r() * 3, 0.9);
-    s2.position.copy(p).add(new THREE.Vector3(0, 0.6, 0));
-    group.add(s2);
-    fires.push({ s: s2, base: s2.scale.x, p: r() * 10 });
     if (i % 2) return;
     for (let j = 0; j < 4; j++) {
       const sm = new THREE.Sprite(smokeMat());
@@ -631,6 +696,7 @@ export function buildCity(seed = 2879): City {
   return {
     group, roofs, burning,
     update(t, dt) {
+      burn(t);
       for (const f of fires) f.s.scale.setScalar(f.base * (0.85 + Math.sin(t * 9 + f.p) * 0.1 + Math.sin(t * 23 + f.p) * 0.06));
       fireLights.forEach((l, i) => (l.intensity = 600 + Math.sin(t * 11 + i) * 150 + Math.sin(t * 27 + i) * 80));
       for (const s of smoke) {

@@ -596,8 +596,34 @@ export class Siege {
   private toShip: Route[] = [];
   private wp = new THREE.Vector3();
 
+  private lastWay: { x: number; z: number; until: number; route: Route } | null = null;
+  /** The way through the streets to within `reach` of `at`, for anybody who has to get there. */
+  routeTo(at: THREE.Vector3, reach: number): Route {
+    const l = this.lastWay, now = this.g.elapsed;
+    if (l && l.x === at.x && l.z === at.z && now < l.until && now > l.until - 21) return l.route;
+    const route = new Route(this.streets(), at.x, at.z, reach);
+    this.lastWay = { x: at.x, z: at.z, until: now + 20, route };
+    return route;
+  }
+
   /** Work out the ways through the streets, as the town stands tonight: to the breach, the storehouse and each ship. */
   private mapRoutes(): void {
+    const g = this.g, f = g.world.firePos, land = this.ships.map((_, i) => this.landing(i)), m = this.streets();
+    const goal = g.store ? g.store.door : f;
+    // A door can be hemmed in by a jar or a neighbour's wall: settle for the nearest ground that can be reached from the breach.
+    for (const reach of g.store ? [1.5, 2.5, 3.5, 5] : [4, 6]) {
+      this.toStore = new Route(m, goal.x, goal.z, reach);
+      this.storeReach = reach + 0.3;
+      if (this.toStore.reaches(this.breach)) break;
+    }
+    const h = this.city.site;
+    if (h) this.toHouse = new Route(m, h.front.x, h.front.z, 1.5);
+    this.toBreach = new Route(m, this.breach.x, this.breach.z, 1.5);
+    this.toShip = land.map((q) => new Route(m, q.x, q.z, 1.5));
+  }
+
+  /** Where one can walk, in the city and down to the ships. */
+  private streets(): Ground {
     const g = this.g, f = g.world.firePos, land = this.ships.map((_, i) => this.landing(i));
     const xs = [f.x - WALL_R, f.x + WALL_R, ...land.map((p) => p.x)], zs = [f.z - WALL_R, f.z + WALL_R, ...land.map((p) => p.z)];
     const m = new Ground(Math.floor(Math.min(...xs)) - 8, Math.floor(Math.min(...zs)) - 8, Math.max(...xs) + 8, Math.max(...zs) + 8);
@@ -611,17 +637,7 @@ export class Siege {
       p.set((c % m.w) + m.x0, 0, Math.floor(c / m.w) + m.z0);
       if (Math.abs(this.dist(p) - WALL_R) < WALL_HALF + body + 0.2 && this.bins[this.bin(p.x, p.z)]) m.solid[c] = 1;
     }
-    const goal = g.store ? g.store.door : f;
-    // A door can be hemmed in by a jar or a neighbour's wall: settle for the nearest ground that can be reached from the breach.
-    for (const reach of g.store ? [1.5, 2.5, 3.5, 5] : [4, 6]) {
-      this.toStore = new Route(m, goal.x, goal.z, reach);
-      this.storeReach = reach + 0.3;
-      if (this.toStore.reaches(this.breach)) break;
-    }
-    const h = this.city.site;
-    if (h) this.toHouse = new Route(m, h.front.x, h.front.z, 1.5);
-    this.toBreach = new Route(m, this.breach.x, this.breach.z, 1.5);
-    this.toShip = land.map((q) => new Route(m, q.x, q.z, 1.5));
+    return m;
   }
 
   /** Move toward `t`; true once within `reach`. Slides round whatever is in the way. */

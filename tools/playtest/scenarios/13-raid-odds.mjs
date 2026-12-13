@@ -27,7 +27,7 @@ hand-drilled soldiers with iron spearheads should hold. Nobody may get stuck: ev
     const boxed = await t.page((pt) => {
       const G = pt.G, s = G.siege, f = G.world.firePos, n = s.soldiers()[0];
       s.clearField(); G.raided = false;
-      n.pos.set(f.x + 9, 0, f.z + 9); n.task = 'wander';
+      n.pos.set(f.x + 9, 0, f.z + 9); pt.prevPos.clear(); n.task = 'wander';
       for (let i = 0; i < 16; i++) G.world.block(n.pos.x + Math.cos(i / 8 * Math.PI) * 2.2, n.pos.z + Math.sin(i / 8 * Math.PI) * 2.2, 0.6);
       s.begin();
       return { out: pt.until(() => n.pos.distanceTo(s.breach) < 6, 30), at: n.pos.toArray().map(Math.round) };

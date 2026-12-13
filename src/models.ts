@@ -1,6 +1,7 @@
+import { animateFace, likeness, newFace, type FaceRig, type FaceState, type Mood } from './face';
 import * as THREE from 'three';
 import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
-import { Body } from './bodies';
+import { Body, skinMaps } from './bodies';
 import { air } from './air';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
@@ -61,6 +62,9 @@ export interface HumanRig {
   shield: THREE.Group;
   /** Centred in the skull. */
   helm: THREE.Group;
+  /** Jaw, lids, eyes, brows, mouth and fingers, and what they are doing (face.ts). animateHuman moves them. */
+  face: FaceRig;
+  mien: FaceState;
 }
 
 /** Low-poly cylinder; `sides` kept small so flat shading reads as facets. */
@@ -93,7 +97,7 @@ let humanSeed = 0;
  * (plain Groups whose rotation means the same thing it did on the old procedural rig: rotation about
  * the character's own axes at the joint), so all animation code keeps poking legL/kneeR/armR/head. */
 
-const PROTOS = ['traveler', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth'] as const;
+const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth'] as const;
 type ProtoName = (typeof PROTOS)[number];
 const protos = new Map<ProtoName, THREE.Object3D>();
 
@@ -113,6 +117,9 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
         const m = o as THREE.SkinnedMesh;
         m.geometry.userData.shared = true;
         m.userData.matName = (m.material as THREE.Material).name;
+        // The one thing with a picture on it: skin (art/makehuman). Everybody made from this model shares it.
+        const map = (m.material as THREE.MeshStandardMaterial).map;
+        if (map && !skinMaps.has(n)) { map.anisotropy = 4; skinMaps.set(n, map); }
       }
     });
     protos.set(n, g.scene);
@@ -182,7 +189,7 @@ export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = fals
   return m;
 }
 
-function prop(name: string, tint: number | THREE.Color = 0xffffff, doubleSide = false, kind: Kind = 'scenery'): THREE.Mesh {
+export function prop(name: string, tint: number | THREE.Color = 0xffffff, doubleSide = false, kind: Kind = 'scenery'): THREE.Mesh {
   const m = new THREE.Mesh(propGeo(name), propMat(tint, doubleSide, kind));
   m.castShadow = true;
   m.receiveShadow = true;
@@ -224,20 +231,30 @@ function charMat(name: string, tint: THREE.Color | number): THREE.Material {
 /* ---------------------------------------------------------------- character distance versions */
 
 interface LodPair { hi: THREE.Mesh; lo: THREE.Mesh }
-interface LodRig { root: THREE.Object3D; pairs: LodPair[]; far: boolean; /** People: the one mesh they are drawn as (bodies.ts), and the parts it is welded from. */ body?: Body; parts: THREE.Mesh[]; model: string; stale: boolean }
+interface LodRig { root: THREE.Object3D; pairs: LodPair[]; far: boolean; /** People: the one mesh they are drawn as (bodies.ts), and the parts it is welded from. */ body?: Body; parts: THREE.Mesh[]; model: string; stale: boolean; /** Metres from the camera. */ d: number }
 const lodRigs = new Set<LodRig>();
 /** Characters further than this from the camera draw their `_lo` parts (with a little hysteresis). */
 const LOD_FAR = 15, LOD_NEAR = 13;
+/** How many people at once get their full version. */
+const FULL_PEOPLE = 6;
+const shownAll = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 /** Parts that have been welded into a whole sit on this layer, which no camera draws. */
 const WELDED = 7;
 
 /** Swap characters between their full and light parts by distance, and weld people into one mesh. Call once a frame before rendering. */
 export function updateLods(cam: THREE.Vector3): void {
+  // In a crowd only the nearest few people are drawn in full: past those, the ones in front hide the rest anyway.
+  const near: number[] = [];
   for (const r of lodRigs) {
     if (!r.root.parent) continue;
     const e = r.root.matrixWorld.elements;
-    const d = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z);
-    const far = r.far ? d > LOD_NEAR : d > LOD_FAR;
+    r.d = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z);
+    if (r.body && r.d < LOD_FAR && shownAll(r.root)) near.push(r.d);
+  }
+  const crowd = near.length > FULL_PEOPLE ? near.sort((a, b) => a - b)[FULL_PEOPLE - 1] : Infinity;
+  for (const r of lodRigs) {
+    if (!r.root.parent) continue;
+    const d = r.d, far = (r.far ? d > LOD_NEAR : d > LOD_FAR) || (!!r.body && d > crowd + (r.far ? 0 : 0.6));
     if (r.body && r.stale) {
       r.stale = false;
       r.body.dress(r.model, r.parts.filter((m) => !m.userData.off).map((m) => ({
@@ -263,11 +280,11 @@ function showPart(m: THREE.Mesh, on: boolean): void {
   if (lo) { lo.visible = on && far; lo.material = m.material; }
 }
 
-interface Drive { proxy: THREE.Object3D; bone: THREE.Bone; rest: THREE.Quaternion; w: THREE.Quaternion; wi: THREE.Quaternion; scale: boolean }
+interface Drive { proxy: THREE.Object3D; bone: THREE.Bone; rest: THREE.Quaternion; w: THREE.Quaternion; wi: THREE.Quaternion; scale: boolean; /** Too small to see from far off. */ fine: boolean }
 const _q = new THREE.Quaternion();
 
 /** Clone a prototype under a fresh root, with proxies wired to its bones. */
-function instance(name: ProtoName, tints: Record<string, number>, map: Record<string, string>, scaleBones: string[] = []) {
+function instance(name: ProtoName, tints: Record<string, number>, map: Record<string, string>, scaleBones: string[] = [], fine: string[] = []) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -294,13 +311,15 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
     lo.visible = false;
     pairs.push({ hi, lo });
   }
+  let mine: LodRig | undefined;
   if (pairs.length) {
-    const person = name === 'traveler' || name === 'tribe_m' || name === 'tribe_f';
+    const person = name.startsWith('traveler') || name === 'tribe_m' || name === 'tribe_f';
     // Lit trim and screens are not a surface like the rest, and stay meshes of their own.
     const parts = person ? Object.values(meshes).filter((m) => BODY_PARTS.includes(m.userData.matName)) : [];
-    const rig: LodRig = { root, pairs, far: false, parts, model: name, stale: true, body: person ? new Body(sharedMats) : undefined };
+    const rig: LodRig = { root, pairs, far: false, parts, model: name, stale: true, d: 0, body: person ? new Body(sharedMats) : undefined };
     for (const m of parts) m.userData.rig = rig;
     lodRigs.add(rig);
+    mine = rig;
   }
   model.updateMatrixWorld(true);
   const drives: Drive[] = [];
@@ -311,12 +330,13 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
     if (!bone) throw new Error('missing bone ' + boneName);
     const w = bone.getWorldQuaternion(new THREE.Quaternion());
     const proxy = new THREE.Group();
-    drives.push({ proxy, bone, rest: bone.quaternion.clone(), w, wi: w.clone().invert(), scale: scaleBones.includes(key) });
+    drives.push({ proxy, bone, rest: bone.quaternion.clone(), w, wi: w.clone().invert(), scale: scaleBones.includes(key), fine: fine.includes(key) });
     bones[key] = bone;
     proxies[key] = proxy;
   }
   const sync = () => {
     for (const d of drives) {
+      if (d.fine && mine?.far) continue;
       _q.copy(d.wi).multiply(d.proxy.quaternion).multiply(d.w);
       d.bone.quaternion.copy(d.rest).multiply(_q);
       if (d.scale) d.bone.scale.copy(d.proxy.scale);
@@ -334,7 +354,7 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
     bones[key].add(g);
     return g;
   };
-  return { root, body, meshes, proxies, mount };
+  return { root, body, meshes, proxies, mount, lod: mine };
 }
 
 /** SkeletonUtils.clone, inlined so loading stays a single dynamic import. */
@@ -365,11 +385,11 @@ function cloneSkinned(source: THREE.Object3D): THREE.Object3D {
  * `pack: false` takes its pack off; `helmet` puts a helmet of that colour on.
  */
 export function makeHuman(o: {
-  skin: number; fur: number; hair: number; traveler?: boolean; beard?: boolean; female?: boolean; scale?: number;
+  skin: number; fur: number; hair: number; traveler?: boolean; /** The traveler in hides instead of the coat. */ hides?: boolean; beard?: boolean; female?: boolean; scale?: number;
   coat?: number; pants?: number; glow?: number; pack?: boolean; helmet?: number;
 }): HumanRig {
   const seed = ++humanSeed * 1.37;
-  const name: ProtoName = o.traveler ? 'traveler' : o.female ? 'tribe_f' : 'tribe_m';
+  const name: ProtoName = o.traveler ? (o.hides ? 'traveler_hide' : 'traveler') : o.female ? 'tribe_f' : 'tribe_m';
   // The rig's L and R are the character's own left and right. The models' bone suffixes are not: characters face +Z, so
   // their right side is -X, which art/build_models.py calls `.L`. Arms and legs swap together, so every gait still
   // swings each arm against the leg on its own side.
@@ -377,12 +397,14 @@ export function makeHuman(o: {
     legL: 'thigh.R', legR: 'thigh.L', kneeL: 'shin.R', kneeR: 'shin.L', footL: 'foot.R', footR: 'foot.L',
     armL: 'upperarm.R', armR: 'upperarm.L', elbowL: 'forearm.R', elbowR: 'forearm.L',
     chest: 'spine', head: 'head', hand: 'hand.L',
+    jaw: 'jaw', nose: 'nose', lidL: 'lid.R', lidR: 'lid.L', eyeL: 'eye.R', eyeR: 'eye.L', browL: 'brow.R', browR: 'brow.L',
+    cornerL: 'corner.R', cornerR: 'corner.L', fingersL: 'fingers.R', fingersR: 'fingers.L', tipsL: 'tips.R', tipsR: 'tips.L',
   };
   const tints: Record<string, number> = { skin: o.skin, hair: o.hair, fur: o.fur || 0x6e4a2e };
   if (o.coat !== undefined) tints.coat = o.coat;
   if (o.pants !== undefined) tints.pants = o.pants;
   if (o.glow !== undefined) tints.glow = o.glow;
-  const inst = instance(name, tints, map, ['chest']);
+  const inst = instance(name, tints, map, ['chest', 'jaw', 'nose', 'browL', 'browR'], FINE);
   if (o.pack === false) for (const n of ['pack', 'packglow', 'roll']) if (inst.meshes[n]) showPart(inst.meshes[n], false);
   if (o.helmet !== undefined) {
     const h = inst.mount('head', new THREE.Vector3(0, 0.13, -0.01));
@@ -395,17 +417,24 @@ export function makeHuman(o: {
   const P = inst.proxies;
   // Held items sit on a grip inside the hand mount, so actions can turn a spear's point forward or a digging stick down.
   const hand = new THREE.Group();
-  inst.mount('hand', new THREE.Vector3(0, -0.075, 0.035)).add(hand);
+  inst.mount('hand', new THREE.Vector3(0.026, -0.09, 0.03)).add(hand);
   const shield = new THREE.Group();
   inst.mount('elbowL', new THREE.Vector3(0, -0.27, 0.02)).add(shield);
   const helm = inst.mount('head', new THREE.Vector3(0, 0.13, -0.01));
   if (o.scale) inst.root.scale.setScalar(o.scale);
   inst.root.userData.female = !!o.female; // whose voice they have (game.ts)
+  inst.root.userData.lod = inst.lod;
+  const face = P as unknown as FaceRig;
+  likeness(face, seed);
   return {
+    face, mien: newFace(seed),
     root: inst.root, body: inst.body, legL: P.legL, legR: P.legR, kneeL: P.kneeL, kneeR: P.kneeR, armL: P.armL, armR: P.armR,
     elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak, hair: inst.meshes.hair, shield, helm,
   };
 }
+
+/** The bones of a face and hands: left alone on people too far off for them to show. */
+const FINE = ['jaw', 'nose', 'lidL', 'lidR', 'eyeL', 'eyeR', 'browL', 'browR', 'cornerL', 'cornerR', 'fingersL', 'fingersR', 'tipsL', 'tipsR'];
 
 /** Wrap a tribe member in a scraped-hide cloak (the hide-worker's lesson). */
 export function addCloak(r: HumanRig, color = 0x8a6a48): void {
@@ -449,6 +478,14 @@ export interface Pose {
   heavy?: number;
   /** 0..1: a low spring aside; `dodgeX` (their own left positive) and `dodgeZ` (forward positive) say which way. */
   dodge?: number; dodgeX?: number; dodgeZ?: number;
+  /** 0..1: speaking, with the hands going and the head moving to the words. */
+  talk?: number;
+  /** 0..1: both hands held out low and open, to show there is nothing in them. */
+  open?: number;
+  /** What they feel, when nothing they are doing says it already. */
+  mood?: Mood;
+  /** What they are looking at, in the world. */
+  lookAt?: THREE.Vector3 | null;
 }
 export const CROUCH_DROP = 0.42;
 
@@ -463,7 +500,7 @@ interface Tg {
 type Part = Partial<Tg>;
 const LEG_KEYS = new Set<keyof Tg>(['legL', 'legR', 'kneeL', 'kneeR', 'drop', 'footL', 'footR', 'lean']);
 
-interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number; swingP: number; swingW: number; /** 1 as a new act takes over from another, fading: the joints move across instead of snapping. */ settle: number }
+interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number; swingP: number; swingW: number; /** 1 as a new act takes over from another, fading: the joints move across instead of snapping. */ settle: number; /** How far through a throw or thrust it was last frame. */ shot: number; /** 0..1: how far the head has turned to what they are looking at. */ seeing: number }
 const animStates = new WeakMap<HumanRig, AnimState>();
 
 const TAU = Math.PI * 2;
@@ -906,7 +943,7 @@ function blend(tg: Tg, part: Part, w: number, wLegs: number): void {
 export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, work = 0, pose: Pose = {}): void {
   let s = animStates.get(r);
   if (!s) {
-    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0, swingP: 0, swingW: 0, settle: 0 };
+    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0, swingP: 0, swingW: 0, settle: 0, shot: 0, seeing: 0 };
     animStates.set(r, s);
   }
   const kSoft = 1 - Math.exp(-dt * 30);
@@ -996,10 +1033,27 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
     blend(tg, { armL: -1.5, armR: -1.4, elbowL: -1.8, elbowR: -1.85, armLz: -0.3, armRz: 0.3, chest: -0.22, headX: -0.18 }, fear, 0);
   }
 
+  const talk = pose.talk ?? 0, open = pose.open ?? 0;
+  if (talk > 0.001) {
+    // Slow swells with a quicker beat inside them, each person at their own pace; one hand leads, then the other.
+    const w = performance.now() / 1000 * (0.9 + (r.seed % 1) * 0.25) + r.seed * 3;
+    const lead = 0.5 + 0.5 * Math.sin(w * 0.9), beat = Math.sin(w * 4.1) * Math.sin(w * 1.3), up = 0.55 + 0.45 * Math.sin(w * 1.7);
+    blend(tg, {
+      armR: -0.2 - 0.5 * lead * up, elbowR: -0.7 - 0.75 * lead * up - 0.16 * beat, armRz: -0.12 * lead,
+      armL: -0.2 - 0.5 * (1 - lead) * up, elbowL: -0.7 - 0.75 * (1 - lead) * up + 0.16 * beat, armLz: 0.12 * (1 - lead),
+      headX: 0.02 + 0.09 * beat, chest: 0.05 + 0.04 * up, chestY: 0.12 * Math.sin(w * 0.9),
+    }, talk * (1 - kneel) * (1 - fear), 0);
+  }
+  if (open > 0.001) blend(tg, { armL: -0.95, armR: -0.95, elbowL: -0.35, elbowR: -0.35, armLz: 0.28, armRz: -0.28, headX: -0.25 }, open, 0);
+
   const guard = pose.guard ?? 0;
   if (guard > 0.001) blend(tg, guardPart(!!r.hand.userData.blade), guard, guard * (1 - a));
 
   // ---- one-shots, over everything
+  // Broken off half way (struck, or springing aside): ease out of it.
+  const shotP = pose.throwP ?? pose.stabP;
+  if (shotP === undefined && s.shot > 0 && s.shot < 0.9) s.settle = 1;
+  s.shot = shotP ?? 0;
   const still = (1 - a) * (1 - air);
   if (pose.throwP !== undefined) blend(tg, throwPart(pose.throwP), sm(pose.throwP / 0.16), still * sm(pose.throwP / 0.16));
   if (pose.stabP !== undefined) blend(tg, stabPart(pose.stabP, pose.heavy), sm(pose.stabP / 0.16), still * sm(pose.stabP / 0.16));
@@ -1029,9 +1083,11 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   // it, so a settled run drives the joints exactly (getting into and out of the run is smoothed by s.run and s.amt).
   s.settle *= Math.exp(-dt * 7);
   const k = lerp(kSoft * (1 - 0.72 * s.settle), 1, R * (1 - s.actW));
-  const ease = (o: THREE.Object3D, v: number) => { o.rotation.x += (v - o.rotation.x) * k; };
+  // Muscles have a top speed. Without one, a blow begun in mid-stride puts the arm somewhere else in a single frame.
+  const fast = shotP !== undefined || pose.swingP !== undefined || pose.jabP !== undefined ? dt : Infinity;
+  const ease = (o: THREE.Object3D, v: number, top = 20) => { const most = top * fast; o.rotation.x += Math.max(-most, Math.min(most, (v - o.rotation.x) * k)); };
   ease(r.legL, tg.legL); ease(r.legR, tg.legR); ease(r.kneeL, tg.kneeL); ease(r.kneeR, tg.kneeR);
-  ease(r.armL, tg.armL); ease(r.armR, tg.armR); ease(r.elbowL, tg.elbowL); ease(r.elbowR, tg.elbowR);
+  ease(r.armL, tg.armL, 14); ease(r.armR, tg.armR, 14); ease(r.elbowL, tg.elbowL); ease(r.elbowR, tg.elbowR);
   ease(r.chest, tg.chest); ease(r.head, tg.headX); ease(r.footL, tg.footL); ease(r.footR, tg.footR);
   r.body.rotation.x += (tg.lean - r.body.rotation.x) * k;
   r.armL.rotation.z += (tg.armLz - r.armL.rotation.z) * k;
@@ -1059,7 +1115,35 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   r.chest.scale.y = 1 + Math.sin(now * (1.6 + tired * 4) + r.seed) * (0.012 * (1 - a) + 0.03 * tired);
   const look = (Math.sin(now * 0.37 + r.seed) * 0.35 + Math.sin(now * 0.11 + r.seed * 2) * 0.25) * (1 - a) * (1 - s.actW);
   s.look += (look - s.look) * Math.min(1, dt * 3);
-  r.head.rotation.y = s.look - r.chest.rotation.y * 0.85;
+  let turn = s.look - r.chest.rotation.y * 0.85;
+  const f = r.mien;
+  if (pose.lookAt) {
+    // The head does most of it and the eyes the rest.
+    const e = r.root.matrixWorld.elements, sc = r.root.scale.y || 1;
+    const dx = pose.lookAt.x - e[12], dz = pose.lookAt.z - e[14], d = Math.hypot(dx, dz) || 1;
+    const yaw = wrapPi(Math.atan2(dx, dz) - Math.atan2(e[8], e[10])), eye = r.helm.matrixWorld.elements[13] || e[13] + 1.78 * sc;
+    const pitch = -Math.atan2(pose.lookAt.y - eye, d), seen = Math.abs(yaw) < 1.7 ? 1 : 0;
+    s.seeing += (seen - s.seeing) * (1 - Math.exp(-dt * 5));
+    const want = Math.max(-0.95, Math.min(0.95, yaw)) * 0.8 - r.chest.rotation.y;
+    turn = lerp(turn, want, s.seeing);
+    // Yaw past what the neck gives, and whatever the head's own nod leaves over.
+    const nod = r.body.rotation.x + r.chest.rotation.x + r.head.rotation.x;
+    f.gaze = seen ? { yaw: yaw - (r.head.rotation.y + r.chest.rotation.y), pitch: pitch - nod } : null;
+  } else { f.gaze = null; s.seeing *= Math.exp(-dt * 5); if (s.seeing > 0.01) turn = lerp(turn, r.head.rotation.y, s.seeing); }
+  // A neck has a speed limit, however suddenly there is something to look at.
+  const step = (turn - r.head.rotation.y) * (1 - Math.exp(-dt * 14)), most = 7 * dt;
+  r.head.rotation.y += Math.max(-most, Math.min(most, step));
+
+  if ((r.root.userData.lod as LodRig | undefined)?.far) return;
+  const blow = shotP !== undefined || pose.swingP !== undefined || pose.jabP !== undefined;
+  f.mood = hit > 0.15 || blow || dodge > 0.1 ? 'strain' : fear > 0.3 ? 'afraid' : pose.mood ?? (guard > 0.4 ? 'angry' : kneel > 0.4 ? 'awe' : tired > 0.5 ? 'sad' : 'calm');
+  // A hand closes on what it holds, and on nothing when there is a fight on.
+  const holds = r.hand.children.some((c) => c.visible), fight = Math.max(guard, hit, blow ? 1 : 0, R * 0.75);
+  const busy = s.actW * (s.act === 'orate' ? 0 : 0.6);
+  const free = 1 - Math.max(open, talk * 0.85);
+  f.gripR = holds ? 0.92 : Math.max(fight, busy) * free;
+  f.gripL = r.shield.children.length ? 1 : Math.max(fight, busy) * free;
+  animateFace(r.face, f, dt, talk, tired);
 }
 
 /* ---------------------------------------------------------------- deer gait */
@@ -1157,9 +1241,9 @@ const _ax = new THREE.Vector3(1, 0, 0), _az = new THREE.Vector3(0, 0, 1), _qa = 
  * A grey wolf (about 0.8 m at the shoulder) or a sabre-tooth cat (heavier, about 1.1 m, short tail, long fangs),
  * both facing +z (art/build_models.py build_predator), jointed alike so one gait drives either.
  */
-export function makePredator(rng: () => number, kind: PredatorKind): PredatorRig {
+export function makePredator(rng: () => number, kind: PredatorKind, black = false): PredatorRig {
   const wolf = kind === 'wolf';
-  const tint = wolf ? [0xffffff, 0xe4e2de, 0xf0e8dc][Math.floor(rng() * 3)] : 0xffffff;
+  const tint = wolf ? (black ? 0x6a625c : [0xffffff, 0xe4e2de, 0xf0e8dc][Math.floor(rng() * 3)]) : 0xffffff;
   const inst = instance(wolf ? 'wolf' : 'sabrecat', { [kind]: tint }, {
     fl: 'frontUpper.L', fr: 'frontUpper.R', bl: 'backUpper.L', br: 'backUpper.R',
     flL: 'frontLower.L', frL: 'frontLower.R', blL: 'backLower.L', brL: 'backLower.R',
@@ -1176,7 +1260,7 @@ export function makePredator(rng: () => number, kind: PredatorKind): PredatorRig
     P.tail.quaternion.setFromAxisAngle(_ax, tail.rotation.x).multiply(_qa.setFromAxisAngle(_az, tail.rotation.z)).multiply(_qb.setFromAxisAngle(_ax, -rest));
     base(force);
   };
-  inst.root.scale.setScalar(wolf ? 0.95 + rng() * 0.15 : 1.05);
+  inst.root.scale.setScalar(wolf ? (black ? 1.22 : 0.95 + rng() * 0.15) : 1.05);
   const eyes = [inst.meshes.peyes];
   return { root: inst.root, body: inst.body, legs: [P.fl, P.fr, P.bl, P.br], lows: [P.flL, P.frL, P.blL, P.brL], neck: P.neck, jaw: P.jaw, tail, eyes, kind };
 }
@@ -1245,22 +1329,23 @@ export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'she
 export function makeItem(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
   if (kind === 'stick') {
-    const s = mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 5), 0x7a5434);
+    const s = mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.9, 7), 0x7a5434);
     s.rotation.x = Math.PI / 2;
     s.position.z = 0.25;
     g.add(s);
   } else if (kind === 'spear') {
-    const shaft = mesh(new THREE.CylinderGeometry(0.035, 0.04, 2.2, 5), 0x8a6239);
+    const shaft = mesh(new THREE.CylinderGeometry(0.0155, 0.019, 2.2, 8), 0x8a6239);
     shaft.position.y = 0.4;
     g.add(shaft);
-    const tip = mesh(new THREE.ConeGeometry(0.08, 0.3, 4), 0x384152);
-    tip.position.y = 1.65;
+    const tip = mesh(new THREE.ConeGeometry(0.048, 0.22, 4), 0x384152);
+    tip.scale.z = 0.45; // a flint blade is flat
+    tip.position.y = 1.6;
     g.add(tip);
   } else if (kind === 'digstick') {
-    const s = mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.5, 5), 0x7a5434);
+    const s = mesh(new THREE.CylinderGeometry(0.019, 0.023, 1.5, 7), 0x7a5434);
     s.position.y = 0.2;
     g.add(s);
-    const tip = mesh(new THREE.ConeGeometry(0.05, 0.25, 4), 0x384152);
+    const tip = mesh(new THREE.ConeGeometry(0.034, 0.22, 4), 0x384152);
     tip.rotation.x = Math.PI;
     tip.position.y = -0.65;
     g.add(tip);

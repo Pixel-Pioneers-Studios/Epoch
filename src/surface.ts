@@ -9,7 +9,7 @@ import { detail, LAYER, SLOPE } from './textures';
  * and relief from textures.ts, the way its kind of surface takes light (a sheen on wet stone and hair, light glowing
  * through leaves and the edges of ears), snow on top in an ice age, and the haze of air.ts over all of it.
  *
- * No model has texture coordinates, and none needs them: the pattern is projected along the three axes and blended
+ * Only skin has texture coordinates (see `uSkin`); nothing else needs them: the pattern is projected along the three axes and blended
  * where they meet. Static things are projected in world space; anything that moves carries its pattern in the space it
  * was modelled in, so a hide does not swim as the deer runs.
  */
@@ -32,8 +32,8 @@ interface Spec {
   along?: boolean;
 }
 const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body'>, Spec> = {
-  skin: { layer: 'skin', scale: 6, bump: 0.15, tone: 0.75, spec: 0.22, gloss: 14, wrap: [0.34, 0.14, 0.08] },
-  hair: { layer: 'fur', scale: 5.5, bump: 1.1, tone: 1, spec: 0.05, gloss: 14, wrap: [0.15, 0.12, 0.1] },
+  skin: { layer: 'skin', scale: 6, bump: 0.15, tone: 0.75, spec: 0.22, gloss: 14, wrap: [0.2, 0.11, 0.08] },
+  hair: { layer: 'fur', scale: 5.5, bump: 1.1, tone: 1, spec: 0.13, gloss: 22, wrap: [0.15, 0.12, 0.1] },
   fur: { layer: 'fur', scale: 2.6, bump: 1, tone: 1, spec: 0.04, gloss: 8, wrap: [0.2, 0.18, 0.15] },
   pelt: { layer: 'fur', scale: 2.4, bump: 0.7, tone: 0.9, spec: 0.07, gloss: 10, wrap: [0.18, 0.16, 0.14], along: true },
   hide: { layer: 'skin', scale: 2.2, bump: 0.6, tone: 1, spec: 0.09, gloss: 12, wrap: [0.1, 0.08, 0.06] },
@@ -126,14 +126,19 @@ const SCENERY_GLSL = /* glsl */ `
   float hiC = max(col.r, max(col.g, col.b)) + 1e-4, sat = 1.0 - min(col.r, min(col.g, col.b)) / hiC;
   float leafy = smoothstep(0.03, 0.14, (col.g - max(col.r, col.b)) / hiC);
   float layer, sc, bump;
-  if (leafy > 0.5) { layer = ${f(LAYER.leaf)}; sc = 0.62; bump = 0.85; sThrough = 0.42; sSpec = 0.05; sGloss = 12.0; }
+  bool foliage = leafy > 0.5;
+  if (foliage) {
+    // A conifer's green leans to blue (art/build_props.py paints it so): needles, not leaves.
+    bool needles = col.b > col.g * 0.38;
+    layer = needles ? ${f(LAYER.turf)} : ${f(LAYER.leaf)}; sc = needles ? 1.15 : 0.95; bump = 0.7; sThrough = 0.5; sSpec = 0.05; sGloss = 12.0;
+  }
   else if (sat < 0.42) { layer = ${f(LAYER.rock)}; sc = 0.3; bump = 1.1; sSpec = 0.05; sGloss = 10.0; }
   else if (sat > 0.79) { layer = ${f(LAYER.bark)}; sc = 0.75; bump = 1.2; }
   else { layer = ${f(LAYER.soil)}; sc = 0.5; bump = 0.8; }
   vec3 ax = axes(Ng);
   Tex t = triTex(P * sc, ax, layer);
   float tone = t.tone, cut = 1.0;
-  if (layer == ${f(LAYER.leaf)}) {
+  if (foliage) {
     // Leaves grow in sprays: the same pattern again, several times larger, breaks a round crown into clumps that catch
     // the light apart. It still shows from far off, when the single leaves have blurred together.
     Tex big = triTex(P * 0.13 + 0.4, ax, layer);
@@ -196,7 +201,8 @@ float inTheWay(vec3 p) {
   float l = length(ab), s = dot(ap, ab) / l;
   if (s > l - 0.35) return 0.0;
   float off = length(ap - ab / l * max(s, 0.0));
-  return 1.02 * uYou.w * (1.0 - smoothstep(0.95, 1.45, off)) * (1.0 - smoothstep(l - 0.75, l - 0.35, s));
+  float wide = uYou.w > 1.5 ? 4.5 : 1.0; // talking: the camera is close, and one branch beside the line fills the picture
+  return 1.02 * min(uYou.w, 1.0) * (1.0 - smoothstep(0.95 * wide, 1.45 * wide, off)) * (1.0 - smoothstep(l - 0.75, l - 0.35, s));
 }
 `;
 
@@ -210,6 +216,9 @@ const specGlsl = (s: Spec, through = 0) => /* glsl */ `
   sWrap = vec3(${s.wrap.map(f).join(', ')});
 `;
 
+/** An average patch of the skin textures, linear: the same number as in art/build_people.py. */
+const SKIN_MID = 0.5;
+
 /** The same for a whole person: every part's numbers in a table, looked up by the part this pixel belongs to. */
 const BODY_GLSL = (() => {
   const all = BODY_PARTS.map((n) => SPECS[SKINS[n]]), N = all.length;
@@ -219,6 +228,8 @@ const vec4 BODY_A[${N}] = vec4[${N}](${all.map((s) => `vec4(${[LAYER[s.layer], s
 const vec2 BODY_B[${N}] = vec2[${N}](${all.map((s) => `vec2(${f(s.spec)}, ${f(s.gloss)})`).join(', ')});
 const vec3 BODY_W[${N}] = vec3[${N}](${all.map((s) => `vec3(${s.wrap.map(f).join(', ')})`).join(', ')});
 flat varying float vPart;
+varying vec2 vSkinUv;
+uniform sampler2D uSkin;
 `,
     use: /* glsl */ `
   int part = int(vPart + 0.5);
@@ -227,6 +238,14 @@ flat varying float vPart;
   float bump = A.z, tone = mix(1.0, t.tone, A.w);
   sSpec = BODY_B[part].x * (0.4 + 0.9 * t.h); sGloss = BODY_B[part].y;
   sWrap = BODY_W[part];
+  // Skin has a picture of its own: pores, lips, creases, a little blood under the surface. It is evened out round ${f(SKIN_MID)}, so it
+  // shades whatever tone this person has. Read outside the branch, or its mip levels would break along the edge of a part.
+  vec3 pic = texture(uSkin, vSkinUv).rgb;
+  if (part == 0) {
+    diffuseColor.rgb *= pic / ${f(SKIN_MID)};
+    // Lips are smoother and wetter than cheeks.
+    sSpec *= 1.0 + 1.2 * smoothstep(1.25, 1.7, pic.r / max(pic.g, 0.02));
+  }
 `,
   };
 })();
@@ -235,14 +254,14 @@ flat varying float vPart;
 export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', moves = false): T {
   m.onBeforeCompile = (sh) => {
     airUniforms(sh);
-    if (kind === 'body') sh.uniforms.uTint = { value: m.userData.tints };
+    if (kind === 'body') { sh.uniforms.uTint = { value: m.userData.tints }; sh.uniforms.uSkin = { value: m.userData.skin }; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vP; varying vec3 vNg; varying vec3 vWorldP; varying float vSnowUp;
         ${kind === 'ground' ? 'attribute vec3 ground; varying vec3 vGround;' : ''}
-        ${kind === 'body' ? `attribute float part; flat varying float vPart; uniform vec3 uTint[${BODY_PARTS.length}];` : ''}`)
+        ${kind === 'body' ? `attribute float part; attribute vec2 skinUv; flat varying float vPart; varying vec2 vSkinUv; uniform vec3 uTint[${BODY_PARTS.length}];` : ''}`)
       .replace('#include <color_vertex>', `#include <color_vertex>
-        ${kind === 'body' ? 'vPart = part; vColor.rgb *= uTint[int(part + 0.5)];' : ''}`)
+        ${kind === 'body' ? 'vPart = part; vSkinUv = skinUv; vColor.rgb *= uTint[int(part + 0.5)];' : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         {
           vec4 sp = vec4(transformed, 1.0);
@@ -278,9 +297,9 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
           // Trunks, crowns and eaves between the camera and you are cut away. Their shadows stay.
           if (layer != ${f(LAYER.rock)} && inTheWay(vWorldP) > speckle(gl_FragCoord.xy)) discard;
           // Leaves thin out toward the edge of a crown, so it ends in leaves and not in a smooth curve.
-          if (layer == ${f(LAYER.leaf)}) {
+          if (foliage) {
             float facing = abs(dot(normalize(vViewPosition), normal)), near = 1.0 - smoothstep(60.0, 110.0, vViewPosition.z);
-            if (cut < -facing * 1.6 * near - (1.0 - near)) discard;
+            if (cut < -(0.1 + facing * 0.85) * near - (1.0 - near)) discard;
           }` : ''}
           diffuseColor.rgb = mix(diffuseColor.rgb * tone, vec3(0.86, 0.9, 0.95), snow);
           bump *= 1.0 - 0.75 * snow;

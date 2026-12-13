@@ -18,6 +18,8 @@ export interface Settings {
   volume: number;
   sounds: number;
   music: number;
+  /** `quiet`: bars, goals and belongings show when they change (or on Tab). `full`: always. */
+  hud: 'quiet' | 'full';
   showControls: boolean;
   showLabels: boolean;
   showCompass: boolean;
@@ -25,7 +27,7 @@ export interface Settings {
 
 export const DEFAULTS: Settings = {
   sensitivity: 1, invertY: false, fov: 55, shake: true, resolution: 2, shadows: 'high', effects: 'high', autosave: 5,
-  volume: 0.8, sounds: 1, music: 0.8, showControls: true, showLabels: true, showCompass: true,
+  volume: 0.8, sounds: 1, music: 0.8, hud: 'quiet', showControls: true, showLabels: true, showCompass: true,
 };
 
 const KEY = 'epoch.settings';

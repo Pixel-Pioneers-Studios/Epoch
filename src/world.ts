@@ -64,6 +64,12 @@ export function groundColor(x: number, z: number, y: number, c: THREE.Color, kin
 
 const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70, ore: 90, bogiron: 100 };
 
+/** One plant or rock of the wilds in its tile's merged mesh: its vertices, its indices, and its full model while you are near. */
+interface Wild {
+  x: number; z: number; from: number; n: number; ix: number; nx: number;
+  kind?: string; mat?: THREE.Matrix4; col?: THREE.Color; full?: THREE.Mesh; was?: Uint32Array | Uint16Array; gone?: boolean;
+}
+
 export class World {
   colliders: Collider[] = [];
   trees: THREE.Vector3[] = [];
@@ -137,7 +143,38 @@ export class World {
   }
   private scenery: THREE.Object3D[] = [];
   /** The merged wilds, and which vertices belong to the plant or rock at (x, z). */
-  private wilds: { geo: THREE.BufferGeometry; parts: { x: number; z: number; from: number; n: number }[] }[] = [];
+  private wilds: { geo: THREE.BufferGeometry; parts: Wild[] }[] = [];
+  private wildsT = 0;
+
+  /** Trees and bushes of the wilds close to the camera get their full models; the merged light ones fold away meanwhile. */
+  nearWilds(dt: number, cam: THREE.Vector3): void {
+    if ((this.wildsT -= dt) > 0) return;
+    this.wildsT = 0.2;
+    for (const w of this.wilds) {
+      const bs = w.geo.boundingSphere ?? (w.geo.computeBoundingSphere(), w.geo.boundingSphere!);
+      const reach = Math.hypot(bs.center.x - cam.x, bs.center.z - cam.z) < bs.radius + 40;
+      const ix = w.geo.index!;
+      for (const q of w.parts) {
+        if (!q.kind || q.gone) continue;
+        const d = reach ? Math.hypot(q.x - cam.x, q.z - cam.z) : 1e9, r = q.kind.startsWith('bush') ? 17 : 27;
+        if (!q.full && d < r) {
+          const m = M.prop(q.kind.replace('_lo', '_hi'), q.col);
+          m.matrixAutoUpdate = false;
+          m.matrix.copy(q.mat!);
+          this.scene.add(m);
+          q.full = m;
+          q.was ??= (ix.array as Uint32Array).slice(q.ix, q.ix + q.nx);
+          (ix.array as Uint32Array).fill(q.from, q.ix, q.ix + q.nx);
+        } else if (q.full && d > r + 3) {
+          q.full.removeFromParent();
+          q.full = undefined;
+          (ix.array as Uint32Array).set(q.was!, q.ix);
+        } else continue;
+        ix.addUpdateRange(q.ix, q.nx);
+        ix.needsUpdate = true;
+      }
+    }
+  }
 
   /** Clear the trees, rocks and bushes off a place that something big is about to stand on. */
   clearLand(x: number, z: number, r: number): void {
@@ -147,6 +184,8 @@ export class World {
       const pos = w.geo.attributes.position as THREE.BufferAttribute;
       for (const q of w.parts) {
         if (Math.hypot(q.x - x, q.z - z) > r) continue;
+        q.gone = true;
+        q.full?.removeFromParent();
         for (let i = q.from; i < q.from + q.n; i++) pos.setXYZ(i, q.x, -50, q.z); // folded to nothing, out of sight
         pos.needsUpdate = true;
       }
@@ -380,7 +419,7 @@ export class World {
         const g = base.clone().applyMatrix4(m);
         const col = g.attributes.color as THREE.BufferAttribute, c = k.cols[i];
         for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * c.r, col.getY(j) * c.g, col.getZ(j) * c.b);
-        g.userData.at = [p.x, p.z];
+        g.userData = { at: [p.x, p.z], ...(/^(pine|broad|bush)/.test(name) && { kind: name, mat: m, col: c }) }; // its own: a clone shares the original's
         (isGrass ? t.grass : t.solid).push(g);
       });
     }
@@ -390,8 +429,8 @@ export class World {
       for (const [list, shadow] of [[t.solid, true], [t.grass, false]] as const) {
         if (!list.length) continue;
         const merged = mergeGeometries(list);
-        let from = 0;
-        const parts = list.map((g) => { const n = g.attributes.position.count, [x, z] = g.userData.at as [number, number]; from += n; return { x, z, from: from - n, n }; });
+        let from = 0, ix = 0;
+        const parts = list.map((g): Wild => { const n = g.attributes.position.count, nx = g.index!.count, [x, z] = g.userData.at as [number, number], { kind, mat: at, col } = g.userData; from += n; ix += nx; return { x, z, from: from - n, n, ix: ix - nx, nx, kind, mat: at, col }; });
         this.wilds.push({ geo: merged, parts });
         list.forEach((g) => g.dispose());
         const m = new THREE.Mesh(merged, shadow ? mat : grassMat);

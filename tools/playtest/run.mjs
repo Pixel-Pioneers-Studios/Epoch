@@ -163,6 +163,12 @@ async function runScenario(sc) {
       const { data } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
       save(name, data, caption);
     },
+    /** The page as it stands, whatever is drawing it (the intro has its own screen). */
+    grab: async (name, caption) => {
+      await evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      const { data } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
+      save(name, data, caption);
+    },
     /** A filmstrip grid (see Playtest.filmstrip). */
     film: async (name, caption, opts) => {
       const url = await evaluate(`window.playtest.filmstrip(${JSON.stringify(opts)})`);

@@ -1,12 +1,11 @@
-"""Builds Epoch's character models in Blender and exports rigged GLBs.
+"""Builds Epoch's animals in Blender and exports rigged GLBs; also the toolkit the other art scripts share.
+(People are made by build_people.py.)
 
     blender -b --factory-startup -P art/build_models.py -- public/models [preview_dir]
 
-Bodies are sculpted from metaballs (so joints blend like clay), converted to meshes, decimated,
-and dressed with clothing/hair "shells" (inflated copies of body parts cut by planes). Everything is
-skinned to a simple armature with distance-based weights, and ambient occlusion plus paint
-(lips, blush, deer markings) is baked into vertex colours. Materials are named so the game can tint
-them per character (skin / hair / fur / cloak).
+Bodies are sculpted from metaballs (so joints blend like clay), converted to meshes and decimated. Everything is
+skinned to a simple armature with distance-based weights, and ambient occlusion plus paint (markings) is baked into
+vertex colours. Materials are named so the game can tint them.
 
 Blender axes: Z up, characters face -Y. glTF export turns that into three.js Y up, facing +Z.
 Bone suffix L = -X side, R = +X side. Characters face +Z in the game, so for people that is the mirror of their own
@@ -160,17 +159,23 @@ def cut(ob, co, no, ragged=0.0, freq=18.0, seed=0.0, radius=None):
     return ob
 
 
-def displace(ob, amp, freq, stretch=(1, 1, 1), seed=0.0, mask=None):
-    """Push vertices along their normals by noise (hair clumps, fur, lumps)."""
+def push(ob, amount):
+    """Move every vertex along its normal by amount(co, normal). Normals are read once: reading them between moves makes
+    Blender work them all out again each time."""
     me = ob.data
     me.update()
-    s = Vector(stretch)
-    for v in me.vertices:
-        if mask and not mask(v.co):
-            continue
-        p = Vector((v.co.x * freq * s.x, v.co.y * freq * s.y, v.co.z * freq * s.z)) + Vector((seed, 0, seed))
-        v.co += v.normal * noise.noise(p) * amp
+    move = [(v.co.copy(), v.normal.copy()) for v in me.vertices]
+    out = []
+    for co, n in move:
+        out.extend(co + n * amount(co, n))
+    me.vertices.foreach_set("co", out)
     me.update()
+
+
+def displace(ob, amp, freq, stretch=(1, 1, 1), seed=0.0, mask=None):
+    """Push vertices along their normals by noise (hair clumps, fur, lumps)."""
+    s, o = Vector(stretch) * freq, Vector((seed, 0, seed))
+    push(ob, lambda co, n: 0.0 if mask and not mask(co) else noise.noise(co * s + o) * amp)
 
 
 def mesh_from(verts, faces, name):
@@ -342,7 +347,7 @@ def armature(bones):
     return ob
 
 
-ARM_BONES = ("upperarm.", "forearm.", "hand.")
+ARM_BONES = ("upperarm.", "forearm.", "hand.", "fingers.", "tips.")
 
 
 def seg_dist(p, a, b):
@@ -462,7 +467,7 @@ def add_lods(ratio=0.2, floor=300):
             continue
         arm = next((m for m in ob.modifiers if m.type == "ARMATURE"), None)
         n = len(ob.data.polygons)
-        if not arm or n < floor * 2:
+        if not arm or n < floor * 2 or ob.name + "_lo" in bpy.data.objects:
             continue
         lo = ob.copy()
         lo.data = ob.data.copy()
@@ -533,7 +538,7 @@ def human_joints(f):
     s = 0.17 if f else 0.19        # shoulder joint
     h = 0.105 if f else 0.1        # hip joint
     return dict(
-        sh=(s, 0.015, 1.455), el=(s + 0.04, 0.035, 1.18), wr=(s + 0.065, 0.0, 0.95), hand=(s + 0.07, -0.01, 0.84),
+        sh=(s, 0.015, 1.500), el=(s + 0.04, 0.035, 1.200), wr=(s + 0.065, 0.0, 0.95), hand=(s + 0.07, -0.01, 0.84),
         hip=(h, 0.0, 0.93), kn=(h + 0.005, -0.012, 0.52), an=(h + 0.01, 0.02, 0.095), toe=(h + 0.015, -0.13, 0.02),
     )
 
@@ -642,15 +647,6 @@ def extremities(S, f, hands=True, feet=True):
             S.ell((ax, ay + 0.02, 0.07), (0.04, 0.045, 0.05))                             # heel
 
 
-def body_sculpt(f, tribe, inflate=0.0):
-    S = Sculpt(inflate)
-    torso(S, f)
-    neck_head(S, f, tribe)
-    limbs(S, f)
-    extremities(S, f)
-    return S
-
-
 def build_body(f, tribe, res=0.0075):
     """The body as two metaball surfaces, core (torso, head, legs) and arms, unioned into one mesh.
 
@@ -693,30 +689,6 @@ def build_body(f, tribe, res=0.0075):
     return body
 
 
-def face_paint(skin_k=1.0, tribe=False):
-    lips = (0.78, 0.55, 0.52)
-
-    def fn(co, n):
-        c = Vector((1, 1, 1))
-        if co.z > 1.66:
-            # lips, cheek blush, nose tip, a slightly darker brow
-            d = (co - Vector((0, -0.11, 1.712))).length
-            if d < 0.03:
-                t = 1 - d / 0.03
-                c = c.lerp(Vector(lips), min(1, t * 1.6))
-            for s in (-1, 1):
-                d = (co - Vector((s * 0.06, -0.085, 1.74))).length
-                if d < 0.04:
-                    c = c.lerp(Vector((1.0, 0.8, 0.78)), (1 - d / 0.04) * 0.5)
-            d = (co - Vector((0, -0.135, 1.75))).length
-            if d < 0.025:
-                c = c.lerp(Vector((1.0, 0.8, 0.78)), (1 - d / 0.025) * 0.45)
-        if co.z < 0.012:
-            c *= 0.75                                                                     # soles
-        return tuple(c)
-    return fn
-
-
 def eyes(f):
     out = []
     for s in (-1, 1):
@@ -746,189 +718,6 @@ def shell(parts, inflate, name, res=0.012):
     return S.build("mb_" + name, res=res)
 
 
-def build_tribe(f):
-    reset()
-    bones = human_bones(f)
-    J = human_joints(f)
-    arm = armature(bones)
-    tag = "f" if f else "m"
-
-    body = build_body(f, True)
-    decimate(body, 9000)
-    smooth(body, 1, 0.3)
-    paint(body, face_paint(tribe=True))
-    set_mat(body, material("skin", srgb(0xb07a52)))
-
-    parts = [body]
-    eye_obs = eyes(f)
-    for e in eye_obs:
-        set_mat(e, material("eye", (1, 1, 1)))
-    br = brows(f)
-    for b in br:
-        set_mat(b, material("hair", srgb(0x2a1e16)))
-        paint(b, lambda co, n: (1, 1, 1))
-
-    # --- hair: shaggy mop
-    def hair_parts(S):
-        S.ell((0, 0.02, 1.8), (0.112, 0.125, 0.128))
-        S.ell((0, 0.06, 1.74), (0.1, 0.08, 0.1))
-        rnd = random.Random(3 if f else 4)
-        for i in range(26):
-            a = rnd.uniform(0, math.tau)
-            el = rnd.uniform(-0.2, 1.2)
-            d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
-            p = Vector((0, 0.02, 1.79)) + Vector((d.x * 0.11, d.y * 0.12, d.z * 0.12))
-            S.ell(p, (0.035, 0.035, 0.045))
-        if f:
-            S.ell((0, 0.075, 1.6), (0.105, 0.065, 0.17))                                # long back
-            for s in (-1, 1):
-                S.seg((s * 0.07, 0.05, 1.75), (s * 0.12, 0.06, 1.5), 0.04, extend=0.01)   # side locks
-        else:
-            S.ell((0, 0.075, 1.68), (0.1, 0.06, 0.09))
-    hair = shell([hair_parts], 0.0, "hair", res=0.009)
-    cut(hair, (0, -0.07, 1.815), (0, -0.82, -0.57), ragged=0.012, freq=40, seed=1)      # hairline
-    for s in (-1, 1):                                                                    # clear the face sides
-        cut(hair, (s * 0.06, -0.085, 1.76), (s * 0.25, -1, -0.15), ragged=0.008, freq=50, seed=s)
-    if not f:
-        cut(hair, (0, 0.0, 1.6), (0, 0, -1), ragged=0.015, freq=30, seed=5)
-    else:
-        cut(hair, (0, 0.0, 1.36), (0, 0, -1), ragged=0.02, freq=30, seed=5)
-    displace(hair, 0.018, 22, stretch=(1.6, 1.6, 0.35), seed=2)
-    decimate(hair, 3500)
-    smooth(hair)
-    paint(hair, lambda co, n: tuple(Vector((1, 1, 1)) * (0.85 + 0.3 * max(0, noise.noise(co * 60)))))
-    set_mat(hair, material("hair", srgb(0x2a1e16)))
-    parts.append(hair)
-
-    beard = None
-    if not f:
-        S = Sculpt()
-        S.ell((0, -0.045, 1.695), (0.085, 0.07, 0.06))
-        S.ell((0, -0.085, 1.665), (0.05, 0.04, 0.05))
-        for s in (-1, 1):
-            S.seg((s * 0.088, -0.0, 1.76), (s * 0.06, -0.07, 1.7), 0.022)
-        S.ell((0, -0.112, 1.728), (0.04, 0.012, 0.012))                                   # moustache
-        beard = S.build("mb_beard", res=0.006)
-        cut(beard, (0, -0.104, 1.708), (0, -0.4, 0.15), ragged=0.0)                       # open the mouth
-        cut(beard, (0, -0.12, 1.736), (0, 0, 1), ragged=0.004, freq=60)
-        cut(beard, (0, 0.0, 1.785), (0, 0, 1))
-        displace(beard, 0.01, 40, stretch=(2, 2, 0.4), seed=8)
-        decimate(beard, 1200)
-        smooth(beard)
-        paint(beard, lambda co, n: tuple(Vector((1, 1, 1)) * (0.85 + 0.3 * max(0, noise.noise(co * 70)))))
-        set_mat(beard, material("hair", srgb(0x2a1e16)))
-        beard.name = "beard"
-        parts.append(beard)
-
-    # --- hide clothing
-    fur_mat = material("fur", srgb(0x6e4a2e))
-    hide_paint = lambda co, n: tuple(Vector((1, 1, 1)) * (0.95 + 0.12 * noise.noise(co * Vector((9, 9, 3)) * 3)))
-    if f:
-        def dress(S):
-            torso(S, True)
-            S.ell((0, 0.01, 0.8), (0.19, 0.15, 0.2))
-            S.ell((0, 0.01, 0.68), (0.21, 0.17, 0.08))
-        wrap = shell([dress], 0.022, "wrap")
-        cut(wrap, (0, 0, 1.385), (0.38, 0, 1), ragged=0.01, freq=20, seed=3)
-        cut(wrap, (0, 0, 0.62), (0, 0, -1), ragged=0.025, freq=14, seed=4)
-        # one shoulder strap
-        S = Sculpt(0.02)
-        S.ell((-0.13, 0.015, 1.45), (0.07, 0.075, 0.06), axis=(-1, 0, -0.25))
-        strap = S.build("mb_strap", res=0.01)
-        cut(strap, (-0.08, 0, 1.4), (1, 0, 0))
-        cut(strap, (-0.19, 0, 1.4), (-1, 0, 0), ragged=0.008)
-        wrap = join([wrap, strap], "wrap")
-    else:
-        def loin(S):
-            S.ell((0, 0.01, 0.975), (0.15, 0.11, 0.115))
-            S.ell((0, 0.035, 0.93), (0.11, 0.08, 0.07))
-            S.ell((0, -0.07, 0.84), (0.12, 0.04, 0.12))
-            S.ell((0, 0.08, 0.84), (0.13, 0.045, 0.12))
-            for s in (-1, 1):
-                S.ell((s * 0.12, 0.0, 0.88), (0.07, 0.09, 0.09))
-        wrap = shell([loin], 0.03, "wrap")
-        cut(wrap, (0, 0, 1.07), (0, 0, 1), ragged=0.008, freq=25, seed=2)
-        cut(wrap, (0, 0, 0.73), (0, 0, -1), ragged=0.03, freq=12, seed=6)
-        # pelt slung over the -X shoulder, diagonal across the torso
-        def pelt_p(S):
-            torso(S, False)
-        pelt = shell([pelt_p], 0.026, "pelt")
-        c = Vector((0, 0, 1.25))
-        n = Vector((0.55, 0, 0.32)).normalized()
-        cut(pelt, c + n * 0.085, n, ragged=0.012, freq=18, seed=7)
-        cut(pelt, c - n * 0.085, -n, ragged=0.012, freq=18, seed=9)
-        cut(pelt, (0, 0, 1.03), (0, 0, -1))
-        displace(pelt, 0.006, 30, seed=3)
-        wrap = join([wrap, pelt], "wrap")
-    displace(wrap, 0.004, 25, seed=1)
-    decimate(wrap, 3000)
-    smooth(wrap)
-    paint(wrap, hide_paint)
-    set_mat(wrap, fur_mat)
-    parts.append(wrap)
-
-    # foot wraps
-    def feetw(S):
-        for s in (-1, 1):
-            ax, ay, az = mirror(J["an"], s)
-            S.ell((ax, ay - 0.05, 0.05), (0.05, 0.1, 0.045))
-            S.ell((ax, ay + 0.02, 0.08), (0.043, 0.048, 0.06))
-            S.seg((ax, ay + 0.01, 0.08), (ax - 0.002 * s, ay, 0.2), 0.046)
-    fw = shell([feetw], 0.012, "footwraps")
-    cut(fw, (0, 0, 0.19), (0, 0, 1), ragged=0.01, freq=30)
-    displace(fw, 0.004, 40, seed=4)
-    decimate(fw, 900)
-    smooth(fw)
-    paint(fw, lambda co, n: tuple(Vector((1, 1, 1)) * (0.62 if co.z > 0.012 else 0.4)))
-    set_mat(fw, fur_mat)
-    parts.append(fw)
-
-    # cloak (hidden until the hide-worker teaches cloaks)
-    def cloak_p(S):
-        torso(S, f)
-        limbs(S, f, legs=False)
-        S.ell((0, 0.04, 1.2), (0.2, 0.14, 0.25))
-    cloak = shell([cloak_p], 0.05, "cloak", res=0.014)
-    cut(cloak, (0, 0, 1.06), (0, 0, -1), ragged=0.03, freq=10, seed=11)
-    for s in (-1, 1):
-        cut(cloak, (s * 0.255, 0, 1.2), (s * 1, 0, -0.9), ragged=0.015, freq=20, radius=0.3)
-    cut(cloak, (0, -0.06, 1.2), (0, -1, -0.15), ragged=0.0)                               # open front
-    S = Sculpt()
-    rnd = random.Random(12)
-    for i in range(16):                                                                   # fur collar
-        a = i / 16 * math.tau
-        S.ell((math.cos(a) * 0.11, math.sin(a) * 0.1 + 0.01, 1.5 + rnd.uniform(-0.01, 0.015)), (0.045, 0.045, 0.035))
-    collar = S.build("mb_collar", res=0.01)
-    displace(collar, 0.012, 30, seed=12)
-    cloak = join([cloak, collar], "cloak")
-    displace(cloak, 0.005, 18, seed=10)
-    decimate(cloak, 2600)
-    smooth(cloak)
-    paint(cloak, lambda co, n: tuple(Vector((1, 1, 1)) * ((0.65 if co.z > 1.45 else 1.0) * (0.85 + 0.2 * noise.noise(co * 12)))))
-    set_mat(cloak, material("cloak", srgb(0x8a6a48)))
-    parts.append(cloak)
-
-    allp = parts + eye_obs + br
-    bake_ao(allp)
-
-    # skinning
-    torso_bones = {"hips", "spine", "head", "upperarm.L", "upperarm.R", "thigh.L", "thigh.R"}
-    skin(body, arm, bones)
-    for e in eye_obs + br + [hair] + ([beard] if beard else []):
-        skin(e, arm, bones, rigid="head")
-    skin_from(wrap, arm, body, skirt=(0.95, 0.62, 0.6))
-    skin_from(fw, arm, body)
-    skin(cloak, arm, bones, allow={"spine", "head", "upperarm.L", "upperarm.R", "hips"}, bias={"upperarm.L": 0.6, "upperarm.R": 0.6, "hips": 0.4})
-
-    cloak.hide_render = True
-    preview(f"tribe_{tag}", center=(0, 0, 1.0), dist=5.0)
-    cloak.hide_render = False
-    preview(f"tribe_{tag}_cloak", center=(0, 0, 1.2), dist=4.0, angles=(30,))
-    export(os.path.join(OUT, f"tribe_{tag}.glb"))
-    if PREVIEW:  # close-up of the face
-        preview(f"tribe_{tag}_face", center=(0, -0.02, 1.74), dist=1.2, angles=(-20, 30))
-
-
 def join(obs, name):
     bpy.ops.object.select_all(action="DESELECT")
     for o in obs:
@@ -940,172 +729,6 @@ def join(obs, name):
     ob.data.name = name
     return ob
 
-
-def build_traveler():
-    reset()
-    f = False
-    bones = human_bones(f)
-    J = human_joints(f)
-    arm = armature(bones)
-
-    body = build_body(f, False)
-    decimate(body, 9000)
-    smooth(body, 1, 0.3)
-    paint(body, face_paint())
-    set_mat(body, material("skin", srgb(0xd9a77c)))
-    eye_obs = eyes(f)
-    for e in eye_obs:
-        set_mat(e, material("eye", (1, 1, 1)))
-    br = brows(f)
-    hair_mat = material("hair", srgb(0x1c1a18))
-    for b in br:
-        set_mat(b, hair_mat)
-        paint(b, lambda co, n: (1, 1, 1))
-
-    # neat short hair with a swept fringe
-    def hair_p(S):
-        S.ell((0, 0.018, 1.8), (0.108, 0.122, 0.124))
-        S.ell((0.01, -0.02, 1.885), (0.09, 0.09, 0.05))
-        S.ell((0.035, -0.07, 1.86), (0.06, 0.05, 0.035), axis=(1, 0, 0.3))
-        S.ell((0, 0.07, 1.74), (0.095, 0.06, 0.07))
-    hair = shell([hair_p], 0.0, "hair", res=0.007)
-    cut(hair, (0, -0.075, 1.835), (0.15, -0.75, -0.62), ragged=0.004, freq=60)
-    for s in (-1, 1):
-        cut(hair, (s * 0.07, -0.06, 1.77), (s * 0.3, -1, -0.5), ragged=0.0)
-        cut(hair, (s * 0.1, 0.0, 1.745), (s * 0.4, -0.3, -1), ragged=0.0)
-    cut(hair, (0, 0.05, 1.66), (0, 0.1, -1), ragged=0.004, freq=60)
-    displace(hair, 0.006, 30, stretch=(1, 3, 0.4), seed=3)
-    decimate(hair, 2600)
-    smooth(hair)
-    paint(hair, lambda co, n: tuple(Vector((1, 1, 1)) * (0.9 + 0.25 * max(0, noise.noise(co * Vector((30, 120, 30)))))))
-    set_mat(hair, hair_mat)
-
-    coat_mat = material("coat", srgb(0x2c3442))
-    pants_mat = material("pants", srgb(0x262b36))
-    boot_mat = material("boot", srgb(0x15171c))
-    glow_mat = material("glow", srgb(0x5ff3ff), emit=3.0)
-    pack_mat = material("pack", srgb(0x1d222c))
-
-    # coat
-    def coat_p(S):
-        torso(S, False)
-        S.ell((0, 0.012, 0.82), (0.17, 0.128, 0.24))
-        S.ell((0, 0.018, 0.66), (0.19, 0.145, 0.14))
-    coat = shell([coat_p], 0.015, "coat", res=0.011)
-    cut(coat, (0, 0, 0.57), (0, 0, -1), ragged=0.0)
-    cut(coat, (0, 0.01, 1.53), (0, 0, 1), radius=0.085)
-    def sleeve_p(S):
-        limbs(S, False, legs=False)
-    sleeves = shell([sleeve_p], 0.017, "sleeves", res=0.01)
-    for s_ in (-1, 1):
-        wx, wy, wz = mirror(J["wr"], s_)
-        ex, ey, ez = mirror(J["el"], s_)
-        d = Vector((wx - ex, wy - ey, wz - ez)).normalized()
-        cut(sleeves, Vector((wx, wy, wz)) - d * 0.015, d, radius=0.2)
-    sleeves.vertex_groups.new(name="sleeve").add(range(len(sleeves.data.vertices)), 1.0, "REPLACE")  # survives join + decimate
-    coat = join([coat, sleeves], "coat")
-    # high collar
-    S = Sculpt(0.03)
-    S.seg((0, 0.015, 1.44), (0, 0.005, 1.66), 0.058)
-    collar = S.build("mb_collar", res=0.009)
-    cut(collar, (0, 0, 1.62), (0, 0.35, 1))
-    cut(collar, (0, 0, 1.47), (0, 0, -1))
-    coat = join([coat, collar], "coat")
-    decimate(coat, 4200)
-    smooth(coat)
-    paint(coat, lambda co, n: tuple(Vector((1, 1, 1)) * (0.92 + 0.08 * noise.noise(co * 6))))
-    set_mat(coat, coat_mat)
-
-    # trims & belt laid on the coat
-    trim = strip_on(coat, [((0.045, -0.5, z / 100), (0, 1, 0)) for z in range(62, 152, 3)], 0.012, 0.004, "trim")
-    set_mat(trim, glow_mat)
-    paint(trim, lambda co, n: (1, 1, 1))
-    belt = strip_on(coat, [((math.sin(a) * 0.6, -math.cos(a) * 0.6, 1.02), (-math.sin(a), math.cos(a), 0))
-                           for a in [i / 40 * math.tau for i in range(40)]], 0.05, 0.006, "belt", closed=True)
-    set_mat(belt, boot_mat)
-    paint(belt, lambda co, n: (1, 1, 1))
-    straps = []
-    for s in (-1, 1):
-        pts = [((s * 0.11, -0.6, z / 100), (0, 1, 0)) for z in range(140, 102, -4)]
-        pts = [((s * 0.1, -0.2, 1.62), (0, 0, -1))] + pts
-        st = strip_on(coat, pts, 0.04, 0.007, f"strap{s}")
-        straps.append(st)
-    straps = join(straps, "straps")
-    set_mat(straps, boot_mat)
-    paint(straps, lambda co, n: (1, 1, 1))
-
-    # pants & boots
-    def pants_p(S):
-        limbs(S, False, arms=False)
-        S.ell((0, 0.01, 0.975), (0.15, 0.11, 0.115))
-        S.ell((0, 0.035, 0.93), (0.11, 0.08, 0.07))
-    pants = shell([pants_p], 0.012, "pants", res=0.011)
-    cut(pants, (0, 0, 1.05), (0, 0, 1))
-    cut(pants, (0, 0, 0.2), (0, 0, -1))
-    decimate(pants, 2400)
-    smooth(pants)
-    paint(pants, lambda co, n: (1, 1, 1))
-    set_mat(pants, pants_mat)
-
-    def boots_p(S):
-        for s in (-1, 1):
-            ax, ay, az = mirror(J["an"], s)
-            S.ell((ax, ay - 0.06, 0.048), (0.054, 0.12, 0.048))
-            S.ell((ax, ay + 0.02, 0.075), (0.045, 0.05, 0.06))
-            S.seg((ax, ay + 0.01, 0.08), (ax - 0.002 * s, ay, 0.32), 0.056)
-    boots = shell([boots_p], 0.014, "boots", res=0.009)
-    cut(boots, (0, 0, 0.3), (0, 0, 1))
-    decimate(boots, 1600)
-    smooth(boots)
-    paint(boots, lambda co, n: (0.45, 0.45, 0.45) if co.z < 0.02 else (0.7, 0.7, 0.7) if co.z > 0.28 else (1, 1, 1))
-    set_mat(boots, boot_mat)
-
-    # pack + wrist device (on the traveler's own left wrist, +x: tools and weapons go in the right hand)
-    pack = rbox("pack", (0, 0.2, 1.28), (0.32, 0.15, 0.42), bevel=0.04, rot=(0.08, 0, 0))
-    set_mat(pack, pack_mat)
-    paint(pack, lambda co, n: (1, 1, 1))
-    roll = rbox("roll", (0, 0.2, 1.53), (0.36, 0.1, 0.1), bevel=0.045)
-    set_mat(roll, coat_mat)
-    paint(roll, lambda co, n: (0.8, 0.8, 0.8))
-    packglow = rbox("packglow", (0, 0.278, 1.4), (0.2, 0.01, 0.022), bevel=0.004, rot=(0.08, 0, 0))
-    set_mat(packglow, glow_mat)
-    paint(packglow, lambda co, n: (1, 1, 1))
-    wx, wy, wz = mirror(J["wr"], 1)
-    ex, ey, ez = mirror(J["el"], 1)
-    band_c = Vector((wx, wy, wz)).lerp(Vector((ex, ey, ez)), 0.3)
-    S = Sculpt(0.0)
-    S.seg(band_c + Vector((-0.003, -0.002, 0.03)), band_c - Vector((0.003, 0.002, 0.03)), 0.06)
-    device = S.build("mb_device", res=0.006)
-    set_mat(device, boot_mat)
-    paint(device, lambda co, n: (1, 1, 1))
-    screen = rbox("screen", band_c + Vector((0.062, 0, 0)), (0.012, 0.05, 0.04), bevel=0.004)
-    set_mat(screen, glow_mat)
-    paint(screen, lambda co, n: (1, 1, 1))
-
-    allp = [body, hair, coat, trim, belt, straps, pants, boots, pack, roll, packglow, device, screen] + eye_obs + br
-    bake_ao(allp)
-
-    torso_bones = {"hips", "spine", "head", "upperarm.L", "upperarm.R", "forearm.L", "forearm.R", "thigh.L", "thigh.R"}
-    skin(body, arm, bones)
-    for e in eye_obs + br + [hair]:
-        skin(e, arm, bones, rigid="head")
-    skin_from(coat, arm, body, skirt=(0.95, 0.57, 0.65), arms="sleeve")
-    for o in (trim, belt, straps):
-        skin_from(o, arm, body, skirt=(0.95, 0.57, 0.65))
-    skin_from(pants, arm, body)
-    skin_from(boots, arm, body)
-    for o in (pack, roll, packglow):
-        skin(o, arm, bones, rigid="spine")
-    for o in (device, screen):
-        skin(o, arm, bones, rigid="forearm.R")
-
-    preview("traveler", center=(0, 0, 1.0), dist=5.0)
-    export(os.path.join(OUT, "traveler.glb"))
-    if PREVIEW:
-        preview("traveler_face", center=(0, -0.02, 1.76), dist=1.2, angles=(-20, 30))
-
-
-# ------------------------------------------------------------------ deer
 
 def deer_joints():
     j = {}
@@ -1552,9 +1175,6 @@ JOBS = {
     "wolf": lambda: build_predator("wolf"),
     "sabrecat": lambda: build_predator("cat"),
     "mammoth": build_mammoth,
-    "traveler": build_traveler,
-    "tribe_m": lambda: build_tribe(False),
-    "tribe_f": lambda: build_tribe(True),
     "deer_stag": lambda: build_deer(True),
     "deer_doe": lambda: build_deer(False),
 }

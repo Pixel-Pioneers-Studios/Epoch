@@ -28,7 +28,7 @@ const BLOOM_LEVELS = 5;
 export class Post {
   full = true;
   /** Set with the light: how strong the sun's shafts are, how dark the world is, and how bright to show it. */
-  readonly look = { shafts: 0, night: 0, exposure: 1, contact: 1 };
+  readonly look = { shafts: 0, night: 0, exposure: 1, contact: 1, bloom: 1 };
   /** The world is drawn at this share of the screen's sharpness (labels and menus never are). See `pace`. */
   scale = 1;
   private scene: THREE.WebGLRenderTarget;
@@ -138,7 +138,7 @@ export class Post {
 
   private outMat = pass(/* glsl */ `
     uniform sampler2D tScene, tAo, tBloom, tRays;
-    uniform float uFull, uShafts, uNight, uExposure; uniform vec3 uGlow;
+    uniform float uFull, uShafts, uNight, uExposure, uBloom; uniform vec3 uGlow;
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
     void main() {
       vec3 c = texture2D(tScene, vUv).rgb;
@@ -146,7 +146,7 @@ export class Post {
         vec4 ao = texture2D(tAo, vUv);
         // Corners lose the light of the sky, so what is left there is a little warmer.
         c *= mix(vec3(0.2, 0.17, 0.15), vec3(1.0), ao.x) * mix(0.5, 1.0, ao.y);
-        c += texture2D(tBloom, vUv).rgb * 0.11;
+        c += texture2D(tBloom, vUv).rgb * 0.11 * uBloom;
         c += uGlow * texture2D(tRays, vUv).r * uShafts;
       }
       c *= uExposure;
@@ -165,7 +165,7 @@ export class Post {
       gl_FragColor = vec4(c, 1.0);
     }`, {
     tScene: { value: null }, tAo: { value: null }, tBloom: { value: null }, tRays: { value: null },
-    uFull: { value: 1 }, uShafts: { value: 0 }, uNight: { value: 0 }, uExposure: { value: 1 }, uGlow: air.uGlow,
+    uFull: { value: 1 }, uShafts: { value: 0 }, uNight: { value: 0 }, uExposure: { value: 1 }, uBloom: { value: 1 }, uGlow: air.uGlow,
   }, { toneMapped: true });
 
   constructor(private renderer: THREE.WebGLRenderer) {
@@ -231,6 +231,12 @@ export class Post {
     this.renderer.setRenderTarget(null);
   }
 
+  dispose(): void {
+    for (const t of [this.scene, this.ao, this.aoB, this.rays, ...this.bloom]) t.dispose();
+    for (const m of [this.aoMat, this.blurMat, this.downMat, this.upMat, this.raysMat, this.outMat]) m.dispose();
+    this.quad.dispose();
+  }
+
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
     const r = this.renderer;
     this.fit();
@@ -283,6 +289,7 @@ export class Post {
     o.uFull.value = this.full ? 1 : 0;
     o.uNight.value = this.look.night;
     o.uExposure.value = this.look.exposure;
+    o.uBloom.value = this.look.bloom;
     this.run(this.outMat, null);
     r.autoClear = auto;
   }

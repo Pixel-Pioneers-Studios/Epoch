@@ -1,22 +1,20 @@
 /**
  * Opening cutscene, in 3D: 2879, a city at war (street battle, then a jet run through the towers) -> a fortress
  * falls -> the time gate -> the jump.
- * Its own three.js renderer with bloom, run while the game is suspended; the arrival itself happens in the
+ * Its own three.js renderer, finished the way the valley is (post.ts), run while the game is suspended; the arrival itself happens in the
  * game, through a portal in the real valley, so the cut from intro to play is one continuous world.
  * Procedural geometry and WebAudio only, no assets beyond the traveler model (which also plays the people of 2879).
  * Controls: Space/Enter/click = next shot, Esc or Skip = end.
  */
 import { settings } from './settings';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as M from './models';
+import { Post } from './post';
+import { air } from './air';
 import {
   clamp, smooth, rng, glowTex, sprite, basic, Bolts, Fx, Missiles, buildCity, searchlights, AVE,
   makeRobot, animateRobot, makeWalker, animateWalker, makeDrone, crashDrone, makeJet, addTrail, flyJet,
-  makePerson, aimPose, shoot, type Robot, type Drone, type Person,
+  makePerson, aimPose, shoot, flame, type Robot, type Drone, type Person,
 } from './cutscene-props';
 
 /* ================================================================ audio */
@@ -161,6 +159,7 @@ interface Stage {
   camera: THREE.PerspectiveCamera;
   /** Bloom strength for this shot. */
   bloom: number;
+  exposure?: number;
   update(t: number, k: number, dt: number): void;
 }
 
@@ -211,9 +210,19 @@ function warScene(fog: number): { scene: THREE.Scene; sky: THREE.Mesh } {
   scene.background = new THREE.Color(0x150709);
   scene.fog = new THREE.FogExp2(0x2a1012, fog);
   scene.add(new THREE.HemisphereLight(0x7a5a66, 0x0a0505, 0.9));
-  const moon = new THREE.DirectionalLight(0xff9a7a, 0.6);
+  const moon = new THREE.DirectionalLight(0xff9a7a, 0.8);
   moon.position.set(-1, 2, -3);
   scene.add(moon);
+  // The cold light of the night over your shoulder, so that people are not just holes in the fire behind them.
+  const key = new THREE.DirectionalLight(0x9db8e6, 1.5);
+  key.position.set(-14, 26, 44);
+  key.target.position.set(0, 0, 6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -26, right: 26, top: 30, bottom: -30, near: 1, far: 110 });
+  key.shadow.bias = -0.0006;
+  key.shadow.normalBias = 0.04;
+  scene.add(key, key.target);
   // A sky dome lit orange from below by the fires.
   const c = document.createElement('canvas');
   c.width = 4; c.height = 256;
@@ -309,9 +318,13 @@ function streetStage(): Stage {
   bus.rotation.set(Math.PI / 2, 0.35, 0);
   bus.position.set(-6.5, 1.5, BZ - 6);
   scene.add(bus);
-  const busFire = sprite(0xff6a20, 5, 0.8);
+  const busFire = sprite(0xff6a20, 9, 0.35);
   busFire.position.set(-8, 3.2, BZ - 7);
   scene.add(busFire);
+  for (const [x, size] of [[-9.6, 3.2], [-7.6, 4.4], [-5.4, 2.8]]) { const f = flame(size, x); f.position.set(x, 2.5, BZ - 6.6); scene.add(f); }
+  const busLight = new THREE.PointLight(0xff7a30, 260, 30, 1.7);
+  busLight.position.set(-7.5, 4.5, BZ - 4);
+  scene.add(busLight);
 
   // The soldiers holding it.
   const xs = [-8.6, -4.6, -2.2, 0.4, 3.2, 5.6, 8.6];
@@ -367,14 +380,17 @@ function streetStage(): Stage {
   let facadeDone = false;
   const facadeFire = [sprite(0xff6a20, 9, 0), sprite(0xffb050, 4, 0)];
   facadeFire.forEach((f) => { f.position.set(AVE + 1.8, 12, -62); scene.add(f); });
+  const burnt = flame(11, 3); burnt.position.set(AVE + 1.8, 9.5, -62); burnt.visible = false; scene.add(burnt);
   const tmp = new THREE.Vector3();
   return {
     scene, camera, bloom: 0.95,
     update(t, k, dt) {
       city.update(t, dt);
       sweep(t);
-      busFire.scale.setScalar(5 * (0.9 + Math.sin(t * 13) * 0.1));
+      busFire.scale.setScalar(9 * (0.9 + Math.sin(t * 13) * 0.1));
+      busLight.intensity = 260 + Math.sin(t * 13) * 50 + Math.sin(t * 31) * 30;
       facadeFire.forEach((f, i) => f.scale.setScalar((i ? 4 : 9) * (0.9 + Math.sin(t * 11 + i) * 0.1)));
+      burnt.visible = facadeFire[0].material.opacity > 0;
       if (facadeFire[0].material.opacity > 0 && Math.random() < dt * 8) fx.puff(facadeFire[0].position, 5, 4, 5, 0x1e1719, 0.55);
 
       // Infantry: walk forward, stop to shoot, fall when their time comes.
@@ -785,20 +801,21 @@ function labStage(): Stage {
   scene.background = new THREE.Color(0x020407);
   scene.fog = new THREE.Fog(0x020407, 22, 70);
   const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 200);
-  const hemi = new THREE.HemisphereLight(0x3a5060, 0x020304, 0.7);
+  const hemi = new THREE.HemisphereLight(0x5a7488, 0x0a0d10, 1.1);
   scene.add(hemi);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0b1117, roughness: 0.35, metalness: 0.7 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x2a3138, roughness: 0.62, metalness: 0.15 }));
   floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
   scene.add(floor);
   const grid = new THREE.GridHelper(80, 60, 0x5ff3ff, 0x5ff3ff);
   (grid.material as THREE.Material).transparent = true;
-  (grid.material as THREE.Material).opacity = 0.1;
+  (grid.material as THREE.Material).opacity = 0.035;
   grid.position.y = 0.01;
   scene.add(grid);
 
   // The hall: walls with structural ribs, a ceiling of girders, a blast door the traveler comes through.
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x0d151c, roughness: 0.6, metalness: 0.6, side: THREE.DoubleSide });
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x1a2630, roughness: 0.5, metalness: 0.7 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x2b353d, roughness: 0.8, metalness: 0.1, side: THREE.DoubleSide });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x3a464f, roughness: 0.6, metalness: 0.2 });
   const W = 16, D0 = -10, D1 = 24, H = 15;
   const wall = (w: number, h: number, x: number, y: number, z: number, ry: number) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), wallMat);
@@ -841,6 +858,15 @@ function labStage(): Stage {
   const roomLight = new THREE.PointLight(0xbfe8ff, 120, 40, 1.4);
   roomLight.position.set(0, H - 2, 10);
   scene.add(roomLight);
+  // One lamp over the floor, throwing real shadows.
+  const lamp = new THREE.SpotLight(0xdcecff, 900, 40, 0.95, 0.7, 1.6);
+  lamp.position.set(4, H - 1, 13);
+  lamp.target.position.set(-2, 0, 3);
+  lamp.castShadow = true;
+  lamp.shadow.mapSize.set(2048, 2048);
+  lamp.shadow.bias = -0.0004;
+  lamp.shadow.normalBias = 0.03;
+  scene.add(lamp, lamp.target);
   // Red warning beacons on the walls.
   const beacons = [[-W + 0.6, 7, -2], [W - 0.6, 7, -2], [W - 0.6, 7, 12], [-W + 0.6, 9, 16]].map(([x, y, z]) => {
     const s = sprite(0xff2a1a, 2.4, 0);
@@ -863,7 +889,7 @@ function labStage(): Stage {
   const gate = new THREE.Group();
   gate.position.set(0, GY, 0);
   scene.add(gate);
-  const ringMat = new THREE.MeshStandardMaterial({ color: 0x1a2730, metalness: 0.85, roughness: 0.3 });
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0x35434d, metalness: 0.4, roughness: 0.4 });
   gate.add(new THREE.Mesh(new THREE.TorusGeometry(GR, 0.42, 16, 96), ringMat));
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
@@ -907,7 +933,7 @@ function labStage(): Stage {
   const consoles: { pos: THREE.Vector3; ry: number }[] = [];
   for (const side of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 0.9), new THREE.MeshStandardMaterial({ color: 0x0c151c, metalness: 0.6, roughness: 0.5 }));
+      const c = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 0.9), new THREE.MeshStandardMaterial({ color: 0x26313a, metalness: 0.2, roughness: 0.6 }));
       c.position.set(side * (8 + i * 0.4), 0.65, 3 - i * 3.2);
       c.rotation.y = -side * 0.5;
       scene.add(c);
@@ -978,9 +1004,9 @@ function labStage(): Stage {
       arcs.forEach((a, i) => (a.rotation.z += dt * (0.6 + en * 7) * (i % 2 ? 1 : -1) * (1 + i * 0.3)));
       disc.rotation.z -= dt * (0.5 + en * 3);
       (disc.material as THREE.MeshBasicMaterial).opacity = 0.2 + en * 0.6;
-      core.scale.setScalar(5 + en * 6 + Math.sin(t * 13) * 0.3 * en);
-      discMat.opacity = 0.2 + en * 0.8;
-      gateLight.intensity = 30 + en * 280;
+      core.scale.setScalar(5 + en * 7 + Math.sin(t * 13) * 0.3 * en);
+      discMat.opacity = 0.2 + en * 0.6;
+      gateLight.intensity = 20 + en * 120;
       for (const l of lights) { l.m.transparent = true; l.m.opacity = Math.sin(t * l.f + l.p) > 0.1 ? 1 : 0.15; }
       beacons.forEach((b, i) => (b.material.opacity = Math.max(0, Math.sin(t * 4 + i * 1.6)) * 0.9));
 
@@ -990,7 +1016,8 @@ function labStage(): Stage {
       const stutter = quake > 0.3 && Math.random() < 0.4 ? 0.2 : 1;
       stripMat.color.setScalar(stutter);
       roomLight.intensity = 120 * stutter;
-      hemi.intensity = 0.7 * (stutter < 1 ? 0.5 : 1);
+      lamp.intensity = 900 * stutter;
+      hemi.intensity = 1.1 * (stutter < 1 ? 0.5 : 1);
       const dp = dustGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < dustN; i++) {
         const age = lastQ === undefined ? -1 : t - lastQ - dustD[i];
@@ -1057,7 +1084,7 @@ function jumpStage(): Stage {
   const col = new THREE.Color();
   st.forEach((_, i) => streaks.setColorAt(i, col.set(0xffffff)));
   scene.add(streaks);
-  const core = sprite(0xbff8ff, 30, 0.6);
+  const core = sprite(0xbff8ff, 30, 0.3);
   core.position.z = -150;
   scene.add(core);
   // Rings of light rushing past like the walls of a tunnel.
@@ -1069,7 +1096,7 @@ function jumpStage(): Stage {
   });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   return {
-    scene, camera, bloom: 1.6,
+    scene, camera, bloom: 1.1, exposure: 0.72,
     update(t, k, dt) {
       const speed = 25 + k * k * 300;
       const hue = (190 - 150 * smooth(0.3, 0.9, k)) / 360;
@@ -1178,22 +1205,20 @@ export function playIntro(onDone: () => void, from = 0): void {
   const card = root.querySelector<HTMLDivElement>('.cs-card')!;
   const white = root.querySelector<HTMLDivElement>('.cs-white')!;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   root.prepend(renderer.domElement);
-  const composer = new EffectComposer(renderer);
-  const pass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1, 0.55, 0.72);
-  composer.addPass(pass);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const post = new Post(renderer);
+  // The valley's air stays in the valley.
+  air.uGlow.value.setRGB(0, 0, 0); air.uMist.value = 0; air.uYou.value.w = 0;
 
   let stage: Stage | null = null;
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
-    composer.setSize(innerWidth, innerHeight);
     if (stage) { stage.camera.aspect = innerWidth / innerHeight; stage.camera.updateProjectionMatrix(); }
   };
   addEventListener('resize', resize);
@@ -1207,11 +1232,9 @@ export function playIntro(onDone: () => void, from = 0): void {
     if (stage) { dispose(stage.scene); stage = null; }
     if (shot >= SHOTS.length) return finish();
     stage = SHOTS[shot].stage(SHOTS[shot].dur);
-    pass.scene = stage.scene;
-    pass.camera = stage.camera;
-    bloom.strength = stage.bloom;
+    Object.assign(post.look, { contact: 0, night: 0, shafts: 0, exposure: stage.exposure ?? 1.25, bloom: stage.bloom });
     stage.update(0, 0, 1 / 60);
-    renderer.compile(stage.scene, stage.camera);
+    post.compile(stage.scene, stage.camera);
     // Building a shot can take a moment; don't let that count as screen time.
     last = performance.now();
     if (score) { score.newBus(); SHOTS[shot].sound?.(score); }
@@ -1226,7 +1249,7 @@ export function playIntro(onDone: () => void, from = 0): void {
     onDone();
     setTimeout(() => {
       if (stage) dispose(stage.scene);
-      composer.dispose();
+      post.dispose();
       renderer.dispose();
       root.remove();
     }, 900);
@@ -1240,7 +1263,7 @@ export function playIntro(onDone: () => void, from = 0): void {
   root.onclick = () => enter(shot + 1);
 
   // Dev: window.__intro.paused / .seek(seconds) for looking at a moment of a shot.
-  const dbg = { paused: false, seek: (sec: number) => { while (t < sec) { t += 1 / 30; stage!.update(t, t / SHOTS[shot].dur, 1 / 30); } }, stage: () => stage };
+  const dbg = { paused: false, seek: (sec: number) => { while (t < sec) { t += 1 / 30; stage!.update(t, t / SHOTS[shot].dur, 1 / 30); } }, stage: () => stage, go: (i: number, sec: number) => { dbg.paused = true; enter(i); dbg.seek(sec); } };
   if (import.meta.env.DEV) (window as unknown as { __intro: typeof dbg }).__intro = dbg;
 
   const frame = (now: number) => {
@@ -1251,7 +1274,7 @@ export function playIntro(onDone: () => void, from = 0): void {
     const cur = SHOTS[shot], k = t / cur.dur;
     stage!.update(t, k, dt);
     M.updateLods(stage!.camera.position);
-    composer.render(dt);
+    post.render(stage!.scene, stage!.camera);
 
     const c = cur.card?.(t, k) ?? '';
     if (c !== shownCard) { card.textContent = c; shownCard = c; }
