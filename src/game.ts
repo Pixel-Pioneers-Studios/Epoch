@@ -6797,28 +6797,32 @@ export class Game {
     ];
     if (this.siege) marks.push(['Breach', this.siege.breach.x, this.siege.breach.z, false]);
     if (this.pack && this.epoch === 1) marks.push(['Pack', this.pack.pos.x, this.pack.pos.z, false]);
-    // Cardinals first, then places nearest first; a place that would overlap one already shown is dropped.
-    const shown: { pos: number; html: string; card: boolean }[] = [];
-    const items = marks.map(([label, x, z, card]) => {
+    // The mission first, then cardinals, then places nearest first; one that would overlap a label already shown is dropped.
+    const shown: { pos: number; half: number; html: string }[] = [];
+    const bearing = (x: number, z: number) => {
       const dx = x - this.ppos.x, dz = z - this.ppos.z;
-      return { label, card, d: Math.hypot(dx, dz), a: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) };
-    }).sort((a, b) => (a.card === b.card ? a.d - b.d : a.card ? -1 : 1));
-    for (const it of items) {
-      if ((!it.card && it.d < 25) || Math.abs(it.a) > 1.4) continue;
-      const pos = 50 + (it.a / 1.4) * 50;
-      if (!it.card && shown.some((o) => Math.abs(o.pos - pos) < (o.card ? 5 : 13))) continue;
-      shown.push({ pos, card: it.card, html: `<span class="${it.card ? 'card' : ''}" style="left:${pos}%">${it.label}${it.card ? '' : `<small>${Math.round(it.d)}m</small>`}</span>` });
-    }
+      return { d: Math.hypot(dx, dz), a: Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) };
+    };
+    /** Half a label's width, in % of the compass: about 7 px a letter (or the distance under it) on 420 px, and a little air. */
+    const halfOf = (label: string) => Math.max(label.length, 4) * 0.84 + 0.8;
     const g = this.goal();
     if (g) {
-      const dx = g.pos.x - this.ppos.x, dz = g.pos.z - this.ppos.z, d = Math.hypot(dx, dz);
-      const a = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+      const { d, a } = bearing(g.pos.x, g.pos.z);
       if (d > 4) {
         const behind = Math.abs(a) > 1.4;
-        const pos = behind ? (a > 0 ? 95 : 5) : 50 + (a / 1.4) * 50;
         const label = behind ? (a > 0 ? `${g.label} ▸` : `◂ ${g.label}`) : `◆ ${g.label}`;
-        shown.push({ pos, card: false, html: `<span class="goal" style="left:${pos}%">${label}<small>${Math.round(d)}m</small></span>` });
+        // Kept whole at the edges, where the compass would cut it off.
+        const half = halfOf(label), pos = THREE.MathUtils.clamp(behind ? (a > 0 ? 100 : 0) : 50 + (a / 1.4) * 50, half, 100 - half);
+        shown.push({ pos, half, html: `<span class="goal" style="left:${pos}%">${label}<small>${Math.round(d)}m</small></span>` });
       }
+    }
+    const items = marks.map(([label, x, z, card]) => ({ label, card, ...bearing(x, z) }))
+      .sort((a, b) => (a.card === b.card ? a.d - b.d : a.card ? -1 : 1));
+    for (const it of items) {
+      if ((!it.card && it.d < 25) || Math.abs(it.a) > 1.4) continue;
+      const pos = 50 + (it.a / 1.4) * 50, half = it.card ? 2 : halfOf(it.label);
+      if (shown.some((o) => Math.abs(o.pos - pos) < o.half + half)) continue;
+      shown.push({ pos, half, html: `<span class="${it.card ? 'cardinal' : ''}" style="left:${pos}%">${it.label}${it.card ? '' : `<small>${Math.round(it.d)}m</small>`}</span>` });
     }
     const html = shown.map((o) => o.html).join('');
     if (this.compassHtml !== html) { el.innerHTML = html; this.compassHtml = html; }

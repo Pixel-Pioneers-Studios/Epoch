@@ -175,6 +175,9 @@ const GROUND_GLSL = /* glsl */ `
   float top = max(hts.x * step(0.01, w.x), max(hts.y * step(0.01, w.y), max(hts.z * step(0.01, w.z), hts.w * step(0.01, w.w)))) - 0.28;
   w = max(hts - top, 0.0) * step(0.01, w);
   w /= w.x + w.y + w.z + w.w;
+  // Rock you walk on is worn smoother than a cliff. At full relief its grit shades itself black in a low sun, and the
+  // ground near the camera fills with dark flecks that blur away further off.
+  ro.g *= mix(0.35, 1.0, steep);
   Tex t;
   t.g = gr.g * 0.5 * w.x + (so.g + so2.g * 0.8) * w.y * 1.1 + ro.g * w.z * 0.95 + (so.g * 0.2 + so2.g * 0.5) * w.w;
   float tone = gr.tone * w.x + mix(so.tone, so2.tone, 0.4) * w.y + ro.tone * w.z + mix(1.0, so2.tone, 0.5) * w.w;
