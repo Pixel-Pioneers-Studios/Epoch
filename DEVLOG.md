@@ -845,3 +845,11 @@ Agreed with the user: try one block in the intro's street before doing the rest.
 
 ### Next steps
 1. If the user likes it: the left side of the street and the next block down, then the low and mid-rise blocks the jets pass.
+
+## The black bands
+
+- Cause: the soft-shadow pass (`src/post.ts`) is half the size of the depth it reads, so its samples fell exactly between depth pixels. Rounding
+  flipped from row to row and flat ground shaded itself in evenly spaced dark stripes. It now reads the middle of a depth pixel every time.
+- The straight black lines on bare rock were the rock pattern's cracks. Rock you walk on has its own pattern now (`slab`), without any; cliffs and
+  boulders keep theirs.
+- `35-bands` is new and fails on the old shader. Checked in Nimbus as well: five views, and all five sharpness steps.

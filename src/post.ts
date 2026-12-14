@@ -46,20 +46,26 @@ export class Post {
   private aoMat = pass(/* glsl */ `
     ${DEPTH_GLSL}
     uniform mat4 uProj; uniform vec3 uSunV; uniform vec2 uPx; uniform float uContact;
+    /** The middle of the depth pixel that holds this point: a depth belongs to that spot and no other. */
+    vec2 mid(vec2 uv) { return (floor(uv / uPx) + 0.5) * uPx; }
     void main() {
-      float z0 = viewZ(vUv);
+      // This picture is half the size of the depth, so its pixels' middles fall exactly where depth pixels meet. Read there,
+      // rounding picks one side or the other row by row, and flat ground shades itself in dark bands. So: step off the seam.
+      vec2 at = mid(vUv - 0.25 * uPx);
+      float z0 = viewZ(at);
       if (-z0 > 70.0) { gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
-      vec3 p = viewPos(vUv);
+      vec3 p = viewPos(at);
       // The surface's facing, from the nearer neighbour on each side (so edges do not smear it).
-      vec3 r = viewPos(vUv + vec2(uPx.x, 0.0)) - p, l = p - viewPos(vUv - vec2(uPx.x, 0.0));
-      vec3 u = viewPos(vUv + vec2(0.0, uPx.y)) - p, d = p - viewPos(vUv - vec2(0.0, uPx.y));
+      vec3 r = viewPos(at + vec2(uPx.x, 0.0)) - p, l = p - viewPos(at - vec2(uPx.x, 0.0));
+      vec3 u = viewPos(at + vec2(0.0, uPx.y)) - p, d = p - viewPos(at - vec2(0.0, uPx.y));
       vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+      float step1 = min(abs(r.z), abs(l.z)) + min(abs(u.z), abs(d.z)); // how much depth one pixel of this surface spans
       float noise = ign(gl_FragCoord.xy), radius = 0.85;
       float rad = min(0.16, radius * uProj[1][1] * 0.5 / -p.z), aspect = uPx.y / uPx.x;
       float sum = 0.0;
       for (int i = 0; i < 11; i++) {
         float t = (float(i) + noise) / 11.0, a = float(i) * 2.399963 + noise * 6.2832;
-        vec2 uv = vUv + vec2(cos(a) / aspect, sin(a)) * rad * t;
+        vec2 uv = mid(at + vec2(cos(a) / aspect, sin(a)) * rad * t);
         vec3 v = viewPos(uv) - p;
         float vv = dot(v, v), f = max(0.0, radius * radius - vv) / (radius * radius);
         sum += f * max(0.0, dot(v, n) - 0.012 * -p.z * 0.15 - 0.01) / (vv + 0.02) * sqrt(vv);
@@ -75,8 +81,8 @@ export class Post {
           vec4 c = uProj * vec4(q, 1.0);
           vec2 uv = c.xy / c.w * 0.5 + 0.5;
           if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
-          float gap = viewZ(uv) - q.z;
-          if (gap > 0.012 && gap < 0.22) { lit = float(i) / 9.0 * 0.6; break; }
+          float gap = viewZ(mid(uv)) - q.z;
+          if (gap > 0.012 + step1 && gap < 0.22) { lit = float(i) / 9.0 * 0.6; break; }
         }
         lit = mix(1.0, lit, uContact * smoothstep(26.0, 16.0, -p.z) * smoothstep(-0.05, 0.25, dot(n, uSunV)));
       }

@@ -3,8 +3,8 @@ import { mulberry32 } from './noise';
 import { drawHair } from './hair';
 
 /**
- * The fine detail of every surface in the game: eight tiling patterns (turf, soil, rock, bark, leaves, fur, cloth,
- * skin) drawn in code while the loading screen is up, so there is nothing to download. They carry no colour of their
+ * The fine detail of every surface in the game: nine tiling patterns (turf, soil, rock, bark, leaves, fur, cloth,
+ * skin, worn stone) drawn in code while the loading screen is up, so there is nothing to download. They carry no colour of their
  * own: the models' painted colours stay, and these give them grain and relief.
  *
  * Each is first drawn as a height map. What the shader (surface.ts) gets per texel is the slope of that height in both
@@ -12,7 +12,7 @@ import { drawHair } from './hair';
  */
 export const N = 512;
 
-export const LAYER = { turf: 0, soil: 1, rock: 2, bark: 3, leaf: 4, fur: 5, cloth: 6, skin: 7 } as const;
+export const LAYER = { turf: 0, soil: 1, rock: 2, bark: 3, leaf: 4, fur: 5, cloth: 6, skin: 7, slab: 8 } as const;
 export type Layer = keyof typeof LAYER;
 /** Steepest slope a texel can hold; the shader multiplies it back. */
 export const SLOPE = 4;
@@ -133,6 +133,15 @@ const DRAW: Record<Layer, () => Map2> = {
     fbm(s, 10, 4, 0.5, 47);
     for (let i = 0; i < s.length; i++) m.tone[i] = 0.82 + s[i] * 0.36;
     m.relief = 30; m.dark = 0.5;
+    return m;
+  },
+  /** Stone worn by weather and feet, for ground you walk on: grain and mottling, no cracks (seen along the ground they read as drawn lines). */
+  slab() {
+    const m = blank(), s = new Float32Array(N * N);
+    fbm(m.h, 5, 6, 0.5, 141);
+    fbm(s, 7, 6, 0.5, 147);
+    for (let i = 0; i < s.length; i++) m.tone[i] = 0.72 + s[i] * 0.56;
+    m.relief = 9; m.dark = 0.25;
     return m;
   },
   /** Bark: long plates with deep furrows up the trunk. */
