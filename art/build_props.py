@@ -264,6 +264,128 @@ def hide(name, seed):
     finish(ob, name, 1300, ao=(10, 0.15, 0.4))
 
 
+def grassbed(name, seed):
+    """Where somebody sleeps before anyone can work a hide: dry grass heaped up and pressed flat in the middle, about 1.8 m long (along Y)."""
+    rnd = random.Random(seed)
+    verts, faces, cols = [], [], []
+    dark, pale = lin(0x8a7440), lin(0xd2bb78)
+    for k in range(620):
+        a, r = rnd.random() * math.tau, math.sqrt(rnd.random())
+        x, y = math.cos(a) * r * 0.55, math.sin(a) * r * 0.92
+        rim = 0.05 + 0.13 * r ** 3                                                  # heaped at the edge, flat where they lie
+        z = rnd.random() * rim + 0.01
+        d = rnd.gauss(math.pi / 2, 0.5) if r < 0.7 else a + math.pi / 2 + rnd.gauss(0, 0.45)
+        L, w = rnd.uniform(0.28, 0.6), rnd.uniform(0.008, 0.016)
+        t, s = Vector((math.cos(d), math.sin(d), rnd.uniform(-0.1, 0.16))) * L / 2, Vector((-math.sin(d), math.cos(d), rnd.uniform(-0.6, 0.6))) * w
+        c = Vector((x, y, z))
+        o = len(verts)
+        col = tuple(dark.lerp(pale, min(1, 0.15 + z * 5 + rnd.random() * 0.4)))
+        verts += [c - t - s, c - t + s, c + s + Vector((0, 0, 0.012)), c - s + Vector((0, 0, 0.012)), c + t]
+        cols += [col] * 5
+        faces += [(o, o + 1, o + 2, o + 3), (o + 3, o + 2, o + 4)]
+    # A mat underneath, so no ground shows through.
+    o = len(verts)
+    verts.append(Vector((0, 0, 0.03))); cols.append(tuple(dark))
+    for i in range(20):
+        a = i / 20 * math.tau
+        verts.append(Vector((math.cos(a) * 0.52, math.sin(a) * 0.88, 0.0))); cols.append(tuple(dark * 0.8))
+    faces += [(o, o + 1 + i, o + 1 + (i + 1) % 20) for i in range(20)]
+    ob = B.mesh_from(verts, faces, name)
+    B.paint(ob, lambda co, n, _c=iter(cols): next(_c))
+    ob.name = ob.data.name = name
+    B.set_mat(ob, B.material("prop", (1, 1, 1)))
+    built.append(ob)
+
+
+def binding(at, r, n, colour, pitch=0.016):
+    """Turns of sinew round a handle that lies along Y."""
+    out = []
+    for i in range(n):
+        bpy.ops.mesh.primitive_torus_add(major_segments=12, minor_segments=5, major_radius=r, minor_radius=0.007, location=(0, at - i * pitch, 0), rotation=(math.pi / 2, 0.12 * (-1) ** i, 0))
+        o = bpy.context.object
+        c = lin(colour) * (0.85 + 0.3 * ((i * 7) % 3) / 2)
+        B.paint(o, lambda co, n, c=c: tuple(c))
+        out.append(o)
+    return out
+
+
+def club(name, seed):
+    """A knotted root club, grip at the origin, head along -Y (the game's +z): what you pick up when there is no metal."""
+    rnd = random.Random(seed)
+    parts = [tapered(name + "_a", (0, 0.14, 0), (0, -0.46, 0.012), 0.017, 0.026, 12, 9, 0.02, seed),
+             tapered(name + "_b", (0, -0.42, 0.012), (0.005, -0.6, 0.0), 0.027, 0.05, 12, 4, 0.0, seed)]
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=12, radius=0.072, location=(0.005, -0.645, 0))
+    head = bpy.context.object
+    head.scale = (1, 1.25, 0.92)
+    bpy.ops.object.transform_apply(scale=True)
+    parts.append(head)
+    for i in range(7):                                                               # where the roots were cut off
+        a, y = i * 2.4, -0.6 - rnd.random() * 0.1
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=6, radius=0.02 + rnd.random() * 0.012, location=(0.005 + math.cos(a) * 0.066, y, math.sin(a) * 0.06))
+        parts.append(bpy.context.object)
+    for o in parts:
+        B.displace(o, 0.007, 16.0, seed=seed)
+        paint_bark(o, 0x4a3320, 0x86623c, seed)
+    ob = join(parts + binding(0.05, 0.023, 9, 0xa08a62), name)
+    finish(ob, name, 1500, ao=(12, 0.08, 0.5))
+
+
+def copperaxe(name, seed):
+    """A cast copper blade hafted through an ash handle and lashed, as the man in the Alps carried: grip at the origin, haft along -Y, edge down."""
+    haft = tapered(name + "_h", (0, 0.16, 0), (0, -0.6, 0.0), 0.016, 0.021, 12, 7, 0.01, seed)
+    knob = tapered(name + "_k", (0, -0.5, 0), (0, -0.64, 0.012), 0.024, 0.032, 12, 3, 0.0, seed)
+    for o in (haft, knob):
+        B.displace(o, 0.003, 18.0, seed=seed)
+        paint_bark(o, 0x6a4c2c, 0xa07a4a, seed)
+    bm = bmesh.new()                                                                 # flat axe: narrow butt, flared edge
+    rows = [(0.055, 0.018, 0.006), (0.0, 0.021, 0.009), (-0.07, 0.026, 0.009), (-0.125, 0.036, 0.006), (-0.15, 0.048, 0.001)]
+    rings = []
+    for z, w, d in rows:
+        pts = [(-d, -w), (-d, w), (d, w), (d, -w)]
+        rings.append([bm.verts.new((x, -0.575 + y, z)) for x, y in pts])
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(4):
+            bm.faces.new((r0[i], r0[(i + 1) % 4], r1[(i + 1) % 4], r1[i]))
+    bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    blade = bm_object(bm, name + "_b")
+    a, b = lin(0x8a4a24), lin(0xe09a5c)
+    B.paint(blade, lambda co, n: tuple(a.lerp(b, min(1, max(0, (-co.z - 0.02) / 0.13)) * 0.8 + 0.2 * noise.noise(co * 40))))
+    ob = join([haft, knob, blade] + binding(-0.53, 0.031, 7, 0x8a7650), name)
+    finish(ob, name, 1500, ao=(12, 0.06, 0.45))
+
+
+def tpillar(name, seed):
+    """A T-shaped limestone pillar about 3.4 m tall, as at Gobekli Tepe: a slab of a body, a wider slab of a head, arms and
+    a belt in low relief down its sides, and an animal climbing the front."""
+    rnd = random.Random(seed)
+
+    def box(sx, sy, sz, at, cuts=6):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * sx, v.co.y * sy, v.co.z * sz)) + Vector(at)
+        if cuts:
+            bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
+        return bm_object(bm, name + "_part")
+    parts = [box(0.5, 1.15, 2.7, (0, 0, 1.35)), box(0.62, 1.95, 0.75, (0, 0.06, 3.0))]
+    for s in (-1, 1):                                                                # arms bent at the elbow, hands meeting over the belt
+        parts.append(box(0.06, 0.16, 0.95, (s * 0.265, -0.12, 1.75), 2))
+        parts.append(box(0.06, 0.62, 0.14, (s * 0.265, 0.2, 1.28), 2))
+        parts.append(box(0.05, 1.17, 0.1, (s * 0.262, 0, 0.98), 2))
+    # A fox on one, a long-necked bird on the other: body, legs, tail.
+    if seed % 2 == 0:
+        fig = [((0.28, 0.02, 2.2), (0.05, 0.42, 0.17)), ((0.28, 0.28, 2.33), (0.05, 0.18, 0.14)), ((0.28, -0.32, 2.12), (0.05, 0.34, 0.08))] + [((0.28, y, 2.05), (0.05, 0.05, 0.2)) for y in (-0.14, -0.04, 0.1, 0.18)]
+    else:
+        fig = [((0.28, 0.0, 2.12), (0.05, 0.36, 0.22)), ((0.28, 0.2, 2.38), (0.05, 0.07, 0.36)), ((0.28, 0.29, 2.55), (0.05, 0.2, 0.07))] + [((0.28, y, 1.95), (0.05, 0.04, 0.24)) for y in (-0.05, 0.07)]
+    parts += [box(*size, at, 1) for at, size in fig]
+    ob = join(parts, name)
+    B.displace(ob, 0.028, 3.0, seed=seed)
+    a, b = lin(0xb9a888), lin(0xd8ccb0)
+    B.paint(ob, lambda co, n: tuple(a.lerp(b, 0.5 + 0.5 * noise.noise(Vector((co.x * 3, co.y * 3, co.z * 5 + seed)))) * (0.8 + 0.2 * min(1, co.z / 1.2))))
+    finish(ob, name, 2600, ao=(14, 0.5, 0.6))
+
+
 # ------------------------------------------------------------------ build all
 
 def main():
@@ -280,6 +402,9 @@ def main():
             F.pine(f"pine{i}_{suf}", 100 + i, detail, lin, keep)
             F.broadleaf(f"broad{i}_{suf}", 200 + i, detail, lin, keep)
             F.bush(f"bush{i}_{suf}", 400 + i, detail, lin, keep)
+            F.palm(f"palm{i}_{suf}", 800 + i, detail, lin, keep)
+            F.cypress(f"cypress{i}_{suf}", 820 + i, detail, lin, keep)
+            F.olive(f"olive{i}_{suf}", 840 + i, detail, lin, keep)
     for i in range(4):
         for detail, suf in ((True, "hi"), (False, "lo")):
             rock(f"rock{i}_{suf}", 300 + i, detail)
@@ -291,6 +416,12 @@ def main():
     sticks("sticks1_hi", 601)
     hide("hide0", 620)
     hide("hide1", 621)
+    grassbed("grassbed0", 630)
+    grassbed("grassbed1", 631)
+    club("club", 650)
+    copperaxe("axe_copper", 651)
+    tpillar("tpillar0", 640)
+    tpillar("tpillar1", 641)
     for i in range(3):
         shard(f"flake{i}", 700 + i, 0.42, 0.16)
         shard(f"crystal{i}", 710 + i, 0.34, 0.14)

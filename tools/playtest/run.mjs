@@ -139,6 +139,8 @@ async function runScenario(sc) {
   await S('Runtime.enable');
   await S('Page.enable');
   await S('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  // Nothing saved by the scenario before: the land a page builds depends on the last save.
+  await S('Storage.clearDataForOrigin', { origin: new URL(base).origin, storageTypes: 'local_storage' });
   await S('Page.navigate', { url: base + '?playtest' + (sc.query ? '&' + sc.query : '') });
 
   const evaluate = async (expr) => {

@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { propGeo } from './models';
-import { heightAt, smoothstep, LAKE, MEADOW, STEPPE, WATER_Y, WORLD_R } from './noise';
+import { heightAt, smoothstep, ARC, BAY, LAKE, MEADOW, STEPPE, WATER_Y, WORLD_R } from './noise';
 import type { World } from './world';
 
 const TAU = Math.PI * 2;
@@ -149,13 +149,13 @@ export class Birds {
       this.pools[name] = { sit: pool(false), fly: pool(true) };
     }
     const v = (x: number, z: number) => new THREE.Vector3(x, 0, z);
-    const lake = v(LAKE.x, LAKE.z);
+    const lake = v(BAY.x, BAY.z);
     this.addFlock('sparrow', 10, v(MEADOW.x * 0.6, MEADOW.z * 0.6), 34);
     this.addFlock('sparrow', 9, v(STEPPE.x, STEPPE.z), STEPPE.r);
     this.addFlock('crow', 7, v(-4, 4), 46);
-    this.addFlock('gull', 9, lake, LAKE.r);
-    this.addFlock('heron', 1, lake, LAKE.r);
-    this.addFlock('heron', 1, lake, LAKE.r);
+    this.addFlock('gull', 9, lake, BAY.r);
+    this.addFlock('heron', 1, lake, BAY.r);
+    this.addFlock('heron', 1, lake, BAY.r);
   }
 
   private addFlock(sp: Species, n: number, home: THREE.Vector3, range: number): void {
@@ -203,14 +203,14 @@ export class Birds {
       // Along the shore: gulls on the sand or bobbing just off it, herons up to the knee.
       let a = 0;
       for (let i = 0; i < 14; i++) {
-        a = Math.random() * TAU;
+        a = Math.atan2(-LAKE.z, -LAKE.x) + (Math.random() - 0.5) * TAU * ARC; // round the lake, or along the near beach of a sea
         const x = LAKE.x + Math.cos(a) * LAKE.r, z = LAKE.z + Math.sin(a) * LAKE.r;
         if (ok(x, z) && !near(x, z)) break;
       }
       f.at.set(LAKE.x + Math.cos(a) * LAKE.r, WATER_Y, LAKE.z + Math.sin(a) * LAKE.r);
       const float = f.sp === 'gull' && Math.random() < 0.4;
       for (let i = 0; i < n; i++) {
-        const b = a + (f.sp === 'heron' ? 0 : rand(-0.16, 0.16)), r = f.sp === 'heron' ? LAKE.r - 1 : float ? LAKE.r - rand(5, 10) : LAKE.r + rand(2, 5.5);
+        const b = a + (f.sp === 'heron' ? 0 : rand(-0.16, 0.16) * ARC), r = f.sp === 'heron' ? LAKE.r - 1 : float ? LAKE.r - rand(5, 10) : LAKE.r + rand(2, 5.5);
         const x = LAKE.x + Math.cos(b) * r, z = LAKE.z + Math.sin(b) * r;
         out.push({ p: new THREE.Vector3(x, float ? WATER_Y - 0.15 : heightAt(x, z), z), rest: float ? 'water' : f.sp === 'heron' ? 'wade' : 'ground' });
       }

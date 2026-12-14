@@ -1,4 +1,5 @@
 import type { Game, Snapshot } from './game';
+import { here } from './place';
 import { settings, setSettings, resetSettings, Settings } from './settings';
 import {
   SlotId, SLOTS, SLOT_NAME, readSlot, deleteSlot, latestSlot, describe, download, parseImport, PENDING_LOAD,
@@ -16,6 +17,8 @@ const CONTROLS: [string, string][] = [
   ['E', 'Interact (hold for longer actions)'],
   ['F', 'Use 2879 tech (they will see it)'],
   ['C', 'Craft'],
+  ['V', 'Treat your wounds: salve, or a meal'],
+  ['R / Right click', 'Raise your guard (shield, or the shaft of a spear)'],
   ['H', 'Send a hunting party'],
   ['1 – 9', 'Answer in a conversation'],
   ['Tab', 'Hold to see every bar, goal and thing you carry'],
@@ -242,7 +245,8 @@ export class Menu {
 
   /** At the title the valley is still untouched, so build straight into it; mid-game, reload and build on a fresh one. */
   load(snap: Snapshot): void {
-    if (this.game.mode === 'title') {
+    // Only if the land behind the title is the one it happened in.
+    if (this.game.mode === 'title' && (snap.base.place ?? 'valley') === here.id) {
       this.stack = [];
       $('sheet').classList.add('hidden');
       $('title').classList.add('hidden');
@@ -348,6 +352,7 @@ export class Menu {
       row('Sounds', slider('sounds', 0, 1, 0.05, pct));
       row('Music', slider('music', 0, 1, 0.05, pct));
       head('Game');
+      row('Difficulty', choice('difficulty', [['story', 'Story'], ['survivor', 'Survivor'], ['brutal', 'Brutal']]), 'How hard they hit, how many come at once, how fast you heal');
       row('Autosave', choice('autosave', [[0, 'Off'], [2, '2 min'], [5, '5 min'], [10, '10 min']]), 'Also saves at each new epoch and when you leave');
 
       const foot = document.createElement('div');

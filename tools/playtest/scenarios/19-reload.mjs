@@ -32,7 +32,11 @@ const town = (pt) => {
 };
 /** What two towns disagree on, briefly. */
 const differ = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
-  .map((k) => `${k}: ${JSON.stringify(a[k])?.slice(0, 120)} -> ${JSON.stringify(b[k])?.slice(0, 120)}`);
+  .map((k) => {
+    if (!Array.isArray(a[k])) return `${k}: ${JSON.stringify(a[k])?.slice(0, 120)} -> ${JSON.stringify(b[k])?.slice(0, 120)}`;
+    const [p, q] = [a[k], b[k]].map((l) => l.flat().map(String));
+    return `${k}: gone ${p.filter((v) => !q.includes(v)).slice(0, 5).join(' ')}; new ${q.filter((v) => !p.includes(v)).slice(0, 5).join(' ')}`;
+  });
 
 /** Really reload the page: back at the title, with nothing left of the game that was. */
 async function refresh(t) {
@@ -75,9 +79,30 @@ const liveOn = (pt) => {
   G.closeDialogue();
   G.beginTimeSkip();
   const skip = pt.until(() => G.mode === 'skip', 5), end = pt.until(() => G.mode === 'end', 60);
-  G.nextEpoch();
-  return { from, skip, end, now: pt.until(() => G.epoch === from + 1 && !G.busy, 10) };
+  return { from, skip, end };
 };
+/** On to the next land: the page goes and comes back there, behind the map. */
+async function walkOn(t) {
+  const on = await t.page(liveOn);
+  await t.page((pt) => { window.__old = true; pt.G.nextEpoch(); pt.step(1.2); }).catch(() => {});
+  const t0 = Date.now();
+  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
+    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  await t.page(async (pt) => {
+    pt.step(9);
+    for (let i = 0; i < 40 && document.querySelector('.j-go')?.disabled; i++) await new Promise((r) => requestAnimationFrame(r));
+    document.querySelector('.j-go')?.click();
+  });
+  on.now = await t.page((pt, from) => {
+    pt.until(() => !pt.G.arrival, 15); pt.step(1);
+    const G = pt.G, f = G.world.firePos;
+    G.foes.clear(); pt.teleport(f.x + 4, f.z + 4, 0);
+    return G.epoch === from + 1 ? 1 : -1;
+  }, on.from);
+  return on;
+}
 
 export default {
   about: `Two things the other Epoch IV scenarios take for granted. First a raid that nobody stops: one of the raiders with a
@@ -141,7 +166,7 @@ and the town has to stand exactly where it stood. Then the same in Epochs II, II
     });
     const trades = [null, null, ['farmer', 'farmer', 'baker', 'potter', 'builder'], ['farmer', 'scribe', 'smith', 'wheelwright', 'builder', 'baker']];
     for (const epoch of [2, 3, 4]) {
-      const on = await t.page(liveOn);
+      const on = await walkOn(t);
       t.check(`Epoch ${epoch}: reached through a live timelapse`, on.skip >= 0 && on.end >= 0 && on.now >= 0, on);
       // Some of it built since the epoch began, by the people in it.
       await t.page((pt, roles) => {

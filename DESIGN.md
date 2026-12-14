@@ -67,6 +67,16 @@ blade. Fight back (click; the spear hits harder), run (they are slower than a sp
 (E; easier with Trust, harder with Awe). Beaten or calmed, they back off and Envy drops. Dying ends the run: back to the
 start of the epoch (Epoch I starts over from the gate).
 
+### People who want what yours have
+- **Raids** (Epochs I to III): every other day, late in the afternoon, a band comes for the fire and the meat, later for the grain. A
+  warning comes first. Hunters pick up spears and stand with you; everyone else goes indoors. Each raid is bigger than the last.
+- **Ambushes** on the road into each new land, and two **enemy camps** out in each land's wilds, worth salve, flint and food.
+- Three kinds: *fighters* block ordinary blows and may swing twice, *brutes* do not flinch and must be dodged, *throwers* keep their distance.
+  They attack a few at a time while the rest circle. A band that loses enough people runs.
+- You: click, hold for a heavy blow, Space to spring aside, R to guard (with a spear or a shield), V to treat a wound with salve or food. Health
+  comes back on its own only to 55 unless you are by a fire.
+- **Difficulty** (Settings): Story, Survivor (default), Brutal.
+
 ## Might and the War General (from Epoch 4)
 *Built in Epoch IV:* earning and losing Might, the offer of command at 50 on both paths, four orders in the fight, barracks
 and a trophy in the timelapse. *Still planned:* vanishing after the war, and rivals who arm in reply.
@@ -103,11 +113,28 @@ A third earned stat next to Awe and Trust. Like the paths, nobody picks it.
   of the future becomes less reliable.
 - **Progress:** how advanced humanity is. This feeds into how ready humanity is for the war in 2879.
 
+## The journey
+The people migrate, and each epoch happens in a land of its own (`src/place.ts`). Between epochs a map is drawn over the loading
+(`src/journey.ts`), then you walk in by the road. What crosses over: roles, trust or awe, Might, better edges, clothes, the lighter.
+
+| Epoch | Land | What it looks like |
+|---|---|---|
+| I Spark | The Valley, the Jordan rift | pines, broadleaf woods, snow on the rim, a lake |
+| II The First Harvest | The Golden Hills, upper Mesopotamia | dry grass, olives and oaks, wild grain |
+| III Marks in Clay | Between the Rivers, Sumer | flat black mud, date palms, a river |
+| IV The Sea Raiders | The Bright Coast, the Levant | pale rock, cypress and olive, the open sea |
+| V (planned) | an Aegean city | the plague city of 430 BCE |
+| VI (planned) | Alexandria, then Rome | the burning library |
+| later (planned) | Tenochtitlan | the lake city of the Aztecs, on the way to the Black Death and after |
+
+Each land has three **finds**, off the list of goals: the compass shows a question mark within 100 m. They give salve, a sharper
+edge, food or trust.
+
 ## Epochs
 1. **Spark** (c. 800,000 BCE): arrive through the gate, fire, the stone-tipped spear, hunting it yourself, teaching
    someone to hunt with it, cooking, then optional legacy goals (fire for everyone,
    more hunters, hide-working and cloaks, food stores). Tribe food drains over time; trained hunters hunt on their own. *Built.*
-2. **The First Harvest** (c. 10,000 BCE): same valley, now the village the timelapse built. A new generation
+2. **The First Harvest** (c. 10,000 BCE): a village in the hills to the north, grown from what the timelapse built. A new generation
    inherits Epoch I's roles (firekeeper, up to 2 hunters, hide-worker, builder). Gather wild grain, craft a digging
    stick, sow the first field in the meadow, teach sowing (Farmer), harvest, bake flatbread, share it. Optional:
    2nd farmer, Baker (grain store → bread), Potter (pots raise grain cap), 6 fields, 20 stored grain, food 70.
@@ -223,6 +250,8 @@ plague, a famine, a fire, a collapse, a war), plus one big idea to teach. Rules 
 - The world itself (exact hut and field positions) is not saved; it is regrown from the roles, so it can differ a little.
 
 ## The world
+- Every land has the same plan on the ground (camp in the middle, meadow, flint, water to the south-west), with its own hills, trees, water and
+  colours. In the first one:
 - The valley (camp, cave, meadow, flint rocks, clay bank, copper hills) sits inside a rim with two passes. Beyond it,
   out to ~188 m from camp: open **grassland** to the east with the big deer herd and a ring of standing stones, a
   **lake** in the south-west (you can wade at the edge; flint on the shore), patchy pine and broadleaf forests, rolling

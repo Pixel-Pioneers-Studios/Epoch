@@ -1,3 +1,5 @@
+import { here } from './place';
+
 export function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -30,11 +32,33 @@ export const CAVE_HILL = { x: 0, z: -24 };
 export const ARRIVAL = { x: -8, z: 112 };
 /** Open grassland east of the valley, where the big herd grazes. */
 export const STEPPE = { x: 128, z: -6, r: 38 };
-/** A lake in the south-west, past a gap in the valley rim. */
-export const LAKE = { x: -104, z: 92, r: 26 };
+/** The water in the south-west, past a gap in the valley rim: a lake, or (on the coast) the edge of the sea. */
+export const LAKE = here.lake;
+/** The angle a stretch of shore covers, next to the valley's small lake: multiply by this to keep distances along the beach. */
+export const ARC = 26 / LAKE.r;
+/** Open water just off the near shore, as big as the valley's lake. */
+const _d = Math.hypot(LAKE.x, LAKE.z);
+export const BAY = { x: (LAKE.x / _d) * (_d - LAKE.r + 26), z: (LAKE.z / _d) * (_d - LAKE.r + 26), r: 26 };
+
+/** The river between the camp and the west, where there is one: its middle line, half its width, and where you can wade it. */
+const riverX = (z: number) => -80 + 7 * Math.sin(z * 0.025) - 20 * smoothstep(20, 90, z);
+export const RIVER = { half: 8, fords: [-18, 150], x: riverX } as const;
+export const inRiver = (x: number, z: number, margin = 0): boolean => here.river && Math.abs(x - riverX(z)) < RIVER.half + margin;
+const atFord = (z: number): boolean => RIVER.fords.some((f) => Math.abs(z - f) < 5);
+/** Water too deep to walk in. */
+export const tooDeep = (x: number, z: number): boolean => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r - 1.5 || (inRiver(x, z, -1.5) && !atFord(z));
+/** Put `p` back on the bank if it has strayed out of its depth. */
+export function ashore(p: { x: number; z: number }): void {
+  const lx = p.x - LAKE.x, lz = p.z - LAKE.z, ld = Math.hypot(lx, lz), shore = LAKE.r - 1.5;
+  if (ld < shore && ld > 1e-4) { p.x = LAKE.x + (lx / ld) * shore; p.z = LAKE.z + (lz / ld) * shore; }
+  if (inRiver(p.x, p.z, -1.5) && !atFord(p.z)) {
+    const c = riverX(p.z);
+    p.x = c + (p.x < c ? -1 : 1) * (RIVER.half - 1.5);
+  }
+}
 export const WATER_Y = -1.2;
 /** Standing in the lake, at height `y`. Dry hollows elsewhere lie lower than its surface, so height alone does not say. */
-export const inLake = (x: number, z: number, y: number, deep = 0.15): boolean => y < WATER_Y - deep && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3;
+export const inLake = (x: number, z: number, y: number, deep = 0.15): boolean => y < WATER_Y - deep && (Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 3 || inRiver(x, z, 3));
 /** Half the side of the terrain mesh, and how far from the camp anyone can walk. */
 export const WORLD_HALF = 270;
 export const WORLD_R = 188;
@@ -47,20 +71,26 @@ const STEPPE_ANG = Math.atan2(STEPPE.z, STEPPE.x), LAKE_ANG = Math.atan2(LAKE.z,
 export function heightAt(x: number, z: number): number {
   let h = vnoise(x * 0.035 + 100, z * 0.035 + 100) * 5 + vnoise(x * 0.09, z * 0.09) * 1.6 - 3.3;
   const d = Math.hypot(x, z);
-  h *= smoothstep(12, 30, d); // flat camp
+  h *= smoothstep(12, 30, d) * here.bumps; // flat camp
   const md = Math.hypot(x - MEADOW.x, z - MEADOW.z);
   h *= 0.35 + 0.65 * smoothstep(6, 20, md); // gentle meadow
   // The valley rim, broken by passes toward the grassland and the lake.
   const ang = Math.atan2(z, x);
   const pass = Math.min(1, gap(ang, STEPPE_ANG) + gap(ang, LAKE_ANG));
-  h += smoothstep(68, 96, d) * (1 - smoothstep(96, 124, d)) * 12 * (1 - 0.85 * pass);
+  h += smoothstep(68, 96, d) * (1 - smoothstep(96, 124, d)) * here.rim * (1 - 0.85 * pass);
   // Rolling hills beyond the rim, then mountains all around the edge.
-  h += smoothstep(100, 130, d) * vnoise(x * 0.02 + 7, z * 0.02 + 3) * 9;
-  h += smoothstep(150, 215, d) * (34 + vnoise(x * 0.03, z * 0.03) * 22);
+  h += smoothstep(100, 130, d) * vnoise(x * 0.02 + 7, z * 0.02 + 3) * here.hills;
+  h += smoothstep(150, 215, d) * (34 + vnoise(x * 0.03, z * 0.03) * 22) * here.peaks;
   const sd = Math.hypot(x - STEPPE.x, z - STEPPE.z);
   h = h + (0.5 - h) * (1 - smoothstep(STEPPE.r * 0.5, STEPPE.r + 14, sd)) * 0.8; // flat open grass
   const cd = Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z);
   h += Math.max(0, 1 - Math.hypot(cd, 4) / 14) ** 2 * 14; // hill the cave is cut into, rounded at the top
+  if (here.river) {
+    // Low banks of silt, then the bed; at a ford it is a bar of gravel just under the water.
+    const rd = Math.abs(x - riverX(z)), bar = Math.max(...RIVER.fords.map((f) => 1 - smoothstep(4, 9, Math.abs(z - f))));
+    h += (WATER_Y + 0.5 - h) * smoothstep(RIVER.half + 14, RIVER.half + 2, rd);
+    h += (WATER_Y - 2.4 + bar * 2.05 - h) * smoothstep(RIVER.half + 1.5, RIVER.half - 4, rd);
+  }
   // The lake: a low beach, then a bowl under the water.
   const ld = Math.hypot(x - LAKE.x, z - LAKE.z);
   h += (WATER_Y + 0.4 - h) * smoothstep(LAKE.r + 16, LAKE.r + 2, ld);

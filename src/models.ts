@@ -190,7 +190,7 @@ const propMats = new Map<string, THREE.MeshLambertMaterial>();
 /** Vertex-coloured material for props; `tint` multiplies the baked colours. */
 export function propMat(tint: number | THREE.Color = 0xffffff, doubleSide = false, kind: Kind = 'scenery'): THREE.MeshLambertMaterial {
   const c = new THREE.Color(tint);
-  const key = c.getHexString() + (doubleSide ? 'd' : '') + kind;
+  const key = `${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)}` + (doubleSide ? 'd' : '') + kind;
   let m = propMats.get(key);
   if (!m) {
     m = surface(new THREE.MeshLambertMaterial({ color: c, vertexColors: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide }), kind, kind !== 'leaves');
@@ -514,7 +514,7 @@ interface Tg {
 type Part = Partial<Tg>;
 const LEG_KEYS = new Set<keyof Tg>(['legL', 'legR', 'kneeL', 'kneeR', 'drop', 'footL', 'footR', 'lean']);
 
-interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number; swingP: number; swingW: number; /** 1 as a new act takes over from another, fading: the joints move across instead of snapping. */ settle: number; /** How far through a throw or thrust it was last frame. */ shot: number; /** 0..1: how far the head has turned to what they are looking at. */ seeing: number }
+interface AnimState { amt: number; run: number; air: number; act: Act; actW: number; clock: number; working: boolean; look: number; y: number; swingP: number; swingW: number; /** 1 as a new act takes over from another, fading: the joints move across instead of snapping. */ settle: number; /** How far through a throw or thrust it was last frame. */ shot: number; /** 0..1: how far the head has turned to what they are looking at. */ seeing: number; /** Seconds left of moving no faster than muscles can. */ quick: number }
 const animStates = new WeakMap<HumanRig, AnimState>();
 
 const TAU = Math.PI * 2;
@@ -957,7 +957,7 @@ function blend(tg: Tg, part: Part, w: number, wLegs: number): void {
 export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, work = 0, pose: Pose = {}): void {
   let s = animStates.get(r);
   if (!s) {
-    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0, swingP: 0, swingW: 0, settle: 0, shot: 0, seeing: 0 };
+    s = { amt, run: pose.run ?? 0, air: pose.air ?? 0, act: pose.act ?? 'strike', actW: 0, clock: 0, working: false, look: 0, y: 0, swingP: 0, swingW: 0, settle: 0, shot: 0, seeing: 0, quick: 0 };
     animStates.set(r, s);
   }
   const kSoft = 1 - Math.exp(-dt * 30);
@@ -1098,7 +1098,8 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   s.settle *= Math.exp(-dt * 7);
   const k = lerp(kSoft * (1 - 0.72 * s.settle), 1, R * (1 - s.actW));
   // Muscles have a top speed. Without one, a blow begun in mid-stride puts the arm somewhere else in a single frame.
-  const fast = shotP !== undefined || pose.swingP !== undefined || pose.jabP !== undefined ? dt : Infinity;
+  s.quick = shotP !== undefined || pose.swingP !== undefined || pose.jabP !== undefined || (pose.hit ?? 0) > 0.01 ? 0.2 : s.quick - dt; // and for a moment after
+  const fast = s.quick > 0 ? dt : Infinity;
   const ease = (o: THREE.Object3D, v: number, top = 20) => { const most = top * fast; o.rotation.x += Math.max(-most, Math.min(most, (v - o.rotation.x) * k)); };
   ease(r.legL, tg.legL); ease(r.legR, tg.legR); ease(r.kneeL, tg.kneeL); ease(r.kneeR, tg.kneeR);
   ease(r.armL, tg.armL, 14); ease(r.armR, tg.armR, 14); ease(r.elbowL, tg.elbowL); ease(r.elbowR, tg.elbowR);
@@ -1361,7 +1362,7 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
 /* ---------------------------------------------------------------- items */
 
 export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot' | 'stylus' | 'tablet' | 'copper' | 'ore'
-  | 'sword' | 'bronzesword' | 'ironspear' | 'bogiron' | 'iron' | 'torch';
+  | 'sword' | 'bronzesword' | 'ironspear' | 'bogiron' | 'iron' | 'torch' | 'club' | 'copperaxe';
 
 export function makeItem(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
@@ -1418,6 +1419,8 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
     g.add(t);
   } else if (kind === 'sword' || kind === 'bronzesword') {
     g.add(prop(kind === 'sword' ? 'sword_iron' : 'sword_bronze'));
+  } else if (kind === 'club' || kind === 'copperaxe') {
+    g.add(prop(kind === 'club' ? 'club' : 'axe_copper'));
   } else if (kind === 'ironspear') {
     g.add(prop('spear_iron'));
   } else if (kind === 'torch') {
@@ -1481,10 +1484,12 @@ function plant(g: THREE.Group, name: string, tint: number): void {
   g.add(prop(name, tint), prop(name + '_leaf', tint));
 }
 
-export function makeTree(rng: () => number): THREE.Group {
+/** `kind`: which tree a roll of 0..1 gives, in this land (world.ts). */
+export function makeTree(rng: () => number, pick: (roll: number) => string = (r) => (r < 0.55 ? 'pine' : 'broad')): THREE.Group {
   const g = new THREE.Group();
-  const kind = rng() < 0.55 ? 'pine' : 'broad';
-  plant(g, `${kind}${Math.floor(rng() * 3)}_hi`, VARY[Math.floor(rng() * VARY.length)]);
+  const kind = pick(rng());
+  const name = `${kind}${Math.floor(rng() * 3)}_hi`, tint = VARY[Math.floor(rng() * VARY.length)];
+  if (kind === 'palm') g.add(prop(name, tint)); else plant(g, name, tint); // a palm's leaflets are blades, not a picture
   g.scale.setScalar(0.85 + rng() * 0.6);
   g.rotation.y = rng() * 6;
   return g;
@@ -1529,6 +1534,8 @@ export function makeFlintRock(rng: () => number): { root: THREE.Group; shards: T
 }
 
 /** A whole skin spread on the ground, hair up, ~1.7 m long. */
+/** Somewhere to sleep: dry grass pressed flat, or (once somebody can work them soft) a hide. */
+export const makeBed = (hides: boolean, i: number): THREE.Mesh => (hides ? makeHide(i) : prop(`grassbed${i % 2}`, 0xffffff, true));
 export const makeHide = (i: number): THREE.Mesh => prop(`hide${i % 2}`, [0xffffff, 0xb8a090, 0xe0c8a8][i % 3], false, 'fur');
 
 export function makeStickPile(rng: () => number): THREE.Group {

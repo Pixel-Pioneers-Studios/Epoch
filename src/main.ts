@@ -4,13 +4,18 @@ import { Menu } from './menu';
 import { Sound } from './sound';
 import { drawTextures } from './textures';
 import { breathe, failed, loaded, modelFile, progress, tidy } from './loading';
+import { pendingJourney, showJourney } from './journey';
+import { here } from './place';
 import { PENDING_LOAD, ROMAN, latestSlot, parseImport } from './saves';
 
 const INTRO_SEEN = 'epoch.introSeen';
+/** On the way to a new land: its map covers the loading. */
+const trip = pendingJourney();
+const arrived = trip ? showJourney(trip) : null;
 
 /** Everything up front, behind the loading screen: models, sounds, the valley itself, and the intro if it is next. */
 async function load(): Promise<Game> {
-  progress('models', 0, 'Fetching the valley');
+  progress('models', 0, `Fetching ${here.name.replace('The ', 'the ')}`);
   const sound = new Sound();
   const models = loadCharacters(modelFile);
   models.catch(() => {}); // reported below, once the sounds are done
@@ -37,6 +42,14 @@ const hideTitle = () => document.getElementById('title')!.classList.add('hidden'
 
 // New game: the intro (first time only), then straight through the gate. Nobody picks a path; what you do decides it.
 const begin = () => {
+  // The title stands in front of the land you were last in; a new story starts in the first one.
+  if (here.id !== 'valley' && localStorage.getItem(INTRO_SEEN)) {
+    sessionStorage.setItem('epoch.retry', 'start');
+    game.skipExitSave = true;
+    game.ui.fade(true);
+    setTimeout(() => location.reload(), 450);
+    return;
+  }
   hideTitle();
   if (localStorage.getItem(INTRO_SEEN)) return game.start();
   playIntro();
@@ -59,7 +72,12 @@ document.getElementById('next-epoch')!.onclick = () => game.nextEpoch();
 const save = Game.loadSave();
 const legacy = save ? {
   label: `Epoch ${ROMAN[save.epoch]} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'}), from its start`,
-  go: () => { hideTitle(); game.resume(save.epoch as 2 | 3 | 4, save.path, save); },
+  go: () => {
+    if ((save.place ?? 'valley') === here.id) { hideTitle(); game.resume(save.epoch as 2 | 3 | 4, save.path, save); return; }
+    sessionStorage.setItem('epoch.retry', 'continue');
+    game.skipExitSave = true;
+    location.reload();
+  },
 } : null;
 
 const menu = new Menu(game, begin, playIntro, legacy);
@@ -83,6 +101,10 @@ sessionStorage.removeItem('epoch.retry');
 if (!pending && retry === 'continue' && save) {
   hideTitle();
   game.resume(save.epoch as 2 | 3 | 4, save.path, save);
+  if (trip && arrived) {
+    game.paused = true;
+    void arrived().then(() => { game.paused = false; game.arriveByRoad(); });
+  }
 } else if (!pending && retry) {
   hideTitle();
   game.start();

@@ -1,0 +1,16 @@
+{
+  "name": "Epoch",
+  "short_name": "Epoch",
+  "description": "One traveler. The whole of history. Teach humanity, survive it, and move on with it.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070605",
+  "theme_color": "#120c08",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
