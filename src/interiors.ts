@@ -62,10 +62,11 @@ function floorPool(r: number): THREE.Mesh {
   return m;
 }
 
-function furs(rng: () => number, x: number, z: number, n: number, g: THREE.Group): void {
+function furs(rng: () => number, x: number, z: number, n: number, g: THREE.Group, hides: boolean): void {
+  if (!hides) n = Math.ceil(n / 2); // beds of grass are thicker than a skin
   for (let i = 0; i < n; i++) {
-    const hide = M.makeHide(Math.floor(rng() * 6));
-    hide.position.set(x + (rng() - 0.5) * 1.2 + i * 0.4, 0.01 + i * 0.035, z + (rng() - 0.5) * 0.8);
+    const hide = M.makeBed(hides, Math.floor(rng() * 6));
+    hide.position.set(x + (rng() - 0.5) * 1.2 + i * (hides ? 0.4 : 1.3), 0.01 + i * (hides ? 0.035 : 0), z + (rng() - 0.5) * 0.8);
     hide.rotation.y = 1.57 + rng() - 0.5;
     g.add(hide);
   }
@@ -74,7 +75,7 @@ function furs(rng: () => number, x: number, z: number, n: number, g: THREE.Group
 /* ---------------------------------------------------------------- cave */
 
 /** `lit`: the hearth burns. Before the tribe has fire it is a cold ring of stones, and the cave is dark. */
-export function buildCave(paintings: Painting[], lit = true): Interior {
+export function buildCave(paintings: Painting[], lit = true, hides = true): Interior {
   const rng = mulberry32(31);
   const root = new THREE.Group();
   root.position.copy(INTERIOR_ORIGIN);
@@ -133,7 +134,7 @@ export function buildCave(paintings: Painting[], lit = true): Interior {
   root.add(fire.root);
   colliders.push({ x: INTERIOR_ORIGIN.x + 2.6, z: INTERIOR_ORIGIN.z + 0.6, r: 0.8 });
 
-  furs(rng, -4.6, -2.6, 4, root);
+  furs(rng, -4.6, -2.6, 4, root, hides);
 
   // Painted slabs along the back wall.
   const shown = paintings.slice(0, 6);
@@ -167,7 +168,7 @@ export function buildCave(paintings: Painting[], lit = true): Interior {
 
 /* ---------------------------------------------------------------- hut */
 
-export function buildHut(seed: number): Interior {
+export function buildHut(seed: number, hides = true): Interior {
   const rng = mulberry32(100 + seed);
   const root = new THREE.Group();
   root.position.copy(INTERIOR_ORIGIN);
@@ -197,8 +198,8 @@ export function buildHut(seed: number): Interior {
   root.add(fire.root);
   colliders.push({ x: INTERIOR_ORIGIN.x, z: INTERIOR_ORIGIN.z - 0.2, r: 0.6 });
 
-  furs(rng, -2.6, -1.2, 2, root);
-  furs(rng, 1.6, -1.8, 2, root);
+  furs(rng, -2.6, -1.2, 2, root, hides);
+  furs(rng, 1.6, -1.8, 2, root, hides);
   // Spears and a bundle of sticks leaning on the wall.
   for (let i = 0; i < 3; i++) {
     const s = M.makeItem('spear');

@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import * as M from './models';
-import { heightAt, smoothstep, LAKE, WATER_Y } from './noise';
+import { heightAt, smoothstep, ARC, BAY, LAKE, WATER_Y } from './noise';
 import { WALL_R, type Siege } from './epoch4';
 import type { Cand, Errand, Game, Npc } from './game';
 
@@ -458,7 +458,7 @@ export class City4 {
       this.refugees.push({ rig, pos, face: Math.atan2(-s.out.x, -s.out.z), walkT: i * 1.3, path: already ? [] : [to], wait: 0, squat: already && i ? 1 : 0, sit: i > 0, speed: 1.35 + (i % 3) * 0.08, name: LEADERS[i]?.[0] });
     });
     if (already) return;
-    g.ui.toast('There are people on the lake road. No ships, no shields: <b>six of them, walking very slowly</b>, and one is being half carried. They are coming to the breach.', 'big');
+    g.ui.toast('There are people on the shore road. No ships, no shields: <b>six of them, walking very slowly</b>, and one is being half carried. They are coming to the breach.', 'big');
     // Someone has to go and look, and then others do.
     this.call(s.breach, 3, 1, { t: 60 }).forEach((n, i) => {
       const to = s.breach.clone().addScaledVector(s.out, -2.6).addScaledVector(s.along, (i - 1) * 1.4);
@@ -466,6 +466,7 @@ export class City4 {
     });
   }
 
+  private stepTo = new THREE.Vector3();
   private updateRefugees(dt: number): void {
     const g = this.g, s = this.siege;
     if (g.refugees === REF.none) {
@@ -480,8 +481,9 @@ export class City4 {
       if (to && (r.wait -= dt) <= 0) {
         if (r.squat > 0.25) r.squat = Math.max(0, r.squat - dt * 1.2); // up off the ground first
         else {
-          const dx = to.x - r.pos.x, dz = to.z - r.pos.z, d = Math.hypot(dx, dz);
-          if (d < 0.35) r.path.shift();
+          const left = Math.hypot(to.x - r.pos.x, to.z - r.pos.z), on = g.world.nav.steer(r, r.pos, to, this.stepTo);
+          const dx = this.stepTo.x - r.pos.x, dz = this.stepTo.z - r.pos.z, d = Math.hypot(dx, dz) || 1;
+          if (left < 0.35 || !on) r.path.shift();
           else {
             const k = Math.min(d, r.speed * dt) / d;
             r.pos.x += dx * k; r.pos.z += dz * k;
@@ -551,7 +553,7 @@ export class City4 {
           g.divergence += 1;
           if (wand) g.trust = Math.min(100, g.trust + 3);
           this.leave();
-          g.ui.toast(`You have the jars brought out. ${LEADERS[0][0]} weighs one in his arms, and nods. "There is a river in the north, they say." <b>They go on along the lake, a little faster than they came.</b>`, 'big');
+          g.ui.toast(`You have the jars brought out. ${LEADERS[0][0]} weighs one in his arms, and nods. "There is a river in the north, they say." <b>They go on along the shore, a little faster than they came.</b>`, 'big');
         },
       },
       {
@@ -710,12 +712,13 @@ export class City4 {
     // The harbour, where the raiders came ashore.
     if (g.has('ironsmith')) {
       const inward = Math.atan2(s.breach.x - LAKE.x, s.breach.z - LAKE.z); // yaw from the lake toward the city
-      const shore = (da: number, r: number) => new THREE.Vector3(LAKE.x + Math.sin(inward + da) * r, 0, LAKE.z + Math.cos(inward + da) * r);
+      const shore = (da: number, r: number) => new THREE.Vector3(LAKE.x + Math.sin(inward + da * ARC) * r, 0, LAKE.z + Math.cos(inward + da * ARC) * r);
+      const off = (da: number, r: number) => new THREE.Vector3(BAY.x + Math.sin(inward + da) * r, 0, BAY.z + Math.cos(inward + da) * r);
       [-0.22, 0.24].forEach((da, i) => ev.push([11.6 + i * 0.7, () => { const p = shore(da, LAKE.r + 1.5); put(M.makePier(), p.x, p.z, 0, 1, inward + da + Math.PI, WATER_Y + 0.75); }]));
       for (let i = 0; i < 4; i++) {
         ev.push([12.2 + i * 0.8, () => {
           const o = M.makeTrader(), moored = i < 2;
-          const p = moored ? shore([-0.02, 0.46][i], LAKE.r - 7) : shore(i === 2 ? 1.1 : -1.3, 9 + i * 2);
+          const p = moored ? shore([-0.02, 0.46][i], LAKE.r - 7) : off(i === 2 ? 1.1 : -1.3, 9 + i * 2);
           o.position.set(p.x, WATER_Y + 0.05, p.z);
           o.rotation.y = moored ? inward + Math.PI + [-0.02, 0.46][i] : inward + (i === 2 ? 0.7 : -0.5);
           g.outdoor.add(o);
@@ -725,7 +728,7 @@ export class City4 {
       }
     }
     // And the city across the bay. It watched this one, and learned.
-    ev.push([12.6, () => { w.clearLand(-72, 128, 29); put(M.makeRival(), -72, 128, 0, g.might >= 40 ? 1.12 : 0.95, 2.4, 4.6); }]);
+    ev.push([12.6, () => { const [rx, rz] = LAKE.r > 60 ? [-42, 152] : [-72, 128]; w.clearLand(rx, rz, 29); put(M.makeRival(), rx, rz, 0, g.might >= 40 ? 1.12 : 0.95, 2.4, 4.6); }]);
     return ev.sort((a, b) => a[0] - b[0]);
   }
 
@@ -741,7 +744,7 @@ export class City4 {
     });
     const f = this.g.world.firePos, o = this.siege.out;
     pos.set(f.x + o.x * 34, f.y + 25, f.z + o.z * 34);
-    look.set(LAKE.x + 12, WATER_Y, LAKE.z + 12);
+    look.set(BAY.x + 12, WATER_Y, BAY.z + 12);
     return smoothstep(10.6, 13.4, t);
   }
   private sailT = 0;

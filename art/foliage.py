@@ -429,18 +429,18 @@ def pine(name, seed, detail, lin, keep):
     keep(leaf, name + "_leaf")
 
 
-def broadleaf(name, seed, detail, lin, keep):
+def broadleaf(name, seed, detail, lin, keep, height=6.2, tone=(0x35491f, 0x8da257), bole_r=0.21, spread_k=1.0):
     rnd = random.Random(seed)
-    H = 6.2 + rnd.random() * 1.2
+    H = height + rnd.random() * 1.2
     wood, leaf = Mesh(), Mesh()
     paint = bark(lin, 0x43371c, 0x6e5b30, seed)
     bole = [Vector((0, 0, -0.15)), Vector((0, 0, 0.10))] + grow(rnd, Vector((0, 0, 0.45)), Vector((rnd.uniform(-0.1, 0.1), rnd.uniform(-0.1, 0.1), 1)), H * 0.72, 6, 0.3, 0.07)
-    R = 0.21
+    R = bole_r
     n = len(bole)
     radii = [R, R, R * 0.9] + [R * (0.86 - 0.72 * k / (n - 3)) for k in range(1, n - 2)]
     pick = range(n) if detail else (1, 4, n - 1)
     wood.tube([bole[i] for i in pick], [radii[i] for i in pick], 9 if detail else 5, paint, 1.0 if detail else 0.0, seed)
-    tones = lin(0x35491f), lin(0x8da257)
+    tones = lin(tone[0]), lin(tone[1])
     cards = []                                                                        # (where, which way, size)
     limbs = 9
     for k in range(limbs):
@@ -448,7 +448,7 @@ def broadleaf(name, seed, detail, lin, keep):
         a, _ = along(bole[2:], t)
         az = k * 2.4 + rnd.uniform(-0.35, 0.35) + seed
         el = 0.35 + 0.75 * (k / (limbs - 1)) + rnd.uniform(-0.12, 0.12)
-        L = (2.35 - 0.95 * (k / (limbs - 1))) * rnd.uniform(0.82, 1.12)
+        L = (2.35 - 0.95 * (k / (limbs - 1))) * rnd.uniform(0.82, 1.12) * spread_k
         d = Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el)))
         limb = grow(rnd, a, d, L, 5, 0.45, 0.10)
         r0 = 0.085 - 0.045 * k / limbs
@@ -475,6 +475,113 @@ def broadleaf(name, seed, detail, lin, keep):
     foliage(leaf, cards, "spray", tones, rnd, detail, 4, 1.0)
     keep(wood, name)
     keep(leaf, name + "_leaf")
+
+
+def olive(name, seed, detail, lin, keep):
+    """Low, wide and silver-grey on a thick twisted bole."""
+    broadleaf(name, seed, detail, lin, keep, height=3.6, tone=(0x4a5540, 0xa9b494), bole_r=0.3, spread_k=0.92)
+
+
+def cypress(name, seed, detail, lin, keep):
+    """A tall dark flame: short boughs held tight against the bole, all pointing up."""
+    rnd = random.Random(seed)
+    H = 8.5 + rnd.random() * 2.5
+    wood, leaf = Mesh(), Mesh()
+    line = [Vector((0, 0, -0.15)), Vector((0, 0, 0.12)), Vector((0, 0, 0.5))] + [Vector((rnd.uniform(-0.04, 0.04), rnd.uniform(-0.04, 0.04), 0.5 + (H - 0.9) * k / 4)) for k in range(1, 5)]
+    pick = range(7) if detail else (1, 4, 6)
+    wood.tube([line[i] for i in pick], [[0.17, 0.17, 0.15, 0.12, 0.09, 0.05, 0.01][i] for i in pick], 8 if detail else 4, bark(lin, 0x4a3b2a, 0x75624a, seed), 0.6 if detail else 0.0, seed)
+    tones = lin(0x1f3022), lin(0x56704a)
+    rows = 26
+    for i in range(rows):
+        f = i / (rows - 1)
+        z = 0.35 + (H - 1.5) * f
+        girth = 0.62 * (0.55 + 0.45 * min(1, f * 4)) * (1 - f ** 2.2) + 0.12                   # widest a third of the way up
+        for k in range(6):
+            a = i * 2.4 + (k + rnd.uniform(-0.25, 0.25)) / 6 * math.tau
+            el = 1.22 + rnd.uniform(-0.08, 0.1)
+            flat = Vector((math.cos(a), math.sin(a), 0))
+            d = (flat * math.cos(el) + UP * math.sin(el)).normalized()
+            L = rnd.uniform(1.15, 1.55) * (1 - 0.35 * f)
+            lit, mirror = 0.2 + 0.25 * f + rnd.uniform(-0.1, 0.12), rnd.random() < 0.5
+            if not detail and (i % 3 or k % 2):
+                continue
+            root = flat * girth * 0.55 + UP * z
+            leaf.card("bough", root, d, flat, L * (1 if detail else 1.5), L * (0.5 if detail else 0.95), -0.05, lambda p: Vector((p.x, p.y, 0.12)), lambda t, p: lit + 0.4 * t, tones, 2 if detail else 1, 2, 0.5, mirror)
+    top = Vector((0, 0, H - 1.25))
+    for k in range(3 if detail else 2):
+        a = k / 3 * math.tau
+        leaf.card("bough", top, UP, Vector((math.cos(a), math.sin(a), 0)), 1.3, 0.5, 0.0, lambda p: Vector((p.x, p.y, 0.4)), lambda t, p: 0.5 + 0.2 * t, tones, 1, 2, 0.5)
+    keep(wood, name)
+    keep(leaf, name + "_leaf")
+
+
+def palm(name, seed, detail, lin, keep):
+    """A date palm: a leaning bole ringed with the stubs of old fronds, and a crown of feathers. One mesh, no picture:
+    every leaflet is a blade of its own (the light version has whole fronds as folded strips)."""
+    rnd = random.Random(seed)
+    H = 6.4 + rnd.random() * 2.4
+    m = Mesh()
+    az = rnd.random() * math.tau
+    lean = Vector((math.cos(az), math.sin(az), 0)) * rnd.uniform(0.5, 1.2)
+    n = 22 if detail else 4
+    pts = [Vector((0, 0, -0.2))] + [lean * (k / n) ** 1.8 + UP * (H * k / n) for k in range(1, n + 1)]
+    # Rings: each one flares, like the cut ends of the fronds that grew there.
+    radii = [0.27] + [(0.2 + 0.05 * (1 - k / n)) * (1.0 + (0.16 if detail and k % 2 else 0)) for k in range(1, n + 1)]
+    m.tube(pts, radii, 10 if detail else 5, bark(lin, 0x6a563c, 0xa08a66, seed), 0.5 if detail else 0.0, seed)
+    top = pts[-1]
+    dark, pale, dead, rib = lin(0x3e5226), lin(0x93a45a), lin(0xa58a55), lin(0x9a8a50)
+
+    def both(a, b, c, nv, col):
+        o = len(m.v)
+        for q, t in ((a, 0.75), (b, 0.9), (c, 1.15)):
+            for s in (1, -1):
+                m.v.append(q); m.n.append((nv * s + UP * 0.5).normalized()); m.c.append(tuple(col * t))
+        m.f.append((o, o + 2, o + 4)); m.f.append((o + 1, o + 5, o + 3))
+
+    fronds = 34
+    for k in range(fronds):
+        f = k / (fronds - 1)                                                         # 0 the oldest, hanging; 1 the newest, upright
+        a = k * 2.39996 + rnd.uniform(-0.2, 0.2)
+        el = -0.75 + 2.0 * f + rnd.uniform(-0.12, 0.12)
+        L = rnd.uniform(2.5, 3.1) * (0.82 + 0.18 * min(1, f * 4))
+        old = f < 0.12
+        tone = dead if old else dark.lerp(pale, 0.15 + 0.7 * f * rnd.uniform(0.7, 1.1))
+        if not detail and k % 2:
+            continue
+        flat = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((-flat.y, flat.x, 0))
+        bend, N = rnd.uniform(0.9, 1.35), 9 if detail else 4
+        line, p = [top.copy()], top.copy()
+        for i in range(N):
+            e = max(-1.35, el - bend * ((i + 0.5) / N) ** 1.4)
+            p = p + (flat * math.cos(e) + UP * math.sin(e)) * (L / N)
+            line.append(p.copy())
+        if detail:
+            m.tube(line, [0.035 * (1 - 0.85 * i / N) for i in range(N + 1)], 3, lambda q, t: tuple(rib * (0.8 + 0.3 * t)))
+            for i in range(30):
+                t = 0.14 + 0.85 * i / 29
+                q, g = along(line, t)
+                up = side.cross(g).normalized()
+                if up.z < 0:
+                    up = -up
+                ll = 0.62 * math.sin(min(1, t * 1.25 + 0.12) * math.pi * 0.86) ** 0.7 + 0.1
+                for s in (1, -1):
+                    out = (side * s * 0.82 + g * 0.62 + up * 0.28).normalized()
+                    tip = q + out * ll * rnd.uniform(0.85, 1.12) - UP * ll * 0.22
+                    both(q - g * 0.028, q + g * 0.028, tip, (out.cross(g) * s).normalized(), tone * rnd.uniform(0.85, 1.12))
+        else:
+            for i in range(N):
+                w0, w1 = [0.5 * math.sin(min(1, x * 1.1 + 0.1) * math.pi * 0.9) + 0.04 for x in (i / N, (i + 1) / N)]
+                for s in (1, -1):
+                    a0, a1 = line[i], line[i + 1]
+                    b0, b1 = a0 + side * s * w0 - UP * w0 * 0.25, a1 + side * s * w1 - UP * w1 * 0.25
+                    both(a0, b0, a1, UP, tone * 0.8); both(b0, b1, a1, UP, tone * 0.8)
+    if detail:                                                                       # dates, hanging under the crown
+        for k in range(5):
+            a = k * 1.3 + seed
+            c = top + Vector((math.cos(a) * 0.4, math.sin(a) * 0.4, -0.45))
+            m.tube([top, top + Vector((math.cos(a) * 0.34, math.sin(a) * 0.34, 0.02)), c + UP * 0.12, c, c - UP * 0.32], [0.02, 0.02, 0.07, 0.13, 0.04], 6, lambda q, t: tuple(lin(0x8a5524) * (0.8 + 0.4 * t)))
+    keep(m, name)
 
 
 def foliage(leaf, cards, cell, tones, rnd, detail, every, size):

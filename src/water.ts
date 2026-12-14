@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { air, AIR_GLSL } from './air';
 import { skyU, SKY_GLSL } from './sky';
-import { heightAt, LAKE, WATER_Y } from './noise';
+import { heightAt, LAKE, RIVER, WATER_Y, WORLD_HALF } from './noise';
+import { here } from './place';
 import { detail, LAYER } from './textures';
 
 /**
@@ -28,9 +29,16 @@ export class Lake {
   private m = new THREE.Matrix4();
 
   constructor(parent: THREE.Object3D) {
-    const geo = new THREE.RingGeometry(0.01, R, 72, 40);
+    const big = LAKE.r > 60;
+    const geo = new THREE.RingGeometry(0.01, R, big ? 360 : 72, 40);
     geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position, depth = new Float32Array(p.count);
+    const p = geo.attributes.position;
+    // A sea only needs detail where it meets the land: crowd the rings toward the shore.
+    if (big) for (let i = 0; i < p.count; i++) {
+      const d = Math.hypot(p.getX(i), p.getZ(i)), f = Math.min(1, d / R), k = (1 - (1 - f) ** 2.4) / Math.max(1e-4, f);
+      p.setXYZ(i, p.getX(i) * k, 0, p.getZ(i) * k);
+    }
+    const depth = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) depth[i] = WATER_Y - heightAt(LAKE.x + p.getX(i), LAKE.z + p.getZ(i));
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     this.mat = new THREE.ShaderMaterial({
@@ -87,8 +95,8 @@ export class Lake {
           vec3 h = normalize(uSunDir - v);
           float glint = pow(max(0.0, dot(n, h)), 420.0) * 30.0;
           // A thin wet line of foam where it laps at the sand.
-          float lap = vDepth + 0.015 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) - 0.02;
-          float foam = smoothstep(0.05, 0.0, abs(lap)) * smoothstep(0.35, 0.65, skyNoise(p * 6.0 + uTime * 0.2)) * 0.5 * (1.0 - uIce);
+          float lap = vDepth + 0.015 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) + 0.07 * (skyNoise(p * 2.3) - 0.5) - 0.045;
+          float foam = smoothstep(0.05, 0.0, abs(lap)) * smoothstep(0.3, 0.8, skyNoise(p * 13.0 + uTime * 0.25)) * 0.32 * (1.0 - uIce);
           vec3 c = mix(body, mir, fres) + uSunLight * glint * fres;
           float a = clamp(max(1.0 - clear, fres), 0.0, 1.0);
           c = mix(c, vec3(0.75) * light * 1.6, foam);
@@ -109,18 +117,39 @@ export class Lake {
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.position.set(LAKE.x, WATER_Y, LAKE.z);
     parent.add(this.mesh);
+    if (here.river) parent.add((this.river = this.buildRiver()));
+  }
+
+  private river: THREE.Mesh | null = null;
+
+  /** The river: a ribbon of the same water, left out where the lake already covers it. */
+  private buildRiver(): THREE.Mesh {
+    const W = RIVER.half + 5, across = 12, long = 260;
+    const geo = new THREE.PlaneGeometry(1, 1, across, long).rotateX(-Math.PI / 2);
+    const p = geo.attributes.position, depth = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i) * WORLD_HALF * 2, x = RIVER.x(z) + p.getX(i) * 2 * W;
+      p.setXYZ(i, x, 0, z);
+      depth[i] = Math.hypot(x - LAKE.x, z - LAKE.z) < R - 1 ? -1 : WATER_Y - heightAt(x, z);
+    }
+    geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, this.mat);
+    m.position.y = WATER_Y;
+    return m;
   }
 
   /** Draw the mirror for this camera, if the lake is in view and close. `hide`: things not worth mirroring. */
   reflect(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
     const fog = scene.fog as THREE.Fog, u = this.mat.uniforms;
     u.uFogNear.value = fog.near; u.uFogFar.value = fog.far;
-    const d = Math.hypot(camera.position.x - LAKE.x, camera.position.z - LAKE.z) - LAKE.r;
+    let d = Math.hypot(camera.position.x - LAKE.x, camera.position.z - LAKE.z) - LAKE.r;
+    if (this.river) d = Math.min(d, Math.abs(camera.position.x - RIVER.x(camera.position.z)) - RIVER.half);
     u.uHas.value = 0;
     if (!this.mirror || d > NEAR || camera.position.y < WATER_Y + 0.05) return;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (!this.frustum.intersectsObject(this.mesh)) return;
+    if (!this.frustum.intersectsObject(this.mesh) && !(this.river && this.frustum.intersectsObject(this.river))) return;
     // Fades in with distance so it does not appear all at once.
     u.uHas.value = Math.min(1, (NEAR - d) / 15) * (1 - this.frozen.value * 0.7);
 
@@ -148,6 +177,7 @@ export class Lake {
     const was = hide.map((o) => o.visible), bg = scene.background, auto = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget();
     for (const o of hide) o.visible = false;
     this.mesh.visible = false;
+    if (this.river) this.river.visible = false;
     scene.background = null;
     renderer.shadowMap.autoUpdate = false;
     const a = renderer.getClearAlpha();
@@ -160,6 +190,7 @@ export class Lake {
     renderer.shadowMap.autoUpdate = auto;
     scene.background = bg;
     this.mesh.visible = true;
+    if (this.river) this.river.visible = true;
     hide.forEach((o, i) => { o.visible = was[i]; });
   }
 }

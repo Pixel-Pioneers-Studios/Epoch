@@ -45,7 +45,7 @@ does not finish a wolf. One wolf down does not finish the pack: two must be dead
     t.check('someone who reads them well wins with a spear', won(good) >= 6, res.good);
     t.check('but it is a fight: longer than a few blows', good.every((x) => x.sec >= 8 && x.hits >= 2), good);
     t.check('getting out of the way matters', res.good.bites < res.poor.bites, res);
-    t.check('standing there is death, though not at once', stand.every((x) => x.dead && x.sec > 15 && x.sec < 70), stand);
+    t.check('standing there is death, though not at once', stand.every((x) => x.dead && x.sec > 10 && x.sec < 70), stand);
     // Pictures of the one that comes.
     await t.page((pt) => { const G = pt.G; G.dead = false; G.hp = 100; G.packLost = 0; G.inv.spear = 1; G.refreshHeld(); pt.teleport(30, 24, 0);
       G.preds.filter((p) => p.kind === 'wolf').forEach((w, k) => { Object.assign(w, { state: 'stalk', hp: 80, dead: 0, cool: k ? 99 : 0, turn: false, wind: 0, open: 0, beaten: false }); w.rig.root.visible = true; w.pos.set(30 + Math.cos(k * 2.1 + 1.2) * 5, 0, 24 + Math.sin(k * 2.1 + 1.2) * 5); });

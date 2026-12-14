@@ -1,0 +1,95 @@
+import { PENDING_LOAD, latestSlot } from './saves';
+
+/**
+ * The lands. People never stayed in one valley, and neither do yours: each epoch ends with them moving on, and the next
+ * one happens somewhere else on Earth, with its own ground, water, plants and light. Where you are is settled once, as
+ * the page loads (see `here` at the bottom), because the whole world is built from it; moving on reloads the page.
+ *
+ * Every land keeps the same named spots in the same places (the camp, the meadow, the flint, the grassland, the water),
+ * so nothing else has to know which land it is in. What lies between them is different every time.
+ */
+export type PlaceId = 'valley' | 'crescent' | 'rivers' | 'coast';
+export type TreeKind = 'pine' | 'broad' | 'palm' | 'cypress' | 'olive';
+
+export interface Place {
+  id: PlaceId;
+  /** What you call it, and how the journey there is told. */
+  name: string;
+  land: string;
+  journey: string;
+  /** Longitude and latitude, for the map. */
+  at: [number, number];
+  /** Shape of the ground: how bumpy the middle is, the rim round it, the hills beyond it, the mountains at the edge. */
+  bumps: number; rim: number; hills: number; peaks: number;
+  lake: { x: number; z: number; r: number };
+  river: boolean;
+  /** Trees in the valley and beyond: which, and how likely each is. `thick`: how much of the wilds is forest. */
+  trees: [TreeKind, number][];
+  thick: number;
+  snow: boolean;
+  ground: Partial<Record<'grass' | 'grass2' | 'dry' | 'dirt' | 'stone' | 'rock' | 'steppe' | 'sand' | 'mud' | 'pine', number>>;
+}
+
+const SEA = 150;
+/** The near shore stays where the valley's lake has it, so boats, birds and bog iron keep their beach. */
+const sea = { x: (-104 / 138.85) * (112.85 + SEA), z: (92 / 138.85) * (112.85 + SEA), r: SEA };
+const LAKE_AT = { x: -104, z: 92, r: 26 };
+
+export const PLACES: Record<PlaceId, Place> = {
+  valley: {
+    id: 'valley', name: 'The Valley', land: 'the rift valley', at: [35.6, 33],
+    journey: '',
+    bumps: 1, rim: 12, hills: 9, peaks: 1, lake: LAKE_AT, river: false,
+    trees: [['pine', 0.55], ['broad', 0.45]], thick: 1, snow: true, ground: {},
+  },
+  crescent: {
+    id: 'crescent', name: 'The Golden Hills', land: 'the hills at the head of the two rivers', at: [39.8, 37.8],
+    journey: 'The ice went, and the herds went after the grass. The people followed them north, a day at a time, for longer than anyone can tell. They stopped where wild grain stands knee-deep on the hills.',
+    bumps: 1.25, rim: 7, hills: 15, peaks: 0.85, lake: LAKE_AT, river: false,
+    trees: [['olive', 0.6], ['broad', 0.3], ['pine', 0.1]], thick: 0.45, snow: true,
+    ground: { grass: 0x9a8a48, grass2: 0x7d7a40, dry: 0xc0a558, dirt: 0x8d6c48, stone: 0x9a8e78, rock: 0x94836a, steppe: 0xb29c58, pine: 0x77703e },
+  },
+  rivers: {
+    id: 'rivers', name: 'Between the Rivers', land: 'the plain between two rivers', at: [45.6, 31.3],
+    journey: 'Grain feeds more mouths than hills can hold. The grandchildren of the farmers went down with the water to where the land lies flat and black and nothing stands taller than a date palm. The mud there will grow anything. It will also take any mark you press into it.',
+    bumps: 0.3, rim: 0, hills: 2.5, peaks: 0.16, lake: { x: -104, z: 92, r: 30 }, river: true,
+    trees: [['palm', 0.86], ['broad', 0.14]], thick: 0.3, snow: false,
+    ground: { grass: 0x7b8246, grass2: 0x62703a, dry: 0xa8935a, dirt: 0x8f7550, stone: 0x9c8a6c, rock: 0xa58d68, steppe: 0xae9a66, sand: 0xb59b6e, mud: 0x5c4c36, pine: 0x8f8550 },
+  },
+  coast: {
+    id: 'coast', name: 'The Bright Coast', land: 'the shore of the middle sea', at: [35.95, 35.75],
+    journey: 'Copper needs tin, and tin comes by ship. The traders went west along the caravan road until the road ran out into the sea, and there they built again: white stone, olive terraces, and a wall, because by then there was something to take.',
+    bumps: 1.1, rim: 9, hills: 14, peaks: 0.6, lake: sea, river: false,
+    trees: [['cypress', 0.4], ['olive', 0.45], ['pine', 0.15]], thick: 0.5, snow: false,
+    ground: { grass: 0x83803f, grass2: 0x676c38, dry: 0xb29c56, dirt: 0x9a7a54, stone: 0xb8ad98, rock: 0xbcb29e, steppe: 0xa6965a, sand: 0xd2c39c, mud: 0x8a8468, pine: 0x6e6c3e },
+  },
+};
+
+/** Which land each epoch happens in. */
+export const LAND_OF: Record<number, PlaceId> = { 1: 'valley', 2: 'crescent', 3: 'rivers', 4: 'coast' };
+const known = (p: unknown): PlaceId | null => (typeof p === 'string' && p in PLACES ? p as PlaceId : null);
+
+/** Set before the reload that takes you to the next land: the map is drawn over the loading (src/journey.ts). */
+export const JOURNEY = 'epoch.journey';
+
+/** The land to build on this page load: the one the save about to be loaded is in. Saves from before there were lands are all in the valley. */
+function choose(): PlaceId {
+  const read = (s: string | null) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
+  const q = new URLSearchParams(location.search);
+  const asked = known(q.get('place')) ?? (q.get('epoch') ? known(LAND_OF[Number(q.get('epoch'))]) : null);
+  if (asked) return asked;
+  try {
+    const pending = read(sessionStorage.getItem(PENDING_LOAD));
+    if (pending) return known(pending.base?.place) ?? 'valley';
+    const retry = sessionStorage.getItem('epoch.retry');
+    const start = read(localStorage.getItem('epoch.save'));
+    if (retry === 'continue') return known(start?.place) ?? 'valley';
+    if (retry) return 'valley';
+    // At the title: the land you were last in, so Continue can walk straight into it.
+    const last = latestSlot();
+    if (last) return known(last.snap.base?.place) ?? 'valley';
+    return known(start?.place) ?? 'valley';
+  } catch { return 'valley'; }
+}
+
+export const here: Place = PLACES[choose()];

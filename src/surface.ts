@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { air, AIR_GLSL } from './air';
 import { snowLine, SNOW_GLSL } from './snow';
 import { LAKE } from './noise';
+import { here } from './place';
 import { detail, LAYER, SLOPE } from './textures';
 import { hairMap } from './hair';
 
@@ -234,7 +235,7 @@ const GROUND_GLSL = /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.185, 0.165), w.z * steep * (1.0 - vGround.y) * 0.8);
   float bump = 0.9;
   // Wet sand at the water's edge: darker, and it shines.
-  float wet = (1.0 - smoothstep(-1.12, -0.72, vWorldP.y)) * (1.0 - smoothstep(${f(LAKE.r + 4)}, ${f(LAKE.r + 10)}, distance(vWorldP.xz, vec2(${f(LAKE.x)}, ${f(LAKE.z)}))));
+  float wet = (1.0 - smoothstep(-1.12, -0.72, vWorldP.y)) * ${here.river ? '1.0' : `(1.0 - smoothstep(${f(LAKE.r + 4)}, ${f(LAKE.r + 10)}, distance(vWorldP.xz, vec2(${f(LAKE.x)}, ${f(LAKE.z)}))))`};
   diffuseColor.rgb *= 1.0 - 0.45 * wet;
   bump *= 1.0 - 0.7 * wet;
   sSpec = 0.02 + wet * 0.5; sGloss = 8.0 + wet * 60.0;

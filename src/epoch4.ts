@@ -14,10 +14,11 @@
  */
 import * as THREE from 'three';
 import * as M from './models';
-import { heightAt, smoothstep, LAKE, WATER_Y } from './noise';
+import { heightAt, smoothstep, ARC, LAKE, WATER_Y } from './noise';
 import { Ground, Route } from './routes';
 import { City4, HOUSE, REF, TRUST_SIGNS } from './city4';
 import { slide } from './fight';
+import { hard } from './foes';
 import type { Cand, Game, Interaction, Npc } from './game';
 
 const TAU = Math.PI * 2;
@@ -71,12 +72,12 @@ export function line4(g: Game, n: Npc, pick: (a: string[]) => string): string {
   if (n.role === 'scribe') return pick(['"The king across the water wrote to ask us for grain. I answered. No ship has come to collect the letter."', '"A trader told me the palace at the coast is ash. They kept tablets there too."']);
   if (n.role === 'builder') return pick(['"The earth shook and the wall opened like a loaf. I need a season to close it. Have we got a season?"', '"There is mud, there is straw, there is no water to mix them."']);
   const common = [
-    '"At night there are fires along the coast. More every night."', '"The wall came down on the lake side when the ground shook. Anyone could walk in."',
+    '"At night there are fires along the coast. More every night."', '"The wall came down on the sea side when the ground shook. Anyone could walk in."',
     '"My cousin\'s town stopped answering messages."', `${n.name} keeps glancing toward the gap in the wall.`,
   ];
   return pick(asc
     ? [...common, `${n.name} touches your sleeve. "You gave us fire and grain. Give us a wall that stands."`]
-    : [...common, '"You walked here? From outside? And nobody robbed you?"', '"There is red muck in the marsh by the lake. It stains everything. Useless stuff."']);
+    : [...common, '"You walked here? From outside? And nobody robbed you?"', '"There is red muck in the marsh by the shore. It stains everything. Useless stuff."']);
 }
 
 export function objectives4(g: Game): { id: string; text: string; done: boolean }[] {
@@ -86,7 +87,7 @@ export function objectives4(g: Game): { id: string; text: string; done: boolean 
   return [
     { id: 'meet', text: wand ? 'Walk in through the broken wall and speak with someone' : 'Walk in through the broken wall and let them see you', done: g.met },
     { id: 'bloomery', text: `The tin has stopped, so there is no more bronze. Build a bloomery on the stone ring by the kiln: 2 clay (rocks, W) + 2 sticks (${Math.min(i.clay, 2)}/2, ${Math.min(i.stick, 2)}/2)`, done: g.bloomBuilt },
-    { id: 'bogiron', text: `Dig the rust-red bog ore out of the marsh by the lake, SW through the breach (${Math.min(i.bogiron, 2)}/2)`, done: g.bloomed || i.bogiron >= 2 },
+    { id: 'bogiron', text: `Dig the rust-red bog ore out of the marsh by the shore, SW through the breach (${Math.min(i.bogiron, 2)}/2)`, done: g.bloomed || i.bogiron >= 2 },
     { id: 'bloom', text: `Smelt it in the bloomery: 2 bog ore + 2 sticks (${Math.min(i.bogiron, 2)}/2, ${Math.min(i.stick, 2)}/2)`, done: g.bloomed },
     { id: 'ironsmith', text: `Teach someone to make iron (${wand ? `Trust ${TRUST_FORGE}; ` : ''}2 more bog ore + 2 sticks)`, done: smith },
     { id: 'arm', text: 'Have the ironsmith beat your bloom into a sword at the bloomery', done: g.armed },
@@ -208,6 +209,7 @@ export class Siege {
     this.along.set(-Math.sin(best), 0, Math.cos(best));
     this.gate.copy(at(Math.atan2(w.meadow.z - f.z, w.meadow.x - f.x), WALL_R));
 
+    w.cityWall = (x, z, r) => this.brick(x, z, r);
     // Knock out the bricks, and note where the wall that is left stands.
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), none = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < wall.total; i++) {
@@ -335,17 +337,10 @@ export class Siege {
     p.z = f.z + ((p.z - f.z) * want) / d;
   }
 
-  /** Where to head now to reach `to`: through the gate or the breach when the wall is in between. */
-  way(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3 {
-    const din = this.dist(from), inA = din < WALL_R, inB = this.dist(to) < WALL_R;
-    if (inA === inB) return to;
-    const cost = (o: THREE.Vector3) => from.distanceTo(o) + o.distanceTo(to);
-    const o = cost(this.gate) < cost(this.breach) ? this.gate : this.breach;
-    // Line up in front of the opening first, then walk straight through to just past it.
-    const f = this.g.world.firePos, u = new THREE.Vector3(o.x - f.x, 0, o.z - f.z).normalize();
-    const lateral = Math.abs((from.x - o.x) * -u.z + (from.z - o.z) * u.x);
-    const sgn = inA ? 1 : -1;
-    return o.clone().addScaledVector(u, lateral > 1.8 ? -sgn * 2.5 : sgn * 1.5);
+  /** Brickwork within `r` of (x, z), for anyone planning a way through the town. */
+  private brick(x: number, z: number, r: number): boolean {
+    const f = this.g.world.firePos;
+    return Math.abs(Math.hypot(x - f.x, z - f.z) - WALL_R) < WALL_HALF + r + 0.1 && this.bins[this.bin(x, z)] === 1;
   }
 
   /* ------------------------------------------------------------ things to do */
@@ -407,7 +402,7 @@ export class Siege {
     const ok = inv.bogiron >= 2 && inv.stick >= 2;
     return {
       id: 'bloomery', label: g.bloomed ? 'Smelt another bloom of iron' : 'Pack the bloomery with bog ore and charcoal, and work the bellows', hold: 3.2, act: 'pump',
-      disabled: ok ? undefined : `needs 2 bog ore (marsh by the lake, SW) + 2 sticks (${Math.min(inv.bogiron, 2)}/2, ${Math.min(inv.stick, 2)}/2)`,
+      disabled: ok ? undefined : `needs 2 bog ore (marsh by the shore, SW) + 2 sticks (${Math.min(inv.bogiron, 2)}/2, ${Math.min(inv.stick, 2)}/2)`,
       action: () => {
         inv.bogiron -= 2; inv.stick -= 2; inv.iron++;
         for (let i = 0; i < 24; i++) g.spark(this.site, i % 2 ? 0xff7a2a : 0xffd080, 1);
@@ -436,7 +431,7 @@ export class Siege {
     if (this.ready()) { this.begin(); return true; }
     if (!g.raided) {
       g.ui.toast(g.day <= 1
-        ? 'Night falls. Far off, past the lake, <b>there are fires along the coast.</b>'
+        ? 'Night falls. Far off, across the water, <b>there are fires along the coast.</b>'
         : 'Night falls. The fires on the coast are <b>closer than last night.</b>');
       return true;
     }
@@ -470,10 +465,10 @@ export class Siege {
     const toCamp = new THREE.Vector3(this.breach.x - LAKE.x, 0, this.breach.z - LAKE.z).normalize();
     const base = Math.atan2(toCamp.z, toCamp.x);
     for (let s = 0; s < 3; s++) {
-      const a = base + [0, 0.42, -0.42][s];
+      const a = base + [0, 0.42, -0.42][s] * ARC;
       const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
       const c = new THREE.Vector3(LAKE.x, WATER_Y, LAKE.z);
-      const to = c.clone().addScaledVector(dir, LAKE.r - 4.4), from = c.clone().addScaledVector(dir, -LAKE.r + 8);
+      const to = c.clone().addScaledVector(dir, LAKE.r - 4.4), from = c.clone().addScaledVector(dir, LAKE.r - 44);
       const obj = new THREE.Group();
       obj.add(M.makeShip());
       const lamp = M.makeItem('torch');
@@ -489,7 +484,7 @@ export class Siege {
     }
     this.mapRoutes();
     g.refreshHeld();
-    g.ui.toast('<b>Ships on the lake!</b> Black hulls with birds\' heads, rowing without a sound. The shout goes along the wall, and doors slam all over the city. <b>Hold the breach.</b> <b>Click</b> to strike, or hold for a heavy blow no shield stops. Raise your own with <b>R</b> or the right mouse button, spring aside with <b>Space</b>, and stay close to the line: they hold their nerve while you are there.' + (g.command === 1 ? ' <b>They are waiting for your word: 1 hold, 2 advance, 3 fall back, 4 form on me.</b>' : ''), 'big');
+    g.ui.toast('<b>Ships off the shore!</b> Black hulls with birds\' heads, rowing without a sound. The shout goes along the wall, and doors slam all over the city. <b>Hold the breach.</b> <b>Click</b> to strike, or hold for a heavy blow no shield stops. Raise your own with <b>R</b> or the right mouse button, spring aside with <b>Space</b>, and stay close to the line: they hold their nerve while you are there.' + (g.command === 1 ? ' <b>They are waiting for your word: 1 hold, 2 advance, 3 fall back, 4 form on me.</b>' : ''), 'big');
   }
 
   private makeRaider(ship: number, i: number): Raider {
@@ -501,7 +496,7 @@ export class Siege {
     M.setHeld(rig, torch ? 'torch' : 'bronzesword');
     g.outdoor.add(rig.root);
     const r: Raider = {
-      rig, pos: new THREE.Vector3(), face: 0, walkT: Math.random() * 9, hp: 90, state: 'ship', ship, t: -i * 0.45, cool: Math.random(), swing: 0, landed: false,
+      rig, pos: new THREE.Vector3(), face: 0, walkT: Math.random() * 9, hp: 90 * hard().hp, state: 'ship', ship, t: -i * 0.45, cool: Math.random(), swing: 0, landed: false,
       flinch: 0, guard: 0, gait: 0, moving: false, slip: arson, sack: 0, foe: null, think: Math.random() * 0.4, from: new THREE.Vector3(), to: new THREE.Vector3(),
       side: 0, sideDir: 1, last: new THREE.Vector3(), lastT: 0, torch, arson, recoil: 0, shove: new THREE.Vector3(), stun: 0,
     };
@@ -643,7 +638,9 @@ export class Siege {
   /** Move toward `t`; true once within `reach`. Slides round whatever is in the way. */
   private step(r: Raider, t: THREE.Vector3, sp: number, reach: number, dt: number, route?: Route): boolean {
     if (route && Math.hypot(t.x - r.pos.x, t.z - r.pos.z) < reach) return true;
-    const way = route?.next(r.pos, this.wp) ?? this.way(r.pos, t);
+    const next = route?.next(r.pos, this.wp);
+    if (!next) this.g.world.nav.steer(r, r.pos, t, this.wp);
+    const way = next ?? (this.wp.distanceToSquared(t) < 0.01 ? t : this.wp);
     let dx = way.x - r.pos.x, dz = way.z - r.pos.z;
     const d = Math.hypot(dx, dz);
     if (way === t && d < reach) return true;
@@ -833,7 +830,7 @@ export class Siege {
     if (f === 'you') {
       // The other one gives you a moment before his own swing.
       for (const o of this.raiders) if (o !== r && o.foe === 'you' && o.swing === 0) o.cool = Math.max(o.cool, 0.6);
-      g.hurt(16, 'A raider from the sea cut you down in the breach', r.pos);
+      g.hurt(20, 'A raider from the sea cut you down in the breach', r.pos);
       return;
     }
     const cover = this.covered(f);
@@ -864,7 +861,7 @@ export class Siege {
     const g = this.g;
     const line = this.soldiers().filter((o) => o.task === 'battle');
     const i = line.indexOf(n);
-    const { slot, face, route } = this.place(i, line.length);
+    const { slot, face } = this.place(i, line.length);
     const god = g.command === 1 && g.path === 'ascendant';
     // Nerve: steady while you are close, and back to steady between blows; a vision's drill needs you beside them.
     const near = g.ppos.distanceTo(n.pos) < 13 && !g.dead && !g.interior;
@@ -894,19 +891,16 @@ export class Siege {
     if (inside.length && inside.length === live.length && this.ships.every((s) => s.landed)) {
       inside.sort((a, b) => a.pos.distanceTo(n.pos) - b.pos.distanceTo(n.pos));
       const r = inside[0];
-      const way = r.pos.distanceTo(n.pos) > 5 ? (r.state === 'flee' ? this.toBreach : this.toStore)?.next(n.pos, this.wp) : null;
-      go(way ?? r.pos, 4.8, way ? 0.1 : 1.8);
+      go(r.pos, 4.8, 1.8);
       return { guard: 0.4 };
     }
-    const way = (this.order === 'advance' ? n.pos.distanceTo(this.breach) : n.pos.distanceTo(slot)) > 4 ? route?.next(n.pos, this.wp) : null;
-    n.boxed = way && !route!.reaches(n.pos) ? n.boxed + dt : 0;
-    if (way) { go(way, 5.4, 0.1); return { guard: 0 }; }
-    if (go(slot, n.pos.distanceTo(slot) > 4 ? 4.6 : 2, 0.2)) n.face = turn(n.face, face, 6 * dt);
+    if (n.pos.distanceTo(slot) > 4) { go(slot, 5.4, 0.2); return { guard: 0 }; }
+    if (go(slot, 2, 0.2)) n.face = turn(n.face, face, 6 * dt);
     return { guard: n.pos.distanceTo(slot) < 1.5 ? 1 : 0 };
   }
 
   /** Where the i-th of n soldiers stands under the current order, which way they look, and the way there from far off. */
-  private place(i: number, n: number): { slot: THREE.Vector3; face: number; route?: Route } {
+  private place(i: number, n: number): { slot: THREE.Vector3; face: number } {
     const g = this.g, off = (i - (n - 1) / 2) * 1.15, o = this.order, out = Math.atan2(this.out.x, this.out.z);
     if (o === 'me') {
       // Either side of you, half a step back, looking where you look.
@@ -916,9 +910,9 @@ export class Siege {
     if (o === 'back' && g.store) {
       // Across the storehouse door, facing the way they will come.
       const d = g.store.door, dx = this.breach.x - d.x, dz = this.breach.z - d.z, l = Math.hypot(dx, dz) || 1;
-      return { slot: new THREE.Vector3(d.x + (dx / l) * 2 - (dz / l) * off, 0, d.z + (dz / l) * 2 + (dx / l) * off), face: Math.atan2(dx, dz), route: this.toStore };
+      return { slot: new THREE.Vector3(d.x + (dx / l) * 2 - (dz / l) * off, 0, d.z + (dz / l) * 2 + (dx / l) * off), face: Math.atan2(dx, dz) };
     }
-    return { slot: this.breach.clone().addScaledVector(this.along, off).addScaledVector(this.out, o === 'advance' ? 6 : -0.4), face: out, route: this.toBreach };
+    return { slot: this.breach.clone().addScaledVector(this.along, off).addScaledVector(this.out, o === 'advance' ? 6 : -0.4), face: out };
   }
 
   /** Keys 1-4 in the fight, if the line has asked you to lead it. */

@@ -853,3 +853,31 @@ Agreed with the user: try one block in the intro's street before doing the rest.
 - The straight black lines on bare rock were the rock pattern's cracks. Rock you walk on has its own pattern now (`slab`), without any; cliffs and
   boulders keep theirs.
 - `35-bands` is new and fails on the old shader. Checked in Nimbus as well: five views, and all five sharpness steps.
+
+## 2026-12-14: Lands, raids, and walking round things
+
+From the user's playtest: too easy, people walk into walls, no real fights, no travel, nothing to explore, and why teach hides when they
+already sleep on them. Also a favicon.
+
+### Walking (`src/nav.ts`)
+- Townspeople spent 65 to 82% of their walking time pushing at walls in Epochs II to IV. Now under 1% (`36-paths`). Everyone finds a way on a
+  0.75 m grid; beasts have a wider one. The palisade is solid and has gates.
+
+### Lands (`src/place.ts`, `src/journey.ts`, `src/finds.ts`)
+- One land per epoch, with a migration and a map between. A land is chosen once per page load, so moving on reloads the page.
+- Palm, cypress and olive trees, grass beds, carved pillars, a club and a copper axe are new Blender models.
+- Old saves have no land in them and load in the valley.
+
+### Fights (`src/foes.ts`)
+- Raids, road ambushes, two camps per land, three kinds of enemy, three difficulties, guarding, salve.
+- `39-odds` plays 72 fights of one against three. On Survivor: standing still always dies, in about 8 s; a careless player dies about 6 times in 8; a careful one
+  nearly always lives, with 20 to 70 health left at the worst moment. On Brutal even the careful one loses alone: bring friends, or a camp at a time.
+
+### Hides
+- The first tribe sleeps on heaped dry grass. Furs appear once somebody can work a hide. The lesson says why: raw skins rot and go stiff.
+
+### Page
+- Favicon, home-screen icons, web manifest, description and link preview.
+
+### Known problems
+- Rome and the Aztecs are not in the game: they need Epochs V onward (DESIGN.md, The journey).
