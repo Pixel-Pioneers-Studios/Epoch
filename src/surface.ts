@@ -212,14 +212,18 @@ const GROUND_GLSL = /* glsl */ `
     float far = smoothstep(10.0, 40.0, vViewPosition.z);
     so.tone = mix(so.tone, 1.0, far * 0.8); so2.tone = mix(so2.tone, 1.0, far * 0.8);
   }
-  if (w.z > 0.004) ro = triTex(P * 0.16, axes(Ng), ${f(LAYER.rock)});
+  if (w.z > 0.004) {
+    // A cliff is cracked; rock you walk on is worn smooth. Cracks and deep grit there turn into black lines and flecks in a low sun.
+    Tex cliff = triTex(P * 0.16, axes(Ng), ${f(LAYER.rock)});
+    Tex s1 = flatTex(q * 0.17, ${f(LAYER.slab)}), s2 = flatTex(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.61 + 0.3, ${f(LAYER.slab)});
+    ro.g = mix(s1.g * 0.6 + s2.g * 0.7, cliff.g, steep);
+    ro.tone = mix(s1.tone * 0.5 + s2.tone * 0.5, cliff.tone, steep);
+    ro.h = mix(s1.h * 0.5 + s2.h * 0.5, cliff.h, steep);
+  }
   vec4 hts = vec4(gr.h * 0.8 + 0.1, so.h * 0.55 + so2.h * 0.35, ro.h, so2.h * 0.6) + w * 1.6;
   float top = max(hts.x * step(0.01, w.x), max(hts.y * step(0.01, w.y), max(hts.z * step(0.01, w.z), hts.w * step(0.01, w.w)))) - 0.28;
   w = max(hts - top, 0.0) * step(0.01, w);
   w /= w.x + w.y + w.z + w.w;
-  // Rock you walk on is worn smoother than a cliff. At full relief its grit shades itself black in a low sun, and the
-  // ground near the camera fills with dark flecks that blur away further off.
-  ro.g *= mix(0.35, 1.0, steep);
   Tex t;
   t.g = gr.g * 0.5 * w.x + (so.g + so2.g * 0.8) * w.y * 1.1 + ro.g * w.z * 0.95 + (so.g * 0.2 + so2.g * 0.5) * w.w;
   float tone = gr.tone * w.x + mix(so.tone, so2.tone, 0.4) * w.y + ro.tone * w.z + mix(1.0, so2.tone, 0.5) * w.w;
