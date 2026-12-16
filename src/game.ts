@@ -872,7 +872,8 @@ export class Game {
    * `screen`: the renderer and post-processing of a game that came before on this page (see dispose). A new land is a
    * new Game, but the canvas, its programs and its render targets carry on.
    */
-  constructor(container: HTMLElement, readonly sound = new Sound(), screen?: { renderer: THREE.WebGLRenderer; post: Post }) {
+  constructor(container: HTMLElement, readonly sound = new Sound(), screen?: { renderer: THREE.WebGLRenderer; post: Post }, built?: { outdoor: THREE.Group; world: World }) {
+    if (built) this.outdoor = built.outdoor;
     if (screen) { this.renderer = screen.renderer; this.post = screen.post; } else {
       this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // post.ts smooths edges itself
       this.post = new Post(this.renderer);
@@ -902,7 +903,7 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
 
     this.scene.add(this.outdoor);
-    this.world = new World(this.outdoor);
+    this.world = built?.world ?? new World(this.outdoor);
     this.sky = new Sky(this.outdoor);
     // The settlement wears the grass away around the camp as it grows.
     this.grass = new Grass(this.outdoor, this.world, () => (this.epoch >= 3 ? 34 : this.epoch === 2 ? 20 : 0));

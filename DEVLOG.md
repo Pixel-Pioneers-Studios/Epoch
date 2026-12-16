@@ -901,7 +901,19 @@ built by reloading the page; now it is built on the same page, behind the map, a
 - Full suite: 51 scenarios, 0 failed. `07-animals` crashed once in the full run (the page lost the playtester mid-gallery) and
   passed alone and after 01–06; not reproduced.
 
+### Built a little each frame
+- Measured: building a land took 0.8 to 1.6 s in one go, nearly all of it the ground (100 to 420 ms) and the wild trees and
+  rocks (50 to 270 ms). Everything else in a new Game is a few milliseconds each.
+- `World.steps()` builds the land in pieces (a ground tile, 300 tries at a tree, one merged tile of wilds). `main.ts` `slowly`
+  runs about 6 ms of them a frame while the old game is still played under the map. `here` is the new land only while a
+  slice runs and the old one in between, so each world only ever sees its own ground and water.
+- Now: 0.2 to 0.35 s spread over frames, never more than 15 ms in one. Then the switch itself (the rest of the Game, its
+  town and the save) is still one pause of 60 to 130 ms.
+- Drought belonged to all worlds at once (a module variable that any new world reset to green). It is `World.parched` now.
+- `40-journey` checks that each land built in pieces is the same as one built all at once (ground heights and colours, wilds,
+  trees) and that no frame of the build is held up more than 25 ms.
+
 ### Known problems
-- Building the new land still blocks the page for the moment it takes; the map's animation stops meanwhile. Next: build it in
-  slices across frames, so it can happen while you walk.
+- The switch to the new game is one 60 to 130 ms pause: next, the people, animals and town in pieces too, or the switch
+  timed for a moment nobody can see (deep in the tunnel).
 - On arrival, ~11 townspeople and the deer jump 4 to 120 m in one frame (watcher), as before this change.

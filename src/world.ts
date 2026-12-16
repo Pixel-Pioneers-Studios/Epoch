@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, mulberry32, smoothstep, vnoise, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
-import { here, type TreeKind } from './place';
+import { here, onPlace, type TreeKind } from './place';
 import * as M from './models';
 import { Statics } from './statics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -35,18 +35,19 @@ function tint(): void {
   for (const k of Object.keys(G) as (keyof typeof G)[]) G[k].setHex(BASE[k]);
   for (const [k, hex] of Object.entries(here.ground)) G[k as keyof typeof here.ground].setHex(hex);
 }
+// Two lands can be alive for a moment (the next is built while the last is played), each in its turn: keep the colours with it.
+onPlace(tint);
 
-/** Epoch IV's dry years: the grass goes to straw, and only patches of it keep some green. */
-let parched = false;
 const drought = new THREE.Color();
 const STRAW = [new THREE.Color(0xb59c5c), new THREE.Color(0x9a8a4c)];
 
 /**
  * The ground's colour at (x, z) (height y), written into `c`. Returns how grassy the spot is, 0..1: bare dirt,
  * stone, rock, sand, mud and snow have none. The grass (grass.ts) uses both so its blades match the ground.
- * `kind`, if given, gets what the ground is made of there: bare earth, rock, sand (the rest is turf).
+ * `kind`, if given, gets what the ground is made of there: bare earth, rock, sand (the rest is turf). `parched`: Epoch IV's dry
+ * years, when the grass goes to straw and only patches keep some green (a world's own, see World.parched).
  */
-export function groundColor(x: number, z: number, y: number, c: THREE.Color, kind?: THREE.Vector3): number {
+export function groundColor(x: number, z: number, y: number, c: THREE.Color, kind?: THREE.Vector3, parched = false): number {
   const wDry = 1 - smoothstep(10, 22, Math.hypot(x - MEADOW.x, z - MEADOW.z));
   const wStone = 1 - smoothstep(5, 11, Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z));
   const wDirt = 1 - smoothstep(5, 13, Math.hypot(x, z - 1));
@@ -123,17 +124,28 @@ export class World {
   /** Static scenery merged per tile (trees, rocks, bushes here; the town's buildings from game.ts). */
   readonly statics: Statics;
 
-  constructor(private scene: THREE.Object3D) {
+  /**
+   * `slow`: build nothing yet, and let the caller run `steps()` a few at a time between frames (the next land, built while
+   * this one is still being played: see main.ts). Otherwise it is all built now.
+   */
+  constructor(private scene: THREE.Object3D, slow = false) {
     this.statics = new Statics(scene);
     this.nav.extra = (x, z, body) => {
       const f = this.fireCollider;
       return (!!f && Math.hypot(x - f.x, z - f.z) < f.r + body) || this.fenced(x, z, body + 0.1) || !!this.cityWall?.(x, z, body);
     };
+    if (!slow) for (const _ of this.steps()) { /* all at once */ }
+  }
+
+  /** The building of the land, in pieces small enough that a few fit in a frame without it stuttering. */
+  *steps(): Generator<void> {
     for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea, this.oreArea, this.steppe]) v.y = heightAt(v.x, v.z);
-    this.buildTerrain();
+    yield* this.buildTerrain();
     this.buildCave();
+    yield;
     this.scatter();
-    this.scatterWilds();
+    yield;
+    yield* this.scatterWilds();
     this.buildLake();
   }
 
@@ -271,8 +283,7 @@ export class World {
   private ground: THREE.Mesh[] = [];
 
   /** The ground, in tiles so a camera only draws what it faces. Normals come from the height itself, so tiles meet unseen. */
-  private buildTerrain(): void {
-    parched = false; // a new world starts green
+  private *buildTerrain(): Generator<void> {
     tint();
     const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true }), 'ground');
     const T = 8, size = (WORLD_HALF * 2) / T, cells = 42, e = 0.6;
@@ -296,25 +307,31 @@ export class World {
       m.receiveShadow = true;
       this.ground.push(m);
       this.scene.add(m);
+      yield;
     }
-    this.paintGround();
+    yield* this.paintSteps();
   }
 
-  private paintGround(): void {
+  private paintGround(): void { for (const _ of this.paintSteps()) { /* all at once */ } }
+
+  private *paintSteps(): Generator<void> {
     const c = new THREE.Color(), kind = new THREE.Vector3();
     for (const g of this.ground) {
       const { position: pos, color: col, ground } = g.geometry.attributes;
       for (let i = 0; i < pos.count; i++) {
-        groundColor(pos.getX(i), pos.getZ(i), pos.getY(i), c, kind);
+        groundColor(pos.getX(i), pos.getZ(i), pos.getY(i), c, kind, this.parched);
         col.setXYZ(i, c.r, c.g, c.b);
         ground.setXYZ(i, kind.x, kind.y, kind.z);
       }
       col.needsUpdate = ground.needsUpdate = true;
+      yield;
     }
   }
 
   /** Epoch IV's dry years: the green goes out of the ground (the grass, once planted, has to be told to regrow). */
-  setDrought(on = true): void { parched = on; this.paintGround(); }
+  /** Epoch IV's dry years. Each world keeps its own: the next land is built while this one is still played. */
+  parched = false;
+  setDrought(on = true): void { this.parched = on; this.paintGround(); }
 
   private buildCave(): void {
     const cave = M.makeCave(this.rng);
@@ -404,7 +421,7 @@ export class World {
    * Everything past the valley rim: pine and broadleaf forests, boulders, scrub, the grassland's tall grass
    * and standing stones. All instanced (a handful of draw calls for thousands of objects).
    */
-  private scatterWilds(): void {
+  private *scatterWilds(): Generator<void> {
     const rng = mulberry32(1879);
     // Props are the light `_lo` Blender meshes (art/build_props.py); `col` multiplies their baked colours.
     type Inst = { geo: THREE.BufferGeometry; mats: THREE.Matrix4[]; cols: THREE.Color[] };
@@ -427,6 +444,7 @@ export class World {
 
     let trees = 0;
     for (let i = 0; i < 9000 && trees < 1500; i++) {
+      if (i % 300 === 299) yield;
       const a = rng() * Math.PI * 2, d = 92 + Math.sqrt(rng()) * 150;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
       if (Math.abs(x) > WORLD_HALF - 4 || Math.abs(z) > WORLD_HALF - 4) continue;
@@ -451,6 +469,7 @@ export class World {
       trees++;
     }
 
+    yield;
     for (let i = 0; i < 500; i++) {
       const a = rng() * Math.PI * 2, d = 95 + rng() * 140;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
@@ -461,6 +480,7 @@ export class World {
       occupied.push({ x, z, r: s });
       if (Math.hypot(x, z) < WORLD_R + 3) this.addCollider({ x, z, r: s * 0.9 });
     }
+    yield;
     // Scrub everywhere outside the valley.
     for (let i = 0; i < 900; i++) {
       const a = rng() * Math.PI * 2, d = 90 + rng() * 140;
@@ -469,6 +489,7 @@ export class World {
       const r = 0.35 + rng() * 0.3;
       plant(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.08 - this.drop(x, z, r * 1.6), z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
     }
+    yield;
     // Tall grass on the steppe, and reeds along the lake shore.
     for (let i = 0; i < 1400; i++) {
       const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * (STEPPE.r + 12);
@@ -494,7 +515,9 @@ export class World {
     for (const [name, k] of Object.entries(kinds)) {
       const base = k.geo;
       const isGrass = /^(grass|reed)/.test(name);
-      k.mats.forEach((m, i) => {
+      for (let i = 0; i < k.mats.length; i++) {
+        if (i % 150 === 149) yield;
+        const m = k.mats[i];
         p.setFromMatrixPosition(m);
         const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;
         let t = tiles.get(key);
@@ -504,7 +527,7 @@ export class World {
         for (let j = 0; j < col.count; j++) col.setXYZ(j, col.getX(j) * c.r, col.getY(j) * c.g, col.getZ(j) * c.b);
         g.userData = { at: [p.x, p.z], ...(/^(pine|broad|palm|cypress|olive|bush)/.test(name) && { kind: name, mat: m, col: c }) }; // its own: a clone shares the original's
         (isGrass ? t.grass : name.endsWith('_leaf') ? t.leaves : t.solid).push(g);
-      });
+      }
     }
     const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true }));
     const leafMat = leafy(surface(new THREE.MeshLambertMaterial({ vertexColors: true }), 'leaves'));
@@ -521,6 +544,7 @@ export class World {
         m.castShadow = shadow;
         m.receiveShadow = true;
         this.scene.add(m);
+        yield;
       }
     }
 

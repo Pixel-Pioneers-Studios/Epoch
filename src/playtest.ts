@@ -15,6 +15,7 @@
  * The game's private members are reached through `G` on purpose: this is a test harness, not game code.
  */
 import * as THREE from 'three';
+import { World } from './world';
 import type { Game } from './game';
 import * as M from './models';
 import { heightAt } from './noise';
@@ -113,6 +114,24 @@ export class Playtest {
     };
     ui.toast.wrapped = true;
     if (fresh) this.note('a new game took over (a new land)');
+  }
+
+  /**
+   * What a world built for itself, to compare two builds of the same land: the ground's heights and colours, the wild trees
+   * and rocks, the trees. `fresh`: build one all at once for the land being played, as a page load would, to compare with.
+   * `of`: that world rather than the one being played (main.ts prints the next land the moment it is built, before any game
+   * has changed it).
+   */
+  worldPrint(fresh = false, of?: World): { ground: number; colour: number; wilds: number; trees: number } {
+    const w: Any = fresh ? new World(new THREE.Group()) : of ?? this.G.world;
+    let ground = 0, colour = 0;
+    for (const m of w.ground) {
+      const a = m.geometry.attributes;
+      for (let i = 0; i < a.position.count; i += 7) { ground += a.position.getY(i); colour += a.color.getX(i) + a.color.getY(i) * 2 + a.color.getZ(i) * 3; }
+    }
+    const print = { ground: Math.round(ground * 10), colour: Math.round(colour * 10), wilds: w.wilds.reduce((n: number, x: Any) => n + x.parts.length, 0), trees: w.trees.length };
+    if (fresh) w.dispose();
+    return print;
   }
 
   /* ------------------------------------------------------------ setup */
