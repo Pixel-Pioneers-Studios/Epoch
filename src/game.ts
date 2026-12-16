@@ -6,7 +6,7 @@ import type { Route } from './routes';
 import { here, LAND_OF, PLACES, JOURNEY, type PlaceId } from './place';
 import { Foes, hard, type FoeKind } from './foes';
 import { Finds } from './finds';
-import { BAY, heightAt, smoothstep, mulberry32, inLake, WATER_Y, FLINT_AREA, ARRIVAL as ARRIVAL_XZ } from './noise';
+import { BAY, heightAt, smoothstep, mulberry32, inLake, WATER_Y, FLINT_AREA, ARRIVAL as ARRIVAL_XZ, PASS, passAt, passPoint, type PassSpot } from './noise';
 import { UI, DialogueOption } from './ui';
 export type { DialogueOption } from './ui';
 import { Input } from './input';
@@ -2660,7 +2660,8 @@ export class Game {
    * and less if you crouch. After that, every so often someone comes over with something to say.
    */
   private updateMeeting(dt: number): void {
-    if (this.arrival || this.dead || this.mode !== 'play' || this.days.busy()) return;
+    // On your way out of a land its people let you go: nobody comes over to ask who you are, or for something.
+    if (this.arrival || this.dead || this.mode !== 'play' || this.days.busy() || this.leaving) return;
     this.panicT = Math.max(0, this.panicT - dt);
     if (!this.seen && !this.met) {
       if (this.interior) return;
@@ -2731,6 +2732,7 @@ export class Game {
   }
 
   approach(n: Npc, ask: string | null): void {
+    if (this.leaving) return;
     n.task = 'approach';
     n.ask = ask;
     n.timer = 35;
@@ -5285,7 +5287,7 @@ export class Game {
       sessionStorage.setItem('epoch.retry', 'continue');
     } catch { return false; }
     this.skipExitSave = true;
-    if (this.onMigrate) { this.onMigrate(); return true; }
+    if (this.onMigrate) { this.beginLeaving(data.place!); this.onMigrate(); return true; }
     this.ui.fade(true);
     setTimeout(() => location.reload(), 600);
     return true;
@@ -5294,10 +5296,97 @@ export class Game {
   /** Set by main.ts: build the next land on this page instead of reloading it (the save and the trip are stored first). */
   onMigrate: (() => void) | null = null;
 
+  /* ============================================================ the way on */
+
+  /**
+   * After the summary: the young ones have gone on ahead, north through the pass, and you follow them. You walk there yourself,
+   * and main.ts builds the next land while you are in the canyon and swaps it in at the halfway bend (see noise.ts, PASS).
+   * Raids and the day's troubles are over for this land.
+   */
+  leaving: PlaceId | null = null;
+
+  private beginLeaving(to: PlaceId): void {
+    this.leaving = to;
+    this.foes.clear();
+    this.cancelLesson(true);
+    this.closeDialogue();
+    this.mode = 'play';
+    this.paused = false;
+    this.ui.fade(false);
+    this.ui.show('hud');
+    this.tryLock();
+    const p = PLACES[to];
+    // Travelling light: a spear and a pot of salve, exactly what the next land's game starts you with (Game.roadParty), so
+    // nothing changes in your hands when it takes over in the canyon. Nothing else in a pack ever crossed to a new land.
+    this.inv = { ...EMPTY_INV, spear: 1, salve: 1 };
+    this.refreshHeld();
+    this.ui.toast(`<b>The young ones have gone on ahead</b>, north, through the crack in the mountains, to ${p.land}. Their tracks are fresh. <b>Follow them.</b> You leave the rest behind and take a spear and a pot of salve for the road.`, 'big');
+  }
+
+  /** Where you are in the way on, if you are in it. */
+  inWayOn(): PassSpot | null {
+    const p = passAt(this.ppos.x, this.ppos.z);
+    return p && p.way === 'out' ? p : null;
+  }
+
+  /** Where you are in the way in, if you are in it. */
+  inWayIn(): PassSpot | null {
+    const p = passAt(this.ppos.x, this.ppos.z);
+    return p && p.way === 'in' ? p : null;
+  }
+
+  /** Everything the next game needs to carry on the walk from the same step: where you are in the canyon, how you look, the light. */
+  handOver(): { s: number; lat: number; yaw: number; pitch: number; pface: number; zoom: number; camDist: number; phase: number; wet: number; mist: number } {
+    const p = passAt(this.ppos.x, this.ppos.z)!;
+    return { s: p.s, lat: p.lat, yaw: this.yaw, pitch: this.pitch, pface: this.pface, zoom: this.zoom, camDist: this.camDist, phase: this.phase, wet: this.days.wet, mist: this.days.mist };
+  }
+
+  /**
+   * Walk on out of the way in, from exactly where the last land's game left you in its way on: same step, same look, same
+   * time of day. Somebody is waiting on the road beyond, as on any road in.
+   */
+  enterByPass(h: ReturnType<Game['handOver']>): void {
+    const q = passPoint('in', h.s, h.lat);
+    this.ppos.set(q.x, heightAt(q.x, q.z), q.z);
+    this.yaw = h.yaw; this.pitch = h.pitch; this.pface = h.pface; this.zoom = h.zoom;
+    this.phase = h.phase; this.wasNight = this.isNight();
+    this.days.carryWeather(h.wet, h.mist);
+    this.player.root.position.copy(this.ppos);
+    this.player.root.rotation.y = this.pface;
+    this.placeCamera(0, false);
+    this.camDist = h.camDist;
+    this.placeCamera(0, false);
+    this.refreshHeld();
+    this.roadParty(passPoint('in', PASS.L));
+    // The land's name came up over the canyon's mouth (main.ts, passYears).
+    this.outOfPass(() => this.ui.toast(`The canyon opens out onto ${here.land}. Their smoke is to the ${this.compassTo(this.world.firePos)}.`, 'big'));
+    this.autosave(true, true);
+  }
+
+  /** Run `fn` once you are out of the way in (at once, if you are not in it). */
+  private outOfPass(fn: () => void): void {
+    const wait = (): void => { if ((this.inWayIn()?.s ?? PASS.L) < PASS.L - 2) this.later(wait, 400); else fn(); };
+    this.later(wait, 300);
+  }
+
+  /** The epoch's title card. Walking in through the canyon, it waits for the canyon to open out: in the dark of the rock the
+   * years are still counting down over your head, and the card's date would argue with them. */
+  private epochCard(html: string): void {
+    this.outOfPass(() => this.ui.toast(html, 'big'));
+  }
+
   /** Just off the road into a new land: the town is a thread of smoke, a good walk away, and you are not the only one on the road. */
   arriveByRoad(): void {
-    const at = ARRIVAL, f = this.world.firePos;
+    const at = ARRIVAL;
     this.arrive(at.x, at.z);
+    this.roadParty(at);
+    this.later(() => this.ui.toast(`<b>${here.name}.</b> You have walked a long way to get to ${here.land}. Their smoke is to the ${this.compassTo(this.world.firePos)}. You have a spear, and one pot of salve <i>(V)</i>.`, 'big'), 7200);
+    this.autosave(true, true);
+  }
+
+  /** Somebody waiting a third of the way along the road from `at` to the town; and a spear and a pot of salve for the walk. */
+  private roadParty(at: { x: number; z: number }): void {
+    const f = this.world.firePos;
     // A third of the way in, beside the way you are about to walk.
     const way = this.world.nav.path(at.x, at.z, f.x, f.z).way, mid = new THREE.Vector3(at.x, 0, at.z);
     for (let i = 0, left = 38; i < way.length && left > 0; i += 2) {
@@ -5309,8 +5398,6 @@ export class Game {
     this.inv.spear = Math.max(this.inv.spear, 1);
     this.inv.salve += 1;
     this.refreshHeld();
-    this.later(() => this.ui.toast(`<b>${here.name}.</b> You have walked a long way to get to ${here.land}. Their smoke is to the ${this.compassTo(f)}. You have a spear, and one pot of salve <i>(V)</i>.`, 'big'), 7200);
-    this.autosave(true, true);
   }
 
   private compassTo(p: THREE.Vector3): string {
@@ -5731,7 +5818,7 @@ export class Game {
     this.arrive(12, 22);
     if (quiet) return;
     const wand = this.path === 'wanderer';
-    this.later(() => this.ui.toast('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.', 'big'), 300);
+    this.epochCard('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.');
     this.later(() => this.ui.toast(wand
       ? 'The herds are thinning. Wild grain grows thick at the edge of the meadow. They pick it as they pass, and never think to plant it.'
       : 'They have kept the story of the Fire-Giver for thirty thousand generations. When they see you, they drop to their knees.'), 3400);
@@ -5784,7 +5871,7 @@ export class Game {
     this.arrive(-5, 21);
     if (quiet) return;
     const wand = this.path === 'wanderer';
-    this.later(() => this.ui.toast('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village has come down off the hills to the great rivers, and is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.', 'big'), 300);
+    this.epochCard('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village has come down off the hills to the great rivers, and is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.');
     this.later(() => this.ui.toast(wand
       ? 'Everyone says they gave more to the storehouse than they did. Nobody can prove it. The town is starting to turn on itself.'
       : 'Priests keep the storehouse in your name. They say the gods are angry that grain keeps disappearing. They are looking at you.'), 3400);
@@ -5817,7 +5904,7 @@ export class Game {
     this.arrive(b.x + o.x * 13, b.z + o.z * 13);
     if (quiet) return;
     const wand = this.path === 'wanderer';
-    this.later(() => this.ui.toast('<b>Epoch IV — The Sea Raiders</b><br>c. 1177 BCE. The traders went west until the road ran into the sea. Their town is a walled city now, and the ground has shaken a hole in the wall. It has barely rained in three years, and the ships that brought the tin have stopped coming.', 'big'), 300);
+    this.epochCard('<b>Epoch IV — The Sea Raiders</b><br>c. 1177 BCE. The traders went west until the road ran into the sea. Their town is a walled city now, and the ground has shaken a hole in the wall. It has barely rained in three years, and the ships that brought the tin have stopped coming.');
     this.later(() => this.ui.toast(wand
       ? 'You remember this century. Along the whole coast, the great cities burn, one after another, and people forget how to write. Nobody ever agreed on who did it. They came in ships.'
       : 'The priests say the gods are angry. They look at you when they say it. You remember this century: along the whole coast, the great cities burn, one after another.'), 3400);
@@ -5826,6 +5913,7 @@ export class Game {
   /* ============================================================ objectives & HUD */
 
   private objectives(): { id: string; text: string; done: boolean }[] {
+    if (this.leaving) return [{ id: 'leave', text: `Follow the young ones north, through the crack in the mountains, to ${PLACES[this.leaving].name}`, done: false }];
     if (this.epoch === 4) return objectives4(this);
     if (this.epoch === 3) return this.objectives3();
     if (this.epoch === 2) return this.objectives2();
@@ -5911,7 +5999,7 @@ export class Game {
 
   private updateObjectives(): void {
     const core = this.objectives();
-    const legacy = this.feasted ? this.legacy() : [];
+    const legacy = this.feasted && !this.leaving ? this.legacy() : [];
     for (const o of [...core, ...legacy]) {
       if (o.done && !this.done.has(o.id)) {
         this.done.add(o.id);
@@ -7075,6 +7163,7 @@ export class Game {
     const w = this.world, i = this.inv;
     const L = this.lesson;
     if (L) return { label: L.student.name, pos: L.student.pos };
+    if (this.leaving) return { label: 'Pass', pos: new THREE.Vector3(passPoint('out', 4).x, 0, passPoint('out', 4).z) };
     const cur = this.objectives().find((o) => !o.done);
     if (this.epoch === 4 && this.refugees === 1) return { label: 'Strangers', pos: this.siege!.city.refugees[0]?.pos ?? this.siege!.breach };
     if (this.feasted && cur?.id !== 'archive') return { label: 'Cave', pos: w.cavePos };

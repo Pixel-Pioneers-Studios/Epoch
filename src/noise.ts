@@ -77,8 +77,82 @@ let LAKE_ANG = 0;
 water();
 onPlace(water);
 
+/**
+ * The passes: a slot canyon through the mountains, the only way between lands. Every land has the same two: the way on,
+ * leaving to the north, and the way in, arriving from the south. They are one canyon cut in two. `s` runs along it (0 at
+ * the way-on's mouth, L at the way-in's) and `lat` across it, and its middle stretch is identical in every land: the same
+ * floor, walls and colours, worked out from s and lat only. So the next land can be built while you walk in, and at the
+ * bend halfway (`MID`) the game swaps one land for the other with you at the same place in the same canyon (main.ts).
+ */
+export const PASS = {
+  L: 110, half: 3, MID: 55,
+  /** Floor height in the middle stretch, the same everywhere. */
+  floor: 4,
+  /** Where the way on starts (its mouth, s = 0), and where the way in starts (s = 0 at the far end, out by the edge). */
+  out: -150,
+  /** A whole number of terrain cells away from `out` (540 m / 336 cells), so both are drawn from the same grid of points. */
+  in: -150 + 255 * ((2 * 270) / 336),
+} as const;
+/** The canyon's bends, across it, at distance s along: enough that you can never see from one end to the other. */
+export const passWind = (s: number): number => 7 * Math.sin(s * 0.055) + 4 * Math.sin(s * 0.13 + 1);
+export type PassWay = 'out' | 'in';
+export interface PassSpot { way: PassWay; s: number; lat: number }
+/** Where (x, z) is in a pass, if it is near one. */
+export function passAt(x: number, z: number): PassSpot | null {
+  if (z < -120) { const s = PASS.out - z; return passNear('out', s, x); }
+  if (z > 120) { const s = PASS.in - z; return passNear('in', s, x); }
+  return null;
+}
+function passNear(way: PassWay, s: number, x: number): PassSpot | null {
+  const lat = x - passWind(s);
+  return Math.abs(lat) < 46 && s > -16 && s < PASS.L + 16 ? { way, s, lat } : null;
+}
+/** Where in the world a spot in a pass is. */
+export const passPoint = (way: PassWay, s: number, lat = 0): { x: number; z: number } => ({ x: passWind(s) + lat, z: (way === 'out' ? PASS.out : PASS.in) - s });
+/** How much a spot belongs to the pass rather than the land round it, 0..1: all of it near the slot, none out at the mouth. */
+export function passOwn(p: PassSpot): number {
+  const across = 1 - smoothstep(16, 45, Math.abs(p.lat));
+  const along = p.way === 'out' ? smoothstep(-14, 2, p.s) : 1 - smoothstep(PASS.L - 2, PASS.L + 14, p.s);
+  return across * along;
+}
+/** How much of a wall a spot is, 0 on the floor of the slot to 1 up the sides and across the shut end. */
+export function passWall(p: PassSpot): number {
+  // The ground only rises behind the rock faces that line the slot (World.buildPass): its own cliffs, drawn with a point
+  // every 1.6 m, smear, so they are kept out of sight.
+  const side = smoothstep(PASS.half + 3, PASS.half + 10, Math.abs(p.lat)) ** 0.8;
+  const end = p.way === 'out' ? smoothstep(PASS.L - 3, PASS.L, p.s) : 1 - smoothstep(0, 3, p.s);
+  return Math.max(side, end);
+}
+/** Open floor, where you can walk: in the slot and short of its shut end. */
+export const passOpen = (p: PassSpot, margin = 0): boolean => Math.abs(p.lat) < PASS.half - margin && (p.way === 'out' ? p.s < PASS.L - 2.5 - margin : p.s > 2.5 + margin);
+
+/** Each land's ground at the two mouths, so the floor can run from there to the middle (worked out once per land). */
+let mouths: { out: number; in: number } | null = null;
+onPlace(() => { mouths = null; });
+/** The floor of a pass at a spot in it: from the land at the mouth to `PASS.floor` in the middle. */
+export function passFloor(p: PassSpot): number {
+  mouths ??= { out: baseHeight(passWind(0), PASS.out), in: baseHeight(passWind(PASS.L), PASS.in - PASS.L) };
+  const L = PASS.L;
+  return p.way === 'out'
+    ? mouths.out + (PASS.floor - mouths.out) * smoothstep(0, 0.35 * L, p.s)
+    : PASS.floor + (mouths.in - PASS.floor) * smoothstep(0.65 * L, L, p.s);
+}
+
 /** Terrain height. Used both to build the mesh and to place everything on it. */
 export function heightAt(x: number, z: number): number {
+  const h = baseHeight(x, z), p = passAt(x, z);
+  if (!p) return h;
+  const own = passOwn(p);
+  if (own <= 0) return h;
+  // Walls rise from the floor; their faces are rough, from where they are in the canyon only (never the land around).
+  // Ledges and buttresses a few metres across (finer than the mesh, they would come out as pleats).
+  const w = passWall(p), rough = vnoise(p.lat * 0.16 + 31, p.s * 0.13) * 3 + vnoise(p.lat * 0.06, p.s * 0.05) * 9;
+  const cliff = passFloor(p) + w * (24 + rough);
+  return h + (cliff - h) * own;
+}
+
+/** The land's own height, without the passes cut into it. */
+function baseHeight(x: number, z: number): number {
   let h = vnoise(x * 0.035 + 100, z * 0.035 + 100) * 5 + vnoise(x * 0.09, z * 0.09) * 1.6 - 3.3;
   const d = Math.hypot(x, z);
   h *= smoothstep(12, 30, d) * here.bumps; // flat camp

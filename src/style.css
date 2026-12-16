@@ -341,3 +341,11 @@ body.talk :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #fe
 #journey .j-story { margin: 0 0 20px; font: 400 17px/1.55 var(--serif); color: #efe5d2; }
 #journey .j-go:disabled { opacity: 0.55; cursor: default; }
 #help .k { white-space: nowrap; display: inline-block; }
+
+/* The years going by on the walk through a pass (main.ts, passYears): low and quiet, over the rock. */
+#pass-years { position: fixed; left: 50%; top: 21vh; transform: translateX(-50%); z-index: 20; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity 1.6s ease; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85); }
+#pass-years.on { opacity: 1; }
+#pass-years .py-years { margin: 0; color: var(--amber); font-size: 15px; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+#pass-years .py-name { margin: 6px 0 0; font: 400 34px var(--serif); color: var(--ink); opacity: 0; transition: opacity 2s ease; }
+#pass-years.named .py-name { opacity: 1; }

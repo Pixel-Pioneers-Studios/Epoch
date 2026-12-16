@@ -47,6 +47,15 @@ export class Days {
   private help: Npc[] = [];
   private snatchNight = -1;
   private weatherDay = 0;
+
+  /**
+   * The weather you walked in with from the last land (through a pass): it eases into this land's own from there, and its
+   * morning news has already been heard.
+   */
+  carryWeather(wet: number, mist: number): void {
+    this.wet = wet; this.mist = mist;
+    this.weatherDay = this.g.day;
+  }
   private boltT = 0;
 
   constructor(private g: Game) {}
@@ -676,6 +685,7 @@ export class Days {
     const g = this.g;
     if (g.mode !== 'play') return;
     if (g.epoch <= 3) this.updateWeather(dt); else this.wet = this.mist = this.flash = 0;
+    if (g.leaving) return; // on the way out of the land: its troubles are behind you
     if (g.epoch !== 1) { if (this.herd.length) this.clearHerd(); return; }
     if (this.hunt !== 'over' && this.victim) this.updateHunt(dt);
     this.maybeSnatch();

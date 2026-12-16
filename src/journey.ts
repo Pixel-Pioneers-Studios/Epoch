@@ -49,7 +49,7 @@ const ROADS: Record<PlaceId, number[]> = {
   rivers: [39.8, 37.8, 39.6, 36.5, 40.6, 35.2, 42, 34.2, 43.6, 33.1, 44.6, 32, 45.6, 31.3],
   coast: [45.6, 31.3, 44, 32.8, 42, 34.1, 40.4, 35.1, 38.3, 35.9, 36.9, 36, 35.95, 35.75],
 };
-const YEARS: Record<number, [number, number]> = { 2: [800000, 10000], 3: [10000, 3500], 4: [3500, 1177] };
+export const YEARS: Record<number, [number, number]> = { 2: [800000, 10000], 3: [10000, 3500], 4: [3500, 1177] };
 
 function el<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, at: Record<string, string | number>): SVGElementTagNameMap[K] {
   const e = document.createElementNS(NS, tag);
