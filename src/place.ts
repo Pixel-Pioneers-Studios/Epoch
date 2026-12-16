@@ -3,7 +3,8 @@ import { PENDING_LOAD, latestSlot } from './saves';
 /**
  * The lands. People never stayed in one valley, and neither do yours: each epoch ends with them moving on, and the next
  * one happens somewhere else on Earth, with its own ground, water, plants and light. Where you are is settled once, as
- * the page loads (see `here` at the bottom), because the whole world is built from it; moving on reloads the page.
+ * the page loads (see `here` at the bottom), because the whole world is built from it. Moving on builds a new Game for
+ * the next land on the same page (main.ts, moveOn) after `setPlace` has changed it.
  *
  * Every land keeps the same named spots in the same places (the camp, the meadow, the flint, the grassland, the water),
  * so nothing else has to know which land it is in. What lies between them is different every time.
@@ -69,7 +70,7 @@ export const PLACES: Record<PlaceId, Place> = {
 export const LAND_OF: Record<number, PlaceId> = { 1: 'valley', 2: 'crescent', 3: 'rivers', 4: 'coast' };
 const known = (p: unknown): PlaceId | null => (typeof p === 'string' && p in PLACES ? p as PlaceId : null);
 
-/** Set before the reload that takes you to the next land: the map is drawn over the loading (src/journey.ts). */
+/** Set when the people move on: the map of the road (src/journey.ts) is drawn while the next land is built. */
 export const JOURNEY = 'epoch.journey';
 
 /** The land to build on this page load: the one the save about to be loaded is in. Saves from before there were lands are all in the valley. */
@@ -92,4 +93,16 @@ function choose(): PlaceId {
   } catch { return 'valley'; }
 }
 
-export const here: Place = PLACES[choose()];
+/**
+ * The land being played. It is a live binding: moving on (Game.migrate) builds the next land on the same page, and
+ * `setPlace` changes it first, so everything built after that is built for the new land.
+ */
+export let here: Place = PLACES[choose()];
+const moved: ((p: Place) => void)[] = [];
+/** Call `fn` whenever the land changes (for values worked out from it once, like the lake's size). */
+export function onPlace(fn: (p: Place) => void): void { moved.push(fn); }
+export function setPlace(id: PlaceId): void {
+  if (here.id === id) return;
+  here = PLACES[id];
+  for (const fn of moved) fn(here);
+}

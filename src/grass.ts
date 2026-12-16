@@ -211,7 +211,7 @@ class Layer {
         const roll = rng(), turn = rng(), size = rng(), tint = rng();
         const y = heightAt(x, z);
         if (y < WATER_Y + 0.3 || y > 34) continue;
-        let grassy = groundColor(x, z, y, this.c);
+        let grassy = groundColor(x, z, y, this.c, undefined, this.world.parched);
         // Patchy: thick in places, thin in others.
         grassy *= 0.45 + 0.75 * vnoise(x * 0.11 + 17, z * 0.11 - 5);
         if (this.trample > 0) grassy *= 0.15 + 0.85 * smoothstep(this.trample * 0.7, this.trample, Math.hypot(x, z));

@@ -44,7 +44,7 @@ export class Menu {
     /** An old start-of-epoch checkpoint, offered as Continue when there is no full save. */
     private legacy: { label: string; go: () => void } | null,
   ) {
-    game.onPauseRequest = () => this.openPause();
+    this.use(game);
     addEventListener('keydown', (e) => this.onKey(e));
     // Leaving the page counts as a save point.
     addEventListener('pagehide', () => { if (!this.game.skipExitSave) this.game.autosave(false, true); });
@@ -57,6 +57,12 @@ export class Menu {
       settings.autosave ? 'Your progress is autosaved as you leave.' : 'Autosave is off: anything since your last save is lost.',
       'Quit', () => { this.game.autosave(false, true); this.reload(); });
     this.renderTitle();
+  }
+
+  /** Work for this game from now on (a new land is a new Game on the same page). */
+  use(g: Game): void {
+    this.game = g;
+    g.onPauseRequest = () => this.openPause();
   }
 
   /* ------------------------------------------------------------------ title */

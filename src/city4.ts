@@ -249,7 +249,7 @@ export class City4 {
     const g = this.g;
     if (g.house !== HOUSE.burning) return;
     this.crowdT = 2;
-    setTimeout(() => {
+    g.later(() => {
       if (g.house === HOUSE.burning && !this.letBurn) g.ui.toast(`<b>The house of tablets is burning.</b> ${this.scribe()?.name ?? 'Someone'} is running toward it. Put it out, or think about what is in there: <i>unbaked clay, and a very hot fire.</i>`, 'big');
     }, 5200);
   }

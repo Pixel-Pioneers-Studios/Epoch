@@ -1,9 +1,8 @@
-/** The page has gone to build the next land: wait for it, with the playtester back in charge. */
+/** The next land is being built on the same page: step time (the map and the build wait on timers) until a new game has taken over. */
 const arrive = async (t) => {
   const t0 = Date.now();
-  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
-    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
-    await new Promise((r) => setTimeout(r, 200));
+  while (!(await t.page((pt) => { pt.step(0.2); return pt.G !== window.__old; }))) {
+    if (Date.now() - t0 > 60000) throw new Error('no new land was built');
   }
 };
 export default {
@@ -26,7 +25,7 @@ salve, the new town some way off, and somebody waiting beside the path. What you
         return { mode: G.mode, taught: G.npcs.filter((n) => n.role).map((n) => n.role), edge: G.edge, trust: Math.round(G.trust) };
       });
       await t.grab(`summary-${e}`, `The end of epoch ${e - 1}`);
-      await t.page((pt) => { window.__old = true; pt.G.nextEpoch(); pt.step(1.2); }).catch(() => {});
+      await t.page((pt) => { window.__old = pt.G; pt.G.nextEpoch(); pt.step(1.2); });
       await arrive(t);
       await t.page((pt) => pt.step(3.4));
       await t.grab(`map-${e}`, 'On the way');
@@ -41,6 +40,8 @@ salve, the new town some way off, and somebody waiting beside the path. What you
         return { epoch: G.epoch, mode: G.mode, paused: G.paused, map: !!document.getElementById('journey'), far: Math.round(Math.hypot(G.ppos.x - f.x, G.ppos.z - f.z)), spear: G.inv.spear, salve: G.inv.salve, edge: G.edge, dressed: G.dressed, band: G.foes.bands.map((b) => `${b.id}:${b.foes.length}`), roles: G.inherited, hash: G.world.place?.id };
       });
       t.check(`in epoch ${e}, outside the town, equipped`, s.epoch === e && s.mode === 'play' && !s.paused && !s.map && s.far > 45 && s.spear >= 1 && s.salve >= 1 && s.edge === before.edge, { ...s, before });
+      const prints = await t.page((pt) => ({ slow: window.landPrint, fresh: pt.worldPrint(true) }));
+      t.check(`built a little at a time, it is the same land as built all at once (${names[e]})`, JSON.stringify(prints.slow) === JSON.stringify(prints.fresh), prints);
       const ambush = await t.page((pt) => {
         const G = pt.G, f = G.world.firePos, w = G.world.nav.path(G.ppos.x, G.ppos.z, f.x, f.z).way;
         G.hp = 100; let met = false;
@@ -53,5 +54,9 @@ salve, the new town some way off, and somebody waiting beside the path. What you
       await t.page((pt) => { pt.G.foes.clear(); pt.G.hp = 100; pt.G.dead = false; pt.step(7); });
       t.note(await t.page((pt) => pt.toasts.slice(-3).map((x) => x.text)));
     }
+    const build = await t.page(() => window.landBuild);
+    t.note({ build });
+    // A frame at 60 fps is 17 ms. The switch to the new game is still one longer pause (see DEVLOG): it is measured, not judged, here.
+    t.check('building the next land never holds a frame up for more than 25 ms', build.length === 3 && build.every((b) => b.worst <= 25), build);
   },
 };

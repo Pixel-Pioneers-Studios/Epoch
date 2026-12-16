@@ -10,7 +10,8 @@ import { detail, LAYER } from './textures';
  * trees and people round it, drawn a second time from under the surface into a small picture. Ripples bend both. It is
  * clear and shallow at the edge and dark in the middle, and ices over in the glacials.
  */
-const R = LAKE.r + 17;
+/** How far the water mesh reaches from the lake's middle (the lake changes with the land, so this is asked each time). */
+const R = () => LAKE.r + 17;
 /** Nearer than this to the shore, the mirror is drawn. */
 const NEAR = 70;
 const MIRROR = 640;
@@ -22,6 +23,8 @@ export class Lake {
   mirror = true;
   private mat: THREE.ShaderMaterial;
   private target = new THREE.WebGLRenderTarget(MIRROR, MIRROR, { type: THREE.HalfFloatType });
+  /** The mirror is the one picture of its own a lake keeps on the graphics card (the land is being left). */
+  dispose(): void { this.target.dispose(); }
   private cam = new THREE.PerspectiveCamera();
   private plane = new THREE.Plane();
   private clip = new THREE.Vector4();
@@ -30,12 +33,12 @@ export class Lake {
 
   constructor(parent: THREE.Object3D) {
     const big = LAKE.r > 60;
-    const geo = new THREE.RingGeometry(0.01, R, big ? 360 : 72, 40);
+    const geo = new THREE.RingGeometry(0.01, R(), big ? 360 : 72, 40);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
     // A sea only needs detail where it meets the land: crowd the rings toward the shore.
     if (big) for (let i = 0; i < p.count; i++) {
-      const d = Math.hypot(p.getX(i), p.getZ(i)), f = Math.min(1, d / R), k = (1 - (1 - f) ** 2.4) / Math.max(1e-4, f);
+      const d = Math.hypot(p.getX(i), p.getZ(i)), f = Math.min(1, d / R()), k = (1 - (1 - f) ** 2.4) / Math.max(1e-4, f);
       p.setXYZ(i, p.getX(i) * k, 0, p.getZ(i) * k);
     }
     const depth = new Float32Array(p.count);
@@ -130,7 +133,7 @@ export class Lake {
     for (let i = 0; i < p.count; i++) {
       const z = p.getZ(i) * WORLD_HALF * 2, x = RIVER.x(z) + p.getX(i) * 2 * W;
       p.setXYZ(i, x, 0, z);
-      depth[i] = Math.hypot(x - LAKE.x, z - LAKE.z) < R - 1 ? -1 : WATER_Y - heightAt(x, z);
+      depth[i] = Math.hypot(x - LAKE.x, z - LAKE.z) < R() - 1 ? -1 : WATER_Y - heightAt(x, z);
     }
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     geo.computeBoundingSphere();
