@@ -6,8 +6,9 @@ import { Menu } from './menu';
 import { Sound } from './sound';
 import { drawTextures } from './textures';
 import { breathe, failed, loaded, modelFile, progress, tidy } from './loading';
-import { pendingJourney, showJourney } from './journey';
-import { here, setPlace, type PlaceId } from './place';
+import { pendingJourney, showJourney, YEARS } from './journey';
+import { here, setPlace, PLACES, type PlaceId } from './place';
+import { PASS } from './noise';
 import { PENDING_LOAD, ROMAN, latestSlot, parseImport } from './saves';
 
 const INTRO_SEEN = 'epoch.introSeen';
@@ -125,47 +126,79 @@ async function slowly(steps: Generator<void>, place: PlaceId, budget = 6): Promi
   }
 }
 
+/** Wait, a frame at a time, until `ok()`. */
+async function until(ok: () => boolean): Promise<void> { while (!ok()) await nextFrame(); }
+
 /**
- * The people move on. The next land is built a little each frame while the map of the road is up and the old game still
- * runs under it; only then is the old one thrown away and a new Game made round the new world, picking up the save the old
- * game just stored. Models, sounds and the renderer are kept.
+ * The years going by on the walk through the pass, low on the screen: the count runs down as you go, and the new land's
+ * name comes up as the canyon opens. The map used to tell this; now you walk it.
+ */
+function passYears(epoch: number, to: PlaceId): (k: number) => void {
+  const el = document.createElement('div');
+  el.id = 'pass-years';
+  el.innerHTML = '<p class="py-years"></p><p class="py-name"></p>';
+  document.body.appendChild(el);
+  const [y0, y1] = YEARS[epoch] ?? [0, 0], years = el.querySelector('.py-years')!, name = el.querySelector('.py-name')!;
+  name.textContent = PLACES[to].name;
+  let gone = false;
+  return (k: number) => {
+    if (gone) return;
+    if (k > 1.6) { gone = true; el.classList.remove('on'); setTimeout(() => el.remove(), 2000); return; }
+    const e = Math.min(1, Math.max(0, k)), y = Math.round(y0 * (y1 / y0) ** (e * e * (3 - 2 * e)));
+    years.textContent = `${(y > 20000 ? Math.round(y / 1000) * 1000 : y).toLocaleString('en-US')} BCE`;
+    el.classList.toggle('on', k > 0.05);
+    el.classList.toggle('named', k > 0.85);
+  };
+}
+
+/**
+ * The people move on, and you follow them on foot. When you are into the canyon to the north (the way on), the next land is
+ * built a little each frame while this one is still played. At the bend halfway, where both lands' canyons are the same rock,
+ * this land's game is thrown away and a new one made round the new world, with you put down at the same step of its way in,
+ * facing the same way under the same sky. Models, sounds and the renderer are kept. No map, nothing goes black.
  */
 async function moveOn(): Promise<void> {
   const trip = pendingJourney(), save = Game.loadSave();
   sessionStorage.removeItem('epoch.retry');
   if (!trip || !save) { location.reload(); return; }
-  const ready = showJourney(trip);
-  // Wall-clock milliseconds (Date.now: the playtester stops performance.now). `worst`: the longest frame the build held up.
+  const years = passYears(save.epoch, trip.to);
+  const along = () => (game.inWayOn()?.s ?? -1) / PASS.L;
+  // Into the canyon: start on the next land.
+  await until(() => { years(along()); return along() > 0.02; });
   const ms: Record<string, number> = {};
   const outdoor = new THREE.Group(), from = here.id;
   setPlace(trip.to);
   const world = new World(outdoor, true);
   setPlace(from);
-  const built = await slowly(world.steps(), trip.to);
-  ms.world = built.took; ms.worst = built.worst;
+  let built = false;
+  const dev = window as unknown as { landState?: string };
+  if (import.meta.env.DEV) dev.landState = 'building';
+  void slowly(world.steps(), trip.to).then((b) => { ms.world = b.took; ms.worst = b.worst; built = true; if (import.meta.env.DEV) dev.landState = 'built'; });
+  // Halfway, if it is ready (it nearly always is long before: the far end of the canyon is shut, so you cannot overshoot).
+  await until(() => { years(along()); return built && along() >= PASS.MID / PASS.L; });
   if (import.meta.env.DEV) { // as built, before the new game lays its town over it (the playtester compares it with one built all at once)
     const w = window as unknown as { playtest?: { worldPrint(f: boolean, of: World): unknown }; landPrint?: unknown };
     setPlace(trip.to); w.landPrint = w.playtest?.worldPrint(false, world); setPlace(from);
   }
   let t = Date.now();
   const lap = (k: string) => { const n = Date.now(); ms[k] = n - t; t = n; };
-  const old = game, screen = old.dispose();
+  const old = game, hand = old.handOver(), screen = old.dispose();
   old.ui.wipe();
   setPlace(trip.to);
   lap('dispose');
   const g = new Game(document.getElementById('app')!, old.sound, screen, { outdoor, world });
   lap('game');
+  use(g);
+  g.resume(save.epoch as 2 | 3 | 4, save.path, save); // its title comes up halfway through the canyon: the new age begins there
+  g.enterByPass(hand);
+  lap('resume');
   g.warm();
   lap('warm');
-  use(g);
-  g.resume(save.epoch as 2 | 3 | 4, save.path, save);
-  lap('resume');
+  if (import.meta.env.DEV) dev.landState = 'switched';
   if (import.meta.env.DEV) (window as unknown as { landBuild: unknown[] }).landBuild = [...((window as unknown as { landBuild?: unknown[] }).landBuild ?? []), { to: trip.to, ...ms }];
-  g.ui.fade(false);
-  g.paused = true;
-  await ready();
-  g.paused = false;
-  g.arriveByRoad();
+  // On to the mouth, and a little past it, with the years still counting down.
+  const inWayIn = () => { const p = g.inWayIn(); return p ? p.s / PASS.L : 2; };
+  await until(() => { years(inWayIn()); return inWayIn() > 1.6; });
 }
 use(game);
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, mulberry32, smoothstep, vnoise, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
+import { heightAt, mulberry32, smoothstep, vnoise, passAt, passOwn, passWall, passPoint, passFloor, PASS, type PassWay, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
 import { here, onPlace, type TreeKind } from './place';
 import * as M from './models';
 import { Statics } from './statics';
@@ -65,12 +65,22 @@ export function groundColor(x: number, z: number, y: number, c: THREE.Color, kin
   }
   c.lerp(G.dry, wDry).lerp(G.stone, wStone).lerp(G.dirt, wDirt).lerp(G.pine, wPine).lerp(G.steppe, wSteppe);
   c.lerp(G.rock, wRock).lerp(G.sand, wSand).lerp(G.mud, wMud).lerp(G.snow, wSnow);
+  // In a pass the rock is the pass's own, the same in every land, so the two halves of the canyon match where they meet.
+  const pa = passAt(x, z), own = pa ? passOwn(pa) : 0;
+  if (own > 0) {
+    const wall = passWall(pa!), n = vnoise(pa!.lat * 0.3 + 5, pa!.s * 0.3);
+    c.lerp(PASS_ROCK.copy(PASS_FLOOR).lerp(PASS_CLIFF, wall).multiplyScalar(0.88 + n * 0.24), own);
+  }
   if (kind) {
-    const rock = Math.max(wRock * 0.85, wStone * 0.55) * (1 - wSnow), sand = Math.max(wSand, wMud);
+    const rock = Math.max(wRock * 0.85, wStone * 0.55, own) * (1 - wSnow * (1 - own)), sand = Math.max(wSand, wMud) * (1 - own);
     kind.set(Math.max(wDirt, wStone * 0.45, wPine * 0.5) * (1 - rock) * (1 - sand), rock * (1 - sand), sand);
   }
-  return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow);
+  return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow) * (1 - own);
 }
+const PASS_FLOOR = new THREE.Color(0x9a8d78), PASS_CLIFF = new THREE.Color(0x7d756b), PASS_ROCK = new THREE.Color();
+
+/** Inside a pass or its walls: nothing of the land grows or lies there (see noise.ts, PASS). */
+const inPass = (x: number, z: number): boolean => { const p = passAt(x, z); return !!p && passOwn(p) > 0.02; };
 
 const RESPAWN: Record<PickKind, number> = { stick: 45, grass: 55, flint: 80, grain: 60, clay: 70, ore: 90, bogiron: 100 };
 
@@ -141,6 +151,7 @@ export class World {
   *steps(): Generator<void> {
     for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea, this.oreArea, this.steppe]) v.y = heightAt(v.x, v.z);
     yield* this.buildTerrain();
+    for (const way of ['out', 'in'] as const) { this.buildPass(way); yield; }
     this.buildCave();
     yield;
     this.scatter();
@@ -312,6 +323,69 @@ export class World {
     yield* this.paintSteps();
   }
 
+  /**
+   * The walls of a pass. The ground's own walls are drawn with a point every 1.6 m and smear on a cliff, so the slot is
+   * lined with rock faces of its own: finely cut, leaning back as they rise, and worked out from where they are in the
+   * canyon only, so they are the same rock in every land. They stand clear of the floor you walk (World.resolve).
+   */
+  private buildPass(way: PassWay): void {
+    const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'ground');
+    const H = 30, L = PASS.L, cut = 2.5;
+    // Full height inside; low at the open mouth, where the ground's walls take over.
+    const tall = (s: number) => H * (way === 'out' ? smoothstep(-2, 14, s) : smoothstep(L + 2, L - 14, s));
+    const [s0, s1] = way === 'out' ? [0, L - cut] : [cut, L];
+    const face = (cols: number, rows: number, at: (i: number, j: number, o: THREE.Vector3) => number) => {
+      const pos = new Float32Array(cols * rows * 3), col = new Float32Array(cols * rows * 3), kind = new Float32Array(cols * rows * 3);
+      const o = new THREE.Vector3(), c = new THREE.Color();
+      for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k += 3) {
+        const n = at(i, j, o);
+        pos[k] = o.x; pos[k + 1] = o.y; pos[k + 2] = o.z;
+        c.copy(PASS_CLIFF).multiplyScalar(0.8 + n * 0.32);
+        col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+        kind[k + 1] = 1; // rock
+      }
+      const index: number[] = [];
+      for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+        const a = j * cols + i;
+        index.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setIndex(index);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('ground', new THREE.BufferAttribute(kind, 3));
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = m.receiveShadow = true;
+      this.scene.add(m);
+    };
+    /** How far the rock stands out of the wall at (u along, v up): ledges, bulges, a few deep cracks. Never into the slot. */
+    const bulge = (u: number, v: number, seed: number) => {
+      const n = vnoise(u * 0.45 + seed, v * 0.35) * 0.9 + vnoise(u * 0.12 + seed * 3, v * 0.1) * 1.8 + vnoise(u * 1.3, v * 1.1 + seed) * 0.25;
+      return { out: n, n: n / 2.95 };
+    };
+    const rows = Math.ceil(H / 0.75) + 1, cols = Math.ceil((s1 - s0) / 0.5) + 1;
+    for (const side of [-1, 1]) {
+      face(cols, rows, (i, j, o) => {
+        const s = s0 + ((s1 - s0) * i) / (cols - 1), top = tall(s), v = (top * j) / (rows - 1);
+        const b = bulge(s, v, side * 17);
+        const lat = side * (PASS.half + v * 0.15 + b.out);
+        const q = passPoint(way, s, lat);
+        o.set(q.x, passFloor({ way, s, lat: 0 }) + v - 0.3, q.z);
+        return b.n;
+      });
+    }
+    // The shut end, across the slot.
+    const end = way === 'out' ? L - cut : cut, dir = way === 'out' ? 1 : -1, w = PASS.half + 2, across = Math.ceil((2 * w) / 0.5) + 1;
+    face(across, rows, (i, j, o) => {
+      const lat = -w + (2 * w * i) / (across - 1), v = (H * j) / (rows - 1), b = bulge(lat + 300, v, 41);
+      const s = end + dir * (b.out + v * 0.12);
+      const q = passPoint(way, s, lat);
+      o.set(q.x, passFloor({ way, s: end, lat: 0 }) + v - 0.3, q.z);
+      return b.n;
+    });
+  }
+
   private paintGround(): void { for (const _ of this.paintSteps()) { /* all at once */ } }
 
   private *paintSteps(): Generator<void> {
@@ -454,6 +528,7 @@ export class World {
       const bank = here.river && inRiver(x, z, 22) ? 0.35 : 0;
       if (rng() > (smoothstep(0.35, 0.75, dense) * 0.9 + 0.04) * here.thick + bank) continue;
       if (steppeD(x, z) < STEPPE.r + 8 || lakeD(x, z) < LAKE.r + 5 || WET(x, z, 2.5)) continue;
+      if (inPass(x, z)) continue;
       const y = heightAt(x, z);
       if (y > 36) continue; // bare peaks
       if (!clear(x, z, 1.1)) continue;
@@ -473,7 +548,7 @@ export class World {
     for (let i = 0; i < 500; i++) {
       const a = rng() * Math.PI * 2, d = 95 + rng() * 140;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (lakeD(x, z) < LAKE.r + 2 || WET(x, z, 3) || !clear(x, z, 2) || (here.river && i % 6)) continue;
+      if (lakeD(x, z) < LAKE.r + 2 || WET(x, z, 3) || !clear(x, z, 2) || (here.river && i % 6) || inPass(x, z)) continue;
       const s = 0.5 + rng() * (heightAt(x, z) > 12 ? 3 : 1.6);
       const y = heightAt(x, z) - s * 0.2;
       put(`rock${i % 4}_lo`, x, y, z, s * (1 + rng() * 0.4), s * (0.55 + rng() * 0.3), s * (1 + rng() * 0.4), [0xaca69b, 0x9c968b, 0xb9b2a5][i % 3], rng() * 6);
@@ -485,7 +560,7 @@ export class World {
     for (let i = 0; i < 900; i++) {
       const a = rng() * Math.PI * 2, d = 90 + rng() * 140;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (lakeD(x, z) < LAKE.r || WET(x, z, 1) || heightAt(x, z) > 30) continue;
+      if (lakeD(x, z) < LAKE.r || WET(x, z, 1) || heightAt(x, z) > 30 || inPass(x, z)) continue;
       const r = 0.35 + rng() * 0.3;
       plant(`bush${i % 3}_lo`, x, heightAt(x, z) - 0.08 - this.drop(x, z, r * 1.6), z, r * 2.2, r * 1.9, r * 2.2, vary(), rng() * 6);
     }
@@ -562,7 +637,7 @@ export class World {
     for (let i = 0; i < 18; i++) {
       const a = rng() * Math.PI * 2, d = 96 + rng() * 80;
       const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      if (!this.isClear(x, z, 1) || lakeD(x, z) < LAKE.r + 2 || WET(x, z, 2)) continue;
+      if (!this.isClear(x, z, 1) || lakeD(x, z) < LAKE.r + 2 || WET(x, z, 2) || inPass(x, z)) continue;
       this.addPickup('stick', M.makeStickPile(rng), x, z, 2);
     }
     for (let i = 0; i < 4; i++) {
@@ -683,6 +758,15 @@ export class World {
     }
     // Wade in up to the knees, no further.
     ashore(p);
+    // In a pass: between its walls and short of its shut end, however far out from the camp that is.
+    const pa = passAt(p.x, p.z);
+    if (pa && Math.abs(pa.lat) < PASS.half + 4 && (pa.way === 'out' ? pa.s > 0.5 : pa.s < PASS.L - 0.5)) {
+      const side = PASS.half - r, lat = Math.max(-side, Math.min(side, pa.lat));
+      const s = pa.way === 'out' ? Math.min(pa.s, PASS.L - 2.5 - r) : Math.max(pa.s, 2.5 + r);
+      const q = passPoint(pa.way, s, lat);
+      p.x = q.x; p.z = q.z;
+      return;
+    }
     const d = Math.hypot(p.x, p.z);
     if (d > WORLD_R) {
       p.x *= WORLD_R / d;
@@ -692,6 +776,8 @@ export class World {
 
   /** True when (x,z) is inside a tree, rock, hut or the cave mouth, so the camera should stop short of it. */
   blocksView(x: number, z: number): boolean {
+    const pa = passAt(x, z);
+    if (pa && passOwn(pa) > 0.5 && (Math.abs(pa.lat) > PASS.half - 0.1 || (pa.way === 'out' ? pa.s > PASS.L - 2.6 : pa.s < 2.6))) return true; // the canyon's walls
     for (const c of this.near(x, z, 9)) if (!c.thin && Math.hypot(c.x - x, c.z - z) < c.r * 0.85) return true;
     return false;
   }
@@ -727,6 +813,7 @@ export class World {
 
   /** True when grass can grow at (x, z): nothing solid, no field or road, not the cave mouth or a pickup. */
   grassOk(x: number, z: number): boolean {
+    if (inPass(x, z)) return false;
     if (Math.hypot(x - this.cavePos.x, z - this.cavePos.z) < 6) return false;
     for (const c of this.near(x, z, 4)) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.15) return false;
     for (const c of this.soft) if (Math.hypot(c.x - x, c.z - z) < c.r + 0.2) return false;

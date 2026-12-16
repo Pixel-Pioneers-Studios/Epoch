@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { air, AIR_GLSL } from './air';
 import { snowLine, SNOW_GLSL } from './snow';
-import { LAKE } from './noise';
+import { LAKE, PASS } from './noise';
 import { here } from './place';
 import { detail, LAYER, SLOPE } from './textures';
 import { hairMap } from './hair';
@@ -200,8 +200,15 @@ const GROUND_GLSL = () => /* glsl */ `
   // Each kind of ground at two sizes (the second hides the repeats), laid over each other by height, so grass thins out
   // into the dirt blade by blade and stones stand up through it.
   float bare = vGround.x, stony = vGround.y, sandy = vGround.z;
+  // The way in is the way on moved south (noise.ts, PASS): read it as if it were there, so the two halves of the canyon wear
+  // the same pattern where they meet. Out in the land nobody can tell what this does to the far south.
+  if (P.z > 120.0) P.z -= ${f(PASS.in - PASS.out)};
   vec2 q = P.xz;
-  float big = snowNoise(q * 0.05) * 0.6 + snowNoise(q * 0.31) * 0.4;
+  // Noise read from the side as well as from above, by how the ground faces: read from above only, it ran straight down cliffs
+  // in streaks (the passes' walls). On flat ground it is exactly the old reading.
+  vec3 ax = axes(Ng);
+  #define GROUND_N3(k) (snowNoise(P.zy * (k)) * ax.x + snowNoise(P.xz * (k)) * ax.y + snowNoise(P.xy * (k)) * ax.z)
+  float big = GROUND_N3(0.05) * 0.6 + GROUND_N3(0.31) * 0.4;
   float steep = smoothstep(0.72, 0.5, Ng.y);
   stony = max(stony, steep);
   float worn = smoothstep(0.62, 0.8, big) * 0.55;
@@ -229,7 +236,7 @@ const GROUND_GLSL = () => /* glsl */ `
   Tex t;
   t.g = gr.g * 0.5 * w.x + (so.g + so2.g * 0.8) * w.y * 1.1 + ro.g * w.z * 0.95 + (so.g * 0.2 + so2.g * 0.5) * w.w;
   float tone = gr.tone * w.x + mix(so.tone, so2.tone, 0.4) * w.y + ro.tone * w.z + mix(1.0, so2.tone, 0.5) * w.w;
-  tone *= 0.74 + 0.36 * big + 0.16 * snowNoise(q * 1.7);
+  tone *= 0.74 + 0.36 * big + 0.16 * GROUND_N3(1.7);
   // Where the turf is worn through, the earth under it shows its own colour.
   vec3 earth = vec3(0.17, 0.115, 0.068);
   diffuseColor.rgb = mix(diffuseColor.rgb, earth, w.y * (1.0 - bare) * 0.75);

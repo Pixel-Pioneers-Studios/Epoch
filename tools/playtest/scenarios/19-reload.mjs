@@ -81,21 +81,29 @@ const liveOn = (pt) => {
   const skip = pt.until(() => G.mode === 'skip', 5), end = pt.until(() => G.mode === 'end', 60);
   return { from, skip, end };
 };
-/** On to the next land: it is built on the same page, behind the map, as a new game. */
+/** Where a spot in a pass is (the same sums as noise.ts: passWind, passPoint, PASS). */
+const OUT = -150, IN = -150 + 255 * (540 / 336), L = 110, MID = 55;
+const wind = (s) => 7 * Math.sin(s * 0.055) + 4 * Math.sin(s * 0.13 + 1);
+const at = (way, s) => [wind(s), (way === 'out' ? OUT : IN) - s];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** On to the next land, on foot: into the crack, past the bend (where the next land, built as you walk, takes over) and out. */
 async function walkOn(t) {
   const on = await t.page(liveOn);
-  await t.page((pt) => { window.__old = pt.G; pt.G.nextEpoch(); pt.step(1.2); });
+  await t.page((pt, p) => { window.__old = pt.G; window.landState = ''; pt.G.nextEpoch(); pt.step(1.2); pt.teleport(p[0], p[1], Math.PI); pt.step(0.5); }, at('out', 8));
+  for (const s of [20, 32, 44]) await t.page((pt, p) => { pt.walkTo([p[0], 0, p[1]], { reach: 1.2, max: 20 }); }, at('out', s));
   const t0 = Date.now();
-  while (!(await t.page((pt) => { pt.step(0.2); return pt.G !== window.__old; }))) {
-    if (Date.now() - t0 > 60000) throw new Error('no new land was built');
+  while ((await t.page(() => window.landState)) !== 'built') {
+    if (Date.now() - t0 > 60000) throw new Error('the next land was not built');
+    await sleep(100);
   }
-  await t.page(async (pt) => {
-    pt.step(9);
-    for (let i = 0; i < 40 && document.querySelector('.j-go')?.disabled; i++) await new Promise((r) => requestAnimationFrame(r));
-    document.querySelector('.j-go')?.click();
-  });
+  await t.page((pt, p) => { pt.walkTo([p[0], 0, p[1]], { reach: 1.2, max: 20 }); }, at('out', MID + 3));
+  while (!(await t.page((pt) => window.landState === 'switched' && pt.G !== window.__old))) {
+    if (Date.now() - t0 > 60000) throw new Error('no new land took over at the bend');
+    await sleep(100);
+  }
+  for (const s of [80, L + 12]) await t.page((pt, p) => { pt.walkTo([p[0], 0, p[1]], { reach: 1.2, max: 30 }); }, at('in', s));
   on.now = await t.page((pt, from) => {
-    pt.until(() => !pt.G.arrival, 15); pt.step(1);
+    pt.step(1);
     const G = pt.G, f = G.world.firePos;
     G.foes.clear(); pt.teleport(f.x + 4, f.z + 4, 0);
     return G.epoch === from + 1 ? 1 : -1;

@@ -224,7 +224,7 @@ export class Foes {
   update(dt: number): void {
     const g = this.g;
     if (g.mode !== 'play') return;
-    this.schedule();
+    if (!g.leaving) this.schedule(); // the land is being left: nobody comes for it now
     const h = hard();
     for (const b of [...this.bands]) {
       const up = b.foes.filter((f) => f.up), near = up.length ? Math.min(...up.map((f) => f.pos.distanceTo(g.ppos))) : 1e9;
