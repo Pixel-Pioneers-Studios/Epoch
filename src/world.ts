@@ -29,7 +29,12 @@ const G = {
   stone: new THREE.Color(0x7f776a), rock: new THREE.Color(0x777067), steppe: new THREE.Color(0x9d9155), sand: new THREE.Color(0xb3a27c),
   mud: new THREE.Color(0x5e5a48), snow: new THREE.Color(0xe8ecef), pine: new THREE.Color(0x4a5a34),
 };
-for (const [k, hex] of Object.entries(here.ground)) G[k as keyof typeof here.ground].setHex(hex);
+const BASE = Object.fromEntries(Object.entries(G).map(([k, c]) => [k, c.getHex()])) as Record<keyof typeof G, number>;
+/** The ground's colours for the land being built: the valley's, with this land's laid over them. */
+function tint(): void {
+  for (const k of Object.keys(G) as (keyof typeof G)[]) G[k].setHex(BASE[k]);
+  for (const [k, hex] of Object.entries(here.ground)) G[k as keyof typeof here.ground].setHex(hex);
+}
 
 /** Epoch IV's dry years: the grass goes to straw, and only patches of it keep some green. */
 let parched = false;
@@ -268,6 +273,7 @@ export class World {
   /** The ground, in tiles so a camera only draws what it faces. Normals come from the height itself, so tiles meet unseen. */
   private buildTerrain(): void {
     parched = false; // a new world starts green
+    tint();
     const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true }), 'ground');
     const T = 8, size = (WORLD_HALF * 2) / T, cells = 42, e = 0.6;
     const index = new THREE.PlaneGeometry(1, 1, cells, cells).index!;
@@ -544,6 +550,8 @@ export class World {
   }
 
   private buildLake(): void { this.water = new Lake(this.scene); }
+  /** What the graphics card keeps for this land beyond its meshes (Game.dispose frees those). */
+  dispose(): void { this.water.dispose(); }
 
   /** 0..1: how much of the lake is iced over (the time skip's glacials). */
   setFrozen(f: number): void { this.water.frozen.value = f; }

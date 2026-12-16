@@ -81,14 +81,13 @@ const liveOn = (pt) => {
   const skip = pt.until(() => G.mode === 'skip', 5), end = pt.until(() => G.mode === 'end', 60);
   return { from, skip, end };
 };
-/** On to the next land: the page goes and comes back there, behind the map. */
+/** On to the next land: it is built on the same page, behind the map, as a new game. */
 async function walkOn(t) {
   const on = await t.page(liveOn);
-  await t.page((pt) => { window.__old = true; pt.G.nextEpoch(); pt.step(1.2); }).catch(() => {});
+  await t.page((pt) => { window.__old = pt.G; pt.G.nextEpoch(); pt.step(1.2); });
   const t0 = Date.now();
-  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
-    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
-    await new Promise((r) => setTimeout(r, 250));
+  while (!(await t.page((pt) => { pt.step(0.2); return pt.G !== window.__old; }))) {
+    if (Date.now() - t0 > 60000) throw new Error('no new land was built');
   }
   await t.page(async (pt) => {
     pt.step(9);

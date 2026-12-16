@@ -5,7 +5,7 @@ import { Sound } from './sound';
 import { drawTextures } from './textures';
 import { breathe, failed, loaded, modelFile, progress, tidy } from './loading';
 import { pendingJourney, showJourney } from './journey';
-import { here } from './place';
+import { here, setPlace } from './place';
 import { PENDING_LOAD, ROMAN, latestSlot, parseImport } from './saves';
 
 const INTRO_SEEN = 'epoch.introSeen';
@@ -34,7 +34,8 @@ async function load(): Promise<Game> {
   await breathe();
   return g;
 }
-const game = await load().catch((e) => { failed(e); throw e; });
+/** The game being played. Moving on to a new land replaces it with one built for that land (see moveOn). */
+let game = await load().catch((e) => { failed(e); throw e; });
 void tidy();
 
 document.getElementById('title')!.classList.remove('hidden');
@@ -84,11 +85,45 @@ const menu = new Menu(game, begin, playIntro, legacy);
 
 // Death: load the most recent full save, if there is one.
 const loadLast = document.getElementById('load-last')!;
-game.onDeathShown = () => {
-  const last = latestSlot();
-  loadLast.classList.toggle('hidden', !last);
-  if (last) loadLast.onclick = () => menu.load(last.snap);
-};
+/** Hook a game up to the page: the menus, death, moving on, and the dev handles. */
+function use(g: Game): void {
+  game = g;
+  menu.use(g);
+  g.onDeathShown = () => {
+    const last = latestSlot();
+    loadLast.classList.toggle('hidden', !last);
+    if (last) loadLast.onclick = () => menu.load(last.snap);
+  };
+  g.onMigrate = () => void moveOn();
+  if (import.meta.env.DEV) (window as unknown as { epoch: Game }).epoch = g;
+  (window as unknown as { playtest?: { adopt(g: Game): void } }).playtest?.adopt(g);
+}
+
+/**
+ * The people move on: the next land is built on this page, behind the map of the road there, and the save the old game
+ * just stored is picked up in it. Models, sounds and the renderer are kept; the old world is thrown away first, so the two
+ * never take up the graphics card's memory together.
+ */
+async function moveOn(): Promise<void> {
+  const trip = pendingJourney(), save = Game.loadSave();
+  sessionStorage.removeItem('epoch.retry');
+  if (!trip || !save) { location.reload(); return; }
+  const ready = showJourney(trip);
+  await breathe(); // let the map be drawn before the page is busy building
+  const old = game, screen = old.dispose();
+  old.ui.wipe();
+  setPlace(trip.to);
+  const g = new Game(document.getElementById('app')!, old.sound, screen);
+  g.warm();
+  use(g);
+  g.resume(save.epoch as 2 | 3 | 4, save.path, save);
+  g.ui.fade(false);
+  g.paused = true;
+  await ready();
+  g.paused = false;
+  g.arriveByRoad();
+}
+use(game);
 
 // A load chosen mid-game reloaded the page to build the valley fresh: do it now.
 const pending = parseImport(sessionStorage.getItem(PENDING_LOAD) ?? '');
@@ -118,7 +153,6 @@ if (jump === '2' || jump === '3' || jump === '4') {
   game.resume(Number(jump) as 2 | 3 | 4, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
 }
 
-if (import.meta.env.DEV) (window as unknown as { epoch: Game }).epoch = game;
 
 // Dev: ?playtest hands the game to the playtester (src/playtest.ts, driven by tools/playtest/run.mjs).
 if (import.meta.env.DEV && q.has('playtest')) import('./playtest').then(({ install }) => install(game));

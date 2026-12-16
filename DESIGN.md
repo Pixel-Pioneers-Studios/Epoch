@@ -115,7 +115,8 @@ A third earned stat next to Awe and Trust. Like the paths, nobody picks it.
 
 ## The journey
 The people migrate, and each epoch happens in a land of its own (`src/place.ts`). Between epochs a map is drawn over the loading
-(`src/journey.ts`), then you walk in by the road. What crosses over: roles, trust or awe, Might, better edges, clothes, the lighter.
+(`src/journey.ts`), then you walk in by the road. The next land is built on the same page as a new `Game` (`main.ts`, `moveOn`), not by a reload:
+the old game is disposed first (`Game.dispose`), and the renderer, models and sounds carry over. What crosses over: roles, trust or awe, Might, better edges, clothes, the lighter.
 
 | Epoch | Land | What it looks like |
 |---|---|---|

@@ -1,4 +1,4 @@
-import { here } from './place';
+import { here, onPlace } from './place';
 
 export function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -33,12 +33,19 @@ export const ARRIVAL = { x: -8, z: 112 };
 /** Open grassland east of the valley, where the big herd grazes. */
 export const STEPPE = { x: 128, z: -6, r: 38 };
 /** The water in the south-west, past a gap in the valley rim: a lake, or (on the coast) the edge of the sea. */
-export const LAKE = here.lake;
+export const LAKE = { ...here.lake };
 /** The angle a stretch of shore covers, next to the valley's small lake: multiply by this to keep distances along the beach. */
-export const ARC = 26 / LAKE.r;
+export let ARC = 26 / LAKE.r;
 /** Open water just off the near shore, as big as the valley's lake. */
-const _d = Math.hypot(LAKE.x, LAKE.z);
-export const BAY = { x: (LAKE.x / _d) * (_d - LAKE.r + 26), z: (LAKE.z / _d) * (_d - LAKE.r + 26), r: 26 };
+export const BAY = { x: 0, z: 0, r: 26 };
+/** LAKE and BAY are changed in place, never replaced, so whatever imported them sees the new land's. */
+function water(): void {
+  Object.assign(LAKE, here.lake);
+  ARC = 26 / LAKE.r;
+  const d = Math.hypot(LAKE.x, LAKE.z);
+  BAY.x = (LAKE.x / d) * (d - LAKE.r + 26); BAY.z = (LAKE.z / d) * (d - LAKE.r + 26);
+  LAKE_ANG = Math.atan2(LAKE.z, LAKE.x);
+}
 
 /** The river between the camp and the west, where there is one: its middle line, half its width, and where you can wade it. */
 const riverX = (z: number) => -80 + 7 * Math.sin(z * 0.025) - 20 * smoothstep(20, 90, z);
@@ -65,7 +72,10 @@ export const WORLD_R = 188;
 
 /** 1 when the angle from the camp points at `a`, falling to 0 a little to either side. */
 const gap = (ang: number, a: number, width = 6) => Math.max(0, Math.cos(ang - a)) ** width;
-const STEPPE_ANG = Math.atan2(STEPPE.z, STEPPE.x), LAKE_ANG = Math.atan2(LAKE.z, LAKE.x);
+const STEPPE_ANG = Math.atan2(STEPPE.z, STEPPE.x);
+let LAKE_ANG = 0;
+water();
+onPlace(water);
 
 /** Terrain height. Used both to build the mesh and to place everything on it. */
 export function heightAt(x: number, z: number): number {

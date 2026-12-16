@@ -1,9 +1,8 @@
-/** The page has gone to build the next land: wait for it, with the playtester back in charge. */
+/** The next land is being built on the same page: step time (the map and the build wait on timers) until a new game has taken over. */
 const arrive = async (t) => {
   const t0 = Date.now();
-  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
-    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
-    await new Promise((r) => setTimeout(r, 200));
+  while (!(await t.page((pt) => { pt.step(0.2); return pt.G !== window.__old; }))) {
+    if (Date.now() - t0 > 60000) throw new Error('no new land was built');
   }
 };
 export default {
@@ -26,7 +25,7 @@ salve, the new town some way off, and somebody waiting beside the path. What you
         return { mode: G.mode, taught: G.npcs.filter((n) => n.role).map((n) => n.role), edge: G.edge, trust: Math.round(G.trust) };
       });
       await t.grab(`summary-${e}`, `The end of epoch ${e - 1}`);
-      await t.page((pt) => { window.__old = true; pt.G.nextEpoch(); pt.step(1.2); }).catch(() => {});
+      await t.page((pt) => { window.__old = pt.G; pt.G.nextEpoch(); pt.step(1.2); });
       await arrive(t);
       await t.page((pt) => pt.step(3.4));
       await t.grab(`map-${e}`, 'On the way');

@@ -195,7 +195,8 @@ const LEAVES_GLSL = /* glsl */ `
   sThrough = 0.75; sSpec = 0.07; sGloss = 14.0;
 `;
 
-const GROUND_GLSL = /* glsl */ `
+/** Built when a ground material is, since the wet ground follows the land's water (it changes when the people move on). */
+const GROUND_GLSL = () => /* glsl */ `
   // Each kind of ground at two sizes (the second hides the repeats), laid over each other by height, so grass thins out
   // into the dirt blade by blade and stones stand up through it.
   float bare = vGround.x, stony = vGround.y, sandy = vGround.z;
@@ -375,7 +376,7 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
             Ng = normalize(cross(dFdx(vP), dFdy(vP)));
           #endif
           float snow = ${moves ? '0.0' : 'snowCover(vWorldP, vSnowUp)'}; // it settles on the land, not on people
-          ${kind === 'scenery' ? SCENERY_GLSL : kind === 'leaves' ? LEAVES_GLSL : kind === 'ground' ? GROUND_GLSL : kind === 'body' ? BODY_GLSL.use : specGlsl(SPECS[kind], THROUGH[kind])}
+          ${kind === 'scenery' ? SCENERY_GLSL : kind === 'leaves' ? LEAVES_GLSL : kind === 'ground' ? GROUND_GLSL() : kind === 'body' ? BODY_GLSL.use : specGlsl(SPECS[kind], THROUGH[kind])}
           ${kind === 'leaves' ? `
           // The camera is often inside a crown: leaves between it and you go, and so does anything close enough to fill the picture.
           float close = min(uYou.w, 1.0) * 1.02 * (1.0 - smoothstep(3.2, 5.5, distance(vWorldP, cameraPosition)));
@@ -404,7 +405,8 @@ export function surface<T extends THREE.Material>(m: T, kind: Kind = 'scenery', 
       .replace('#include <fog_fragment>', FOG_GLSL);
   };
   m.userData.kind = kind; // merged scenery keeps it (statics.ts)
-  const key = `surface-${kind}${moves ? '-m' : ''}`;
+  // The ground's code depends on the land, so a new land must not be handed the last one's program.
+  const key = `surface-${kind}${moves ? '-m' : ''}${kind === 'ground' ? `-${here.id}` : ''}`;
   m.customProgramCacheKey = () => key;
   return m;
 }

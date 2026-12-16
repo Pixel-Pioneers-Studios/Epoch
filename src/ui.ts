@@ -271,4 +271,12 @@ export class UI {
 
   /** Black loading screen. Fades in and out via CSS. */
   fade(on: boolean): void { $('fade').classList.toggle('on', on); }
+
+  /** Clear the screen of everything a game before this one left on it (a new land is a new game on the same page). */
+  wipe(): void {
+    for (const id of ['toasts', 'feed', 'stats', 'objectives']) $(id).innerHTML = '';
+    for (const id of ['dialogue', 'coach', 'holdbar', 'summary', 'skip', 'death']) document.getElementById(id)?.classList.add('hidden');
+    // A fight or a conversation in the last land would otherwise keep half the screen hidden in this one.
+    document.body.classList.remove('fight', 'talk', 'peek', 'siege');
+  }
 }

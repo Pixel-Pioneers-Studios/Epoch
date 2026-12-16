@@ -45,9 +45,11 @@ function load(): Settings {
 export const settings: Settings = load();
 const listeners: ((s: Settings) => void)[] = [];
 
-export function onSettings(fn: (s: Settings) => void): void {
+/** Call `fn` now and on every change. Returns what to call to stop. */
+export function onSettings(fn: (s: Settings) => void): () => void {
   listeners.push(fn);
   fn(settings);
+  return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
 }
 
 export function setSettings(patch: Partial<Settings>): void {

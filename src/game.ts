@@ -868,15 +868,22 @@ export class Game {
   rng = mulberry32(7);
   private orbit = 0;
 
-  constructor(container: HTMLElement, readonly sound = new Sound()) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // post.ts smooths edges itself
-    this.post = new Post(this.renderer);
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.setSize(innerWidth, innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    container.appendChild(this.renderer.domElement);
+  /**
+   * `screen`: the renderer and post-processing of a game that came before on this page (see dispose). A new land is a
+   * new Game, but the canvas, its programs and its render targets carry on.
+   */
+  constructor(container: HTMLElement, readonly sound = new Sound(), screen?: { renderer: THREE.WebGLRenderer; post: Post }) {
+    if (screen) { this.renderer = screen.renderer; this.post = screen.post; } else {
+      this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // post.ts smooths edges itself
+      this.post = new Post(this.renderer);
+      this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      this.renderer.setSize(innerWidth, innerHeight);
+      this.renderer.shadowMap.enabled = true;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      container.appendChild(this.renderer.domElement);
+    }
+    const on = { signal: this.bye.signal };
 
     this.scene.background = new THREE.Color();
     this.scene.fog = new THREE.Fog(0x9fd0ea, 70, 290);
@@ -952,20 +959,54 @@ export class Game {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(innerWidth, innerHeight);
-    });
+    }, on);
     this.setupMouseLook();
-    onSettings((s) => this.applySettings(s));
+    this.bye.signal.addEventListener('abort', onSettings((s) => this.applySettings(s)));
     addEventListener('mousedown', (e) => {
       if (e.button === 2) this.input.down.add('mouse2');
       if (e.button === 0 && this.mode === 'play' && document.pointerLockElement === this.renderer.domElement) { this.attackQueued = true; this.input.down.add('mouse0'); }
-    });
-    addEventListener('mouseup', (e) => { if (e.button === 2) this.input.down.delete('mouse2'); if (e.button === 0) this.input.down.delete('mouse0'); });
-    this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+    }, on);
+    addEventListener('mouseup', (e) => { if (e.button === 2) this.input.down.delete('mouse2'); if (e.button === 0) this.input.down.delete('mouse0'); }, on);
+    this.renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault(), on);
     addEventListener('wheel', (e) => {
       this.zoom = Math.min(1.7, Math.max(0.55, this.zoom * (1 + Math.sign(e.deltaY) * 0.08)));
-    }, { passive: true });
+    }, { passive: true, signal: this.bye.signal });
 
     this.loop();
+  }
+
+  /* ============================================================ going away */
+
+  /** Everything this game listens to, stopped all at once by dispose. */
+  private bye = new AbortController();
+  private gone = false;
+  private raf = 0;
+
+  /** setTimeout, but nothing happens if this game has been replaced by then (a toast from the last land, say). */
+  later(fn: () => void, ms: number): void { setTimeout(() => { if (!this.gone) fn(); }, ms); }
+
+  /**
+   * Put this game away for good, so another can be built for the next land on the same page. It stops listening,
+   * stops its loop and its timers, takes its labels off the page and lets the graphics card forget its meshes. The
+   * renderer, post-processing and sounds are kept for the next one: hand them over with `screen`.
+   */
+  dispose(): { renderer: THREE.WebGLRenderer; post: Post } {
+    this.gone = true;
+    cancelAnimationFrame(this.raf);
+    this.bye.abort();
+    this.input.stop();
+    for (const n of this.npcs) n.label.remove();
+    M.forgetLods(this.scene);
+    this.world.dispose();
+    // Geometry only: materials and pictures are mostly shared (models.ts, statics.ts) and would all have to be compiled
+    // or uploaded again for the next land. Shared geometry still drawn later is uploaded again by three, unasked.
+    const seen = new Set<THREE.BufferGeometry>();
+    this.scene.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry;
+      if (g && !seen.has(g)) { seen.add(g); g.dispose(); }
+    });
+    this.scene.clear();
+    return { renderer: this.renderer, post: this.post };
   }
 
   /* ============================================================ lifecycle */
@@ -1093,7 +1134,8 @@ export class Game {
   manual = false;
 
   private loop = (): void => {
-    requestAnimationFrame(this.loop);
+    if (this.gone) return;
+    this.raf = requestAnimationFrame(this.loop);
     this.clock.update();
     const took = this.clock.getDelta(), dt = Math.min(took, 0.05);
     if (this.manual) return;
@@ -1103,6 +1145,7 @@ export class Game {
 
   /** One frame: simulate `dt` seconds, then draw (unless `draw` is false: the playtester skips drawing frames nobody sees). */
   frame(dt: number, draw = true): void {
+    if (this.gone) return; // replaced by the next land's game
     if (this.suspended) { air.uGlow.value.setRGB(0, 0, 0); this.updateSound(dt); this.input.endFrame(); return; } // the intro has the screen
     this.syncPointerLock();
     if (this.paused) { /* hold still; keep drawing */ }
@@ -2147,7 +2190,7 @@ export class Game {
       if (first) this.ui.toast('You thumb the lighter. A blue-white tongue of plasma licks the grass and it goes up at once. <b>FIRE.</b> The tribe falls to its knees. Nobody here will ever think they could do that themselves.', 'big');
       if (first) this.startleAtFire(true);
       else for (const n of this.npcs) if (n.pos.distanceTo(this.world.firePos) < 10 && !n.inside) n.flinch = 0.7; // still makes them jump
-      if (this.lighterCharge === 0) setTimeout(() => this.ui.toast('The lighter sputters, flickers and goes cold. <b>Its charge is spent.</b> From now on it is a lump of metal, and fire comes from flint.'), first ? 1800 : 0);
+      if (this.lighterCharge === 0) this.later(() => this.ui.toast('The lighter sputters, flickers and goes cold. <b>Its charge is spent.</b> From now on it is a lump of metal, and fire comes from flint.'), first ? 1800 : 0);
       else if (this.lighterCharge === 1) this.ui.toast('The lighter\'s charge strip blinks red: <b>one light left.</b>');
     }
     this.refreshHeld();
@@ -3823,7 +3866,7 @@ export class Game {
     if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 20);
     else this.dependence += 4;
     this.ui.toast(`${scribe.name} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then ${this.npcs.find((n) => n !== scribe)!.name} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>`, 'big');
-    setTimeout(() => this.ui.toast('Keep teaching: copper from the green stone in the north-west hills, wheels, more scribes. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+    this.later(() => this.ui.toast('Keep teaching: copper from the green stone in the north-west hills, wheels, more scribes. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
     this.gather(scribe, 'tablet');
   }
 
@@ -3834,7 +3877,7 @@ export class Game {
     else this.dependence += 4;
     for (const n of this.npcs) if (n.task === 'shelter') this.unshelter(n);
     this.ui.toast(this.siege!.hearth(), 'big');
-    setTimeout(() => this.ui.toast('They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>cave</b>.'), 6500);
+    this.later(() => this.ui.toast('They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>cave</b>.'), 6500);
     this.gather(null, 'bread');
   }
 
@@ -4186,14 +4229,14 @@ export class Game {
     this.ui.setPrompt(null);
     this.ui.setHold(null);
     this.ui.fade(true);
-    setTimeout(() => {
+    this.later(() => {
       swap();
       this.updateLighting();
       this.snapCamera();
       this.post.compile(this.scene, this.camera);
-      setTimeout(() => {
+      this.later(() => {
         this.ui.fade(false);
-        setTimeout(() => (this.busy = false), 250);
+        this.later(() => (this.busy = false), 250);
       }, 350);
     }, 550);
   }
@@ -4216,15 +4259,16 @@ export class Game {
       const mx = Math.max(-150, Math.min(150, e.movementX || 0)), my = Math.max(-150, Math.min(150, e.movementY || 0));
       this.yaw -= mx * this.sens;
       this.pitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, this.pitch + my * this.sens * (this.invertY ? -1 : 1)));
-    });
+    }, { signal: this.bye.signal });
     const onInput = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key === 'Escape') return;
       this.userFreed = false;
       this.tryLock();
     };
     // Bubble phase: a dialogue button's own handler has already closed the dialogue by now.
-    addEventListener('keydown', onInput);
-    document.addEventListener('click', onInput);
+    const on = { signal: this.bye.signal };
+    addEventListener('keydown', onInput, on);
+    document.addEventListener('click', onInput, on);
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement === canvas) return;
       // Lost the lock while nothing asked for the cursor: the player pressed Esc (or left the window).
@@ -4232,7 +4276,7 @@ export class Game {
         this.userFreed = true;
         if (this.wantsPause()) this.onPauseRequest?.();
       }
-    });
+    }, on);
   }
 
   private canLock(): boolean {
@@ -5009,10 +5053,10 @@ export class Game {
     this.refreshHeld();
     if (first && this.epoch >= 2) {
       this.ui.toast('The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>', 'big');
-      setTimeout(() => this.ui.toast('Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+      this.later(() => this.ui.toast('Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
     } else if (first) {
       this.ui.toast('The whole tribe gathers around the fire. Cooked meat, warmth, light. Something has changed forever.', 'big');
-      setTimeout(() => this.ui.toast('There is no rush to leave. Keep teaching, and when you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+      this.later(() => this.ui.toast('There is no rush to leave. Keep teaching, and when you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
     } else {
       this.ui.toast(`The tribe eats well tonight. <b>(Food +${22 * portions})</b>`);
     }
@@ -5223,7 +5267,8 @@ export class Game {
   }
 
   /**
-   * The people move on, and you with them. The next land is a world of its own, so it is built by a fresh page: what
+   * The people move on, and you with them. The next land is a world of its own, so it is built by a fresh Game (on the
+   * same page, by main.ts; a reload where nothing has hooked that up): what
    * crosses over is what a generation can carry, meaning what they know, what they think of you, and what you own. The
    * town is laid out again where they stop, from everything you taught. False if nothing can be stored.
    */
@@ -5239,10 +5284,14 @@ export class Game {
       sessionStorage.setItem('epoch.retry', 'continue');
     } catch { return false; }
     this.skipExitSave = true;
+    if (this.onMigrate) { this.onMigrate(); return true; }
     this.ui.fade(true);
     setTimeout(() => location.reload(), 600);
     return true;
   }
+
+  /** Set by main.ts: build the next land on this page instead of reloading it (the save and the trip are stored first). */
+  onMigrate: (() => void) | null = null;
 
   /** Just off the road into a new land: the town is a thread of smoke, a good walk away, and you are not the only one on the road. */
   arriveByRoad(): void {
@@ -5259,7 +5308,7 @@ export class Game {
     this.inv.spear = Math.max(this.inv.spear, 1);
     this.inv.salve += 1;
     this.refreshHeld();
-    setTimeout(() => this.ui.toast(`<b>${here.name}.</b> You have walked a long way to get to ${here.land}. Their smoke is to the ${this.compassTo(f)}. You have a spear, and one pot of salve <i>(V)</i>.`, 'big'), 7200);
+    this.later(() => this.ui.toast(`<b>${here.name}.</b> You have walked a long way to get to ${here.land}. Their smoke is to the ${this.compassTo(f)}. You have a spear, and one pot of salve <i>(V)</i>.`, 'big'), 7200);
     this.autosave(true, true);
   }
 
@@ -5681,8 +5730,8 @@ export class Game {
     this.arrive(12, 22);
     if (quiet) return;
     const wand = this.path === 'wanderer';
-    setTimeout(() => this.ui.toast('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.', 'big'), 300);
-    setTimeout(() => this.ui.toast(wand
+    this.later(() => this.ui.toast('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.', 'big'), 300);
+    this.later(() => this.ui.toast(wand
       ? 'The herds are thinning. Wild grain grows thick at the edge of the meadow. They pick it as they pass, and never think to plant it.'
       : 'They have kept the story of the Fire-Giver for thirty thousand generations. When they see you, they drop to their knees.'), 3400);
   }
@@ -5734,8 +5783,8 @@ export class Game {
     this.arrive(-5, 21);
     if (quiet) return;
     const wand = this.path === 'wanderer';
-    setTimeout(() => this.ui.toast('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village has come down off the hills to the great rivers, and is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.', 'big'), 300);
-    setTimeout(() => this.ui.toast(wand
+    this.later(() => this.ui.toast('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village has come down off the hills to the great rivers, and is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.', 'big'), 300);
+    this.later(() => this.ui.toast(wand
       ? 'Everyone says they gave more to the storehouse than they did. Nobody can prove it. The town is starting to turn on itself.'
       : 'Priests keep the storehouse in your name. They say the gods are angry that grain keeps disappearing. They are looking at you.'), 3400);
   }
@@ -5767,8 +5816,8 @@ export class Game {
     this.arrive(b.x + o.x * 13, b.z + o.z * 13);
     if (quiet) return;
     const wand = this.path === 'wanderer';
-    setTimeout(() => this.ui.toast('<b>Epoch IV — The Sea Raiders</b><br>c. 1177 BCE. The traders went west until the road ran into the sea. Their town is a walled city now, and the ground has shaken a hole in the wall. It has barely rained in three years, and the ships that brought the tin have stopped coming.', 'big'), 300);
-    setTimeout(() => this.ui.toast(wand
+    this.later(() => this.ui.toast('<b>Epoch IV — The Sea Raiders</b><br>c. 1177 BCE. The traders went west until the road ran into the sea. Their town is a walled city now, and the ground has shaken a hole in the wall. It has barely rained in three years, and the ships that brought the tin have stopped coming.', 'big'), 300);
+    this.later(() => this.ui.toast(wand
       ? 'You remember this century. Along the whole coast, the great cities burn, one after another, and people forget how to write. Nobody ever agreed on who did it. They came in ships.'
       : 'The priests say the gods are angry. They look at you when they say it. You remember this century: along the whole coast, the great cities burn, one after another.'), 3400);
   }
@@ -6890,7 +6939,7 @@ export class Game {
     this.closeDialogue();
     document.exitPointerLock?.();
     const era = ERAS[this.epoch];
-    setTimeout(() => {
+    this.later(() => {
       document.getElementById('death-text')!.innerHTML = `${cause}, in ${era.year}.<br><br>You were immortal, not invulnerable. `
         + 'Without you, they go on the way history always went. '
         + `<b>In 2879, the last fortress falls.</b>`;

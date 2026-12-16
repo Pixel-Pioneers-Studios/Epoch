@@ -89,17 +89,30 @@ export class Playtest {
       return id;
     };
     w.clearTimeout = (id?: number) => { this.timers = this.timers.filter((x) => x.id !== id); };
+    this.adopt(game);
+    game.sound.onPlay = (name, vol) => { this.heard.push({ t: +this.t.toFixed(2), name, vol }); };
+    addEventListener('error', (e) => this.issue('error', 'page', String(e.message)));
+    addEventListener('unhandledrejection', (e) => this.issue('error', 'page', String(e.reason?.stack ?? e.reason)));
+    const ce = console.error.bind(console);
+    console.error = (...a: unknown[]) => { this.issue('console.error', 'page', a.map(String).join(' ').slice(0, 300)); ce(...a); };
+  }
+
+  /** Play this game from now on: moving on to a new land builds a new Game on the same page (main.ts, moveOn). */
+  adopt(game: Game): void {
+    if (this.game === game && (game as Any).ui.toast.wrapped) return;
+    const fresh = this.game !== game;
+    this.game = game;
+    this.G = game as Any;
+    game.manual = true;
+    this.prevPos.clear(); this.prevBones.clear(); this.prevTurn.clear();
     const ui = this.G.ui;
     const toast = ui.toast.bind(ui);
     ui.toast = (msg: string, kind?: string) => {
       this.toasts.push({ t: +this.t.toFixed(1), text: msg.replace(/<[^>]+>/g, '') });
       toast(msg, kind);
     };
-    game.sound.onPlay = (name, vol) => { this.heard.push({ t: +this.t.toFixed(2), name, vol }); };
-    addEventListener('error', (e) => this.issue('error', 'page', String(e.message)));
-    addEventListener('unhandledrejection', (e) => this.issue('error', 'page', String(e.reason?.stack ?? e.reason)));
-    const ce = console.error.bind(console);
-    console.error = (...a: unknown[]) => { this.issue('console.error', 'page', a.map(String).join(' ').slice(0, 300)); ce(...a); };
+    ui.toast.wrapped = true;
+    if (fresh) this.note('a new game took over (a new land)');
   }
 
   /* ------------------------------------------------------------ setup */

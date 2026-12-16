@@ -255,6 +255,12 @@ const shownAll = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent
 /** Parts that have been welded into a whole sit on this layer, which no camera draws. */
 const WELDED = 7;
 
+/** Forget every character under `scene`: it is being thrown away (a new land), and they would otherwise be updated forever. */
+export function forgetLods(scene: THREE.Object3D): void {
+  const under = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (o === scene) return true; return false; };
+  for (const r of lodRigs) if (under(r.root)) lodRigs.delete(r);
+}
+
 /** Swap characters between their full and light parts by distance, and weld people into one mesh. Call once a frame before rendering. */
 export function updateLods(cam: THREE.Vector3): void {
   // In a crowd only the nearest few people are drawn in full: past those, the ones in front hide the rest anyway.

@@ -881,3 +881,27 @@ already sleep on them. Also a favicon.
 
 ### Known problems
 - Rome and the Aztecs are not in the game: they need Epochs V onward (DESIGN.md, The journey).
+
+## 2026-12-16: A new land without reloading the page
+
+First step toward walking from land to land through a crack in the mountain, with nothing going black. The next land used to be
+built by reloading the page; now it is built on the same page, behind the map, as a new `Game`.
+
+- `here` (src/place.ts) can change: `setPlace`, with `onPlace` for values worked out from it once (the lake, the bay, the ground
+  colours, the wet-ground shader, which is now compiled per land).
+- `Game.dispose` stops everything a game listens to, its loop and its timers (`later` replaces setTimeout in the game), takes the
+  labels off the page, frees its geometry and the lake's mirror, and hands the renderer and post-processing to the next one.
+  Materials and pictures are kept: most are shared, and freeing them would recompile every shader in the new land.
+- `main.ts` `moveOn`: map up, old game disposed, `setPlace`, new game, the stored save resumed in it, walk in by the road.
+  The menu and the playtester follow the new game (`Menu.use`, `Playtest.adopt`).
+- `UI.wipe`: the last land's toasts, dialogues and body classes go. A fight left on `body` hid the HUD in the next land.
+
+### Checked
+- `40-journey` and `19-reload` go through all three moves on one page. Pictures: each land looks as before, HUD up.
+- Full suite: 51 scenarios, 0 failed. `07-animals` crashed once in the full run (the page lost the playtester mid-gallery) and
+  passed alone and after 01–06; not reproduced.
+
+### Known problems
+- Building the new land still blocks the page for the moment it takes; the map's animation stops meanwhile. Next: build it in
+  slices across frames, so it can happen while you walk.
+- On arrival, ~11 townspeople and the deer jump 4 to 120 m in one frame (watcher), as before this change.
