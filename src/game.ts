@@ -240,7 +240,7 @@ export interface Snapshot {
 const SNAP_STATS = ['trust', 'awe', 'envy', 'divergence', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge', 'ironheads', 'lootLost',
   'might', 'edge', 'house', 'well', 'refugees', 'letters', 'command'] as const;
 const SNAP_FLAGS = ['met', 'seen', 'contacted', 'meatDelivered', 'cooked', 'feasted', 'hunted', 'fireBuilt', 'fireLit', 'everLit',
-  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost'] as const;
+  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost', 'litNight'] as const;
 
 interface CoachStep { cue: string; hint: string; ok: string; miss: string }
 interface SkillDef {
@@ -718,6 +718,8 @@ export class Game {
   fireBuilt = false;
   fireLit = false;
   everLit = false;
+  /** A night has already passed by the fire: the first one is worth saying something about, the rest are not. */
+  litNight = false;
   fuel = 0;
 
   inv: Inv = { ...EMPTY_INV };
@@ -1310,8 +1312,12 @@ export class Game {
   private onNightfall(): void {
     if (this.siege?.onNightfall()) return;
     if (this.fireLit) {
-      this.ui.toast('Night falls, but the tribe gathers around the fire. For the first time, the dark holds no terror.');
+      if (!this.litNight && this.epoch === 1) this.ui.toast('Night falls, but the tribe gathers around the fire. For the first time, the dark holds no terror.');
+      else if (this.epoch === 1 && this.day % 3 === 0) this.ui.toast(['Night falls. The tribe banks up the fire and settles in round it.', 'Dark comes down over the valley. Somebody tells a story by the fire, mostly with their arms.', 'Night. The fire cracks, and the little ones fall asleep against whoever is nearest.'][Math.floor(this.day / 3) % 3]);
+      this.litNight = true;
       if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 5);
+    } else if (this.epoch > 1) {
+      // Towns have their own fires, lamps and roofs: a cold hearth in the square is not a night in a cave.
     } else if (this.cloakedCount() >= 4) {
       this.ui.toast('No fire tonight, but wrapped in their new cloaks the tribe sleeps warm in the cave.');
     } else {
@@ -3721,6 +3727,25 @@ export class Game {
 
   has(r: Role): boolean { return this.npcs.some((n) => n.role === r); }
 
+  /**
+   * The next step toward teaching `skill`, to hang off a goal: what you still have to fetch (with counts and where), the Trust
+   * still to earn, or the person to go and talk to. Goals that only said "Teach someone X (Trust 45)" left players lost.
+   */
+  teachHow(skill: Skill, where = '', free: (n: Npc) => boolean = (n) => n.role === 'none' || n.role === 'hunter'): string {
+    const def = SKILLS[skill], i = this.inv as unknown as Record<string, number>;
+    const NAME: Record<string, string> = { stick: 'sticks', grass: 'dry grass', ore: 'copper ore', bogiron: 'bog ore' };
+    const short = Object.entries(def.needs).filter(([k, n]) => (i[k] ?? 0) < n!).map(([k, n]) => `${NAME[k] ?? k} ${i[k] ?? 0}/${n}`);
+    if (short.length) return ` <small>· next: get ${short.join(', ')}${where ? ` ${where}` : ''}</small>`;
+    if (this.path === 'wanderer' && this.trust < def.trust) return ` <small>· next: earn Trust (${Math.floor(this.trust)}/${def.trust}): offer gifts, share food, help out</small>`;
+    const L = this.lesson;
+    if (L) return ` <small>· finish teaching ${L.student.name} first</small>`;
+    // The first one free, not the nearest: the panel lights up whenever its text changes, so it should not change as you walk.
+    const who = this.npcs.find((n) => free(n));
+    return who
+      ? ` <small>· next: talk to ${who.name} (E), who has no job yet, and choose “${this.path === 'wanderer' ? 'Teach' : 'Show them'}: ${def.name}”</small>`
+      : ' <small>· everyone is busy: a hunter or someone with no job can learn this</small>';
+  }
+
   /** Copper sickles cut more grain per field. */
   private harvestYield(): number { return this.epoch === 4 ? (this.well === 3 ? 5 : 2) : this.has('smith') ? 8 : 5; } // Epoch IV: the drought
 
@@ -3820,9 +3845,9 @@ export class Game {
     if (this.epoch === 3) {
       const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
       return [
-        { id: 'scribes2', text: `Train a second scribe (${Math.min(scribes, 2)}/2)`, done: scribes >= 2 },
-        { id: 'smith', text: this.smelted || this.has('smith') ? `Teach someone to smelt copper (Trust ${TRUST_SMELT})` : 'Dig copper ore in the north-west hills and smelt it in the kiln by the storehouse', done: this.has('smith') },
-        { id: 'wheel', text: `Teach someone to make wheels (Trust ${TRUST_WHEEL}; 4 sticks)`, done: this.has('wheelwright') },
+        { id: 'scribes2', text: `Train a second scribe (${Math.min(scribes, 2)}/2)${scribes >= 2 || !this.wrote ? '' : this.teachHow('write', 'by the western rocks')}`, done: scribes >= 2 },
+        { id: 'smith', text: this.has('smith') ? 'Train a smith' : this.smelted ? `Train a smith: copper sickles reap more${this.teachHow('smelt', 'from the north-west hills (compass: Copper ore)')}` : `Smelt copper yourself first: dig ore in the north-west hills (${Math.min(this.inv.ore, 1)}/1), then hold E at the kiln by the storehouse`, done: this.has('smith') },
+        { id: 'wheel', text: `Train a wheelwright: carts make the farmers quicker${this.has('wheelwright') ? '' : this.teachHow('wheel', 'from under the trees')}`, done: this.has('wheelwright') },
         { id: 'archive', text: `Keep a dozen records (${Math.min(this.archive, 12)}/12)`, done: this.archive >= 12 },
         { id: 'store3', text: `Fill the storehouse (${Math.min(this.granary, 25)}/25)`, done: this.granary >= 25 },
         { id: 'fed3', text: `Keep the town fed (${Math.round(this.food)}/70)`, done: this.food >= 70 },
@@ -3832,9 +3857,9 @@ export class Game {
       const farmers = this.npcs.filter((n) => n.role === 'farmer').length;
       const has = (r: Role) => this.npcs.some((n) => n.role === r);
       return [
-        { id: 'farmers2', text: `Train a second farmer (${Math.min(farmers, 2)}/2)`, done: farmers >= 2 },
-        { id: 'baker', text: `Teach someone to grind and bake (Trust ${TRUST_GRIND})`, done: has('baker') },
-        { id: 'potter', text: this.inv.clay || has('potter') ? `Teach someone to make pots (Trust ${TRUST_POT})` : 'Dig clay by the western rocks, then teach someone to make pots', done: has('potter') },
+        { id: 'farmers2', text: `Train a second farmer (${Math.min(farmers, 2)}/2)${farmers >= 2 ? '' : this.teachHow('sow', 'of wild grain, from the meadow\'s edge (SE)')}`, done: farmers >= 2 },
+        { id: 'baker', text: `Train a baker: someone to grind grain into bread${has('baker') ? '' : this.harvested ? this.teachHow('grind', 'from a harvested field') : ' <small>· first harvest a field</small>'}`, done: has('baker') },
+        { id: 'potter', text: `Train a potter: every pot lets the store hold more grain${has('potter') ? '' : this.teachHow('pottery', 'from the clay bank by the western rocks (compass: Flint)')}`, done: has('potter') },
         { id: 'fields6', text: `Six fields under the plough (${Math.min(this.fields.filter((f) => f.sown).length, 6)}/6)`, done: this.fields.filter((f) => f.sown).length >= 6 },
         { id: 'store', text: `Fill the grain stores (${Math.min(this.granary, 20)}/20)`, done: this.granary >= 20 },
         { id: 'fed2', text: `Keep the village fed (${Math.round(this.food)}/70)`, done: this.food >= 70 },
@@ -3845,9 +3870,9 @@ export class Game {
     const total = this.npcs.length;
     return [
       { id: 'allfire', text: `Everyone can make fire (${knows}/${total})`, done: knows === total },
-      { id: 'hunters', text: `Train a second hunter (${Math.min(hunters, 2)}/2)`, done: hunters >= 2 },
-      { id: 'hides', text: this.inv.hide || this.npcs.some((n) => n.role === 'hideworker') ? `Teach someone to work hides (Trust ${TRUST_HIDE})` : 'Bring back a hide from a hunt, then teach someone to work it', done: this.npcs.some((n) => n.role === 'hideworker') },
-      { id: 'shelter', text: this.inv.hide || this.npcs.some((n) => n.role === 'builder') ? `Teach someone to build shelters (Trust ${TRUST_SHELTER})` : 'Bring back another hide, then teach someone to build shelters', done: this.npcs.some((n) => n.role === 'builder') },
+      { id: 'hunters', text: `Train a second hunter (${Math.min(hunters, 2)}/2)${hunters >= 2 ? '' : this.teachHow('spear', '(press C with 1 stick + 1 flint)', (n) => n.role === 'none')}`, done: hunters >= 2 },
+      { id: 'hides', text: `Train a hide-worker: raw skins rot, worked ones keep${this.has('hideworker') ? '' : this.teachHow('hide', '(hide: skin a kill with E)', (n) => n.role === 'none')}`, done: this.has('hideworker') },
+      { id: 'shelter', text: `Train a builder: huts, so not everyone sleeps in the cave${this.has('builder') ? '' : this.teachHow('shelter', '(hide: skin a kill with E)', (n) => n.role === 'none')}`, done: this.has('builder') },
       { id: 'cloaks', text: `Cloak the whole tribe (${this.cloakedCount()}/${total})`, done: this.cloakedCount() === total },
       { id: 'fed', text: `Fill the food stores (${Math.round(this.food)}/70)`, done: this.food >= 70 },
     ];
