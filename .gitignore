@@ -2,3 +2,9 @@ node_modules
 dist
 __pycache__
 playtest-out
+
+# Kept locally, not published
+.claude/
+*.md
+!README.md
+!art/makehuman/README.md
