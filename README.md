@@ -1,9 +1,63 @@
 # Epoch
 
-One traveler, sent back to the beginning. Teach people fire, farming, writing and iron, survive what comes for them, and move on with them
-from land to land.
+In 2879 humanity is losing a war against the machines. One traveler is sent back to the dawn of humanity, once and for
+good, to get people ready in time. You do not age. You live through every year in between.
 
-Play: https://pixel-pioneers-studios.github.io/Epoch/
+**[Play it in the browser](https://pixel-pioneers-studios.github.io/Epoch/)**
 
-- `npm run dev` to work on it, `npm run build` to build it, `npm run playtest` to have it played and photographed.
-- `DESIGN.md` is the plan. `DEVLOG.md` is what has been done.
+## The game
+
+Each epoch is a turning point in history. You arrive among the people of that age, teach them something that changes
+everything, and keep them alive through what comes for them. Then the years pass on screen, and the settlement grows
+from only what you actually taught.
+
+| Epoch | When | Where | What you bring |
+|---|---|---|---|
+| I · Spark | c. 800,000 BCE | The Valley | fire, the stone-tipped spear, the hunt, cooking |
+| II · The First Harvest | c. 10,000 BCE | The Golden Hills | sowing, harvest, bread, pottery |
+| III · Marks in Clay | c. 3,500 BCE | Between the Rivers | writing, copper, the wheel |
+| IV · The Sea Raiders | c. 1177 BCE | The Bright Coast | iron, the shield wall, an alphabet |
+
+Many more are planned, through plague, fire, war and the first thinking machine, back to the gate in 2879.
+
+- **Teach by hand or by force.** Show someone how, then coach them through it. Or push a skill straight into their
+  head through the link in your wrist, which is quick but leaves them in awe of you, envious, and dependent.
+- **Nobody picks a path.** How you behave decides whether they see you as one of them (the Wanderer) or as a god
+  (the Ascendant). Win enough fights and they may make you their War General.
+- **You are immortal, not invulnerable.** Raiders come for the fire and the grain, and people who envy you come with
+  a stone. Fight, run, or talk them down.
+- **History drifts.** The more you change, the less your memory of the future can be trusted.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W A S D, mouse | Move, look and aim |
+| Shift | Sprint |
+| Space | Jump; in a fight, spring aside |
+| Q | Crouch |
+| Click | Throw or strike (hold for a heavy blow) |
+| R or right click | Guard |
+| E | Interact |
+| F | Use 2879 tech (they will see it) |
+| C | Craft |
+| V | Treat your wounds |
+| H | Send a hunting party |
+| 1 to 9 | Answer in a conversation |
+| Tab | Show every bar, goal and thing you carry |
+| Esc or P | Pause |
+| F5 / F9 | Quicksave / quickload |
+
+## Running it
+
+Needs Node 22 or later.
+
+```sh
+npm install
+npm run dev        # play locally with hot reload
+npm run build      # type-check and build to dist/
+npm run playtest   # play it headless and save screenshots to playtest-out/
+```
+
+Built with [three.js](https://threejs.org) and Vite. The models are built by Python scripts in [art/](art/) that run in
+Blender; people are shaped from MakeHuman's CC0 base mesh (see [art/makehuman/README.md](art/makehuman/README.md)).
