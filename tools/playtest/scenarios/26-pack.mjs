@@ -2,7 +2,7 @@
 const fight = (pt, skill, style, seed) => {
   let s = seed; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const G = pt.G, wolves = G.preds.filter((p) => p.kind === 'wolf');
-  G.dead = false; G.hp = 100; G.stamina = 100; G.winded = false; G.hurtT = 0; G.throwT = 0; G.dodge = null; G.packBiteT = 1; G.packLost = 0; G.phase = 0.74; G.wasNight = true; G.wolfNight = G.day;
+  G.dead = false; G.hp = 100; G.hurtT = 0; G.throwT = 0; G.dodge = null; G.packBiteT = 1; G.packLost = 0; G.phase = 0.74; G.wasNight = true; G.wolfNight = G.day;
   G.inv.spear = style === 'fists' ? 0 : 1; G.refreshHeld();
   pt.teleport(30, 24, 0);
   wolves.forEach((w, k) => { Object.assign(w, { state: 'roam', hp: w.maxHp, dead: 0, cool: 0, turn: false, wind: 0, open: 0, beaten: false, missed: false, target: null, prey: null }); w.rig.root.visible = true; w.shove.set(0, 0, 0); w.pos.set(30 + (k - 1) * 3, 0, 42); });

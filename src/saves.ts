@@ -16,10 +16,58 @@ function valid(s: unknown): s is Snapshot {
     && (x.path === 'wanderer' || x.path === 'ascendant') && Array.isArray(x.npcs) && typeof x.inv === 'object';
 }
 
+/**
+ * The save doctor's first pass, on the file itself: fill in whatever a save is missing or has garbled, so a damaged file
+ * still loads instead of vanishing from the list. What it had to do is kept in `torn`, for the presence to tell you
+ * (src/doctor.ts). Anything without an epoch and a path is past saving.
+ */
+export function mend(raw: unknown): Snapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const x = raw as Record<string, unknown> & Partial<Snapshot>;
+  const epoch = Number(x.epoch);
+  if (![1, 2, 3, 4].includes(epoch)) return null;
+  const torn: string[] = [];
+  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const fix = <T>(what: string, ok: boolean, v: T): T | undefined => { if (ok) return undefined; torn.push(what); return v; };
+  x.epoch = epoch as Snapshot['epoch'];
+  if (x.path !== 'wanderer' && x.path !== 'ascendant') x.path = fix('your path', false, 'wanderer')!;
+  if (x.v !== 2) x.v = 2;
+  x.savedAt = num(x.savedAt, 0);
+  x.playTime = num(x.playTime, 0);
+  x.day = num(x.day, 1);
+  x.phase = num(x.phase, 0.2);
+  if (!Array.isArray(x.npcs)) x.npcs = fix('the people', false, [])!;
+  x.npcs = x.npcs.filter((n) => n && typeof n === 'object').map((n) => ({
+    ...n, role: typeof n.role === 'string' ? n.role : 'none', hp: num(n.hp, 100), x: num(n.x, NaN), z: num(n.z, NaN),
+    knowsFire: !!n.knowsFire, cloaked: !!n.cloaked, talked: !!n.talked,
+  }));
+  if (!x.inv || typeof x.inv !== 'object') x.inv = fix('what you carried', false, {} as Snapshot['inv'])!;
+  const p = x.player as Partial<Snapshot['player']> | undefined;
+  if (!p || typeof p !== 'object') torn.push('where you stood');
+  x.player = { x: num(p?.x, 0), z: num(p?.z, 8), face: num(p?.face, 0), pitch: num(p?.pitch, 0), hp: num(p?.hp, 100), dressed: p?.dressed === 'hide' ? 'hide' : 'coat' };
+  if (!x.stats || typeof x.stats !== 'object') x.stats = fix('what the town remembered', false, {})!;
+  if (!x.flags || typeof x.flags !== 'object') x.flags = fix('what had happened', false, {})!;
+  if (!Array.isArray(x.done)) x.done = [];
+  if (!Array.isArray(x.huts)) x.huts = [];
+  if (!Array.isArray(x.fields)) x.fields = [];
+  x.pots = num(x.pots, 0);
+  x.carts = num(x.carts, 0);
+  if (x.pack !== null && !Array.isArray(x.pack)) x.pack = null;
+  if (!x.base || typeof x.base !== 'object') {
+    torn.push('how this age began');
+    x.base = { epoch: x.epoch, path: x.path, divergence: 0, dependence: 0, progress: [], roles: x.npcs.map((n) => n.role) };
+  }
+  x.base.epoch = x.epoch;
+  x.base.path ??= x.path;
+  if (!Array.isArray(x.base.progress)) x.base.progress = [];
+  if (!Array.isArray(x.base.roles)) x.base.roles = [];
+  x.torn = torn.length ? torn : undefined;
+  return valid(x) ? x : null;
+}
+
 export function readSlot(id: SlotId): Snapshot | null {
   try {
-    const s = JSON.parse(localStorage.getItem(key(id)) ?? 'null');
-    return valid(s) ? s : null;
+    return mend(JSON.parse(localStorage.getItem(key(id)) ?? 'null'));
   } catch { return null; }
 }
 
@@ -41,8 +89,7 @@ export function latestSlot(): { id: SlotId; snap: Snapshot } | null {
 
 export function parseImport(text: string): Snapshot | null {
   try {
-    const s = JSON.parse(text);
-    return valid(s) ? s : null;
+    return mend(JSON.parse(text));
   } catch { return null; }
 }
 

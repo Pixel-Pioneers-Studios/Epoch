@@ -5,6 +5,7 @@ import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
 import { Body, skinMaps } from './bodies';
 import { loadKit } from './citykit';
 import { air } from './air';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
 /** Materials shared across the whole game. Unloading an interior must never dispose these. */
@@ -451,6 +452,27 @@ export function makeHuman(o: {
     root: inst.root, body: inst.body, legL: P.legL, legR: P.legR, kneeL: P.kneeL, kneeR: P.kneeR, armL: P.armL, armR: P.armR,
     elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak, hair: inst.meshes.hair, shield, helm,
   };
+}
+
+/**
+ * A person-shaped figure made of light (the save doctor's presence, src/doctor.ts): the tribe body, kept out of the
+ * welding and distance swaps people get so it can wear `mat` everywhere, with no hair, beard or cloak.
+ */
+export function makeLightFigure(mat: THREE.Material): HumanRig {
+  const r = makeHuman({ skin: 0xffffff, fur: 0xffffff, hair: 0xffffff, scale: 1.06 });
+  const lod = r.root.userData.lod as LodRig | undefined;
+  if (lod) lodRigs.delete(lod);
+  r.root.userData.lod = undefined;
+  r.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const lo = m.name.endsWith('_lo'), part = m.name.replace(/_lo$/, '');
+    m.material = mat;
+    m.castShadow = m.receiveShadow = false;
+    m.layers.set(0);
+    m.visible = !lo && !['hair', 'beard', 'cloak'].includes(part);
+  });
+  return r;
 }
 
 /** The bones of a face and hands: left alone on people too far off for them to show. */
@@ -1370,59 +1392,87 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
 export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot' | 'stylus' | 'tablet' | 'copper' | 'ore'
   | 'sword' | 'bronzesword' | 'ironspear' | 'bogiron' | 'iron' | 'torch' | 'club' | 'copperaxe';
 
+type ItemPart = [geo: THREE.BufferGeometry, color: number, pos?: [number, number, number], rot?: [number, number, number], scale?: [number, number, number]];
+
+/** The plain carried things, each built as one mesh with its colours in its vertices: carrying costs one draw, not ten. */
+const ITEM_PARTS: Partial<Record<ItemKind, () => ItemPart[]>> = {
+  stick: () => [[new THREE.CylinderGeometry(0.02, 0.026, 0.9, 7), 0x7a5434, [0, 0, 0.25], [Math.PI / 2, 0, 0]]],
+  // a flint blade is flat
+  spear: () => [
+    [new THREE.CylinderGeometry(0.0155, 0.019, 2.2, 8), 0x8a6239, [0, 0.4, 0]],
+    [new THREE.ConeGeometry(0.048, 0.22, 4), 0x384152, [0, 1.6, 0], undefined, [1, 1, 0.45]],
+  ],
+  digstick: () => [
+    [new THREE.CylinderGeometry(0.019, 0.023, 1.5, 7), 0x7a5434, [0, 0.2, 0]],
+    [new THREE.ConeGeometry(0.034, 0.22, 4), 0x384152, [0, -0.65, 0], [Math.PI, 0, 0]],
+  ],
+  sheaf: () => Array.from({ length: 5 }, (_, i): ItemPart[] => [
+    [new THREE.CylinderGeometry(0.012, 0.012, 0.6, 3), 0xc9a95a, [0, 0, 0.2], [Math.PI / 2 + (i - 2) * 0.08, 0, (i - 2) * 0.08]],
+    [new THREE.ConeGeometry(0.035, 0.14, 4), 0xe2bd55, [(i - 2) * 0.025, 0, 0.55], [Math.PI / 2, 0, 0]],
+  ]).flat(),
+  bread: () => [[new THREE.CylinderGeometry(0.17, 0.19, 0.06, 8), 0xc08a4a, [0, 0, 0.12], [Math.PI / 2, 0, 0]]],
+  stylus: () => [[new THREE.CylinderGeometry(0.018, 0.025, 0.4, 4), 0xb59a5a, [0, 0, 0.15], [Math.PI / 2, 0, 0]]],
+  tablet: () => [[new THREE.BoxGeometry(0.26, 0.05, 0.34), 0xa8784e, [0, 0.05, 0.14], [-0.9, 0, 0]]],
+  copper: () => [[new THREE.BoxGeometry(0.12, 0.08, 0.28), 0xc8743a, [0, 0, 0.13]]],
+  ore: () => [[new THREE.DodecahedronGeometry(0.13, 0), 0x3f8a6a, [0, 0, 0.13]]],
+  meat: () => joint(0xa8363b),
+  cooked: () => joint(0x6b3a1e),
+};
+function joint(c: number): ItemPart[] {
+  return [
+    [new THREE.IcosahedronGeometry(0.17, 0), c, [0, 0, 0.1], undefined, [1, 0.8, 1.3]],
+    [new THREE.CylinderGeometry(0.03, 0.03, 0.25, 4), 0xeee6d2, [0, 0, 0.32], [Math.PI / 2, 0, 0]],
+  ];
+}
+const itemGeos = new Map<ItemKind, THREE.BufferGeometry>();
+let itemMat: THREE.MeshLambertMaterial | null = null;
+/** Parts, each with its own colour and place, baked into one geometry with the colours in its vertices. */
+function weld(parts: ItemPart[]): THREE.BufferGeometry {
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+  const list = parts.map(([g, c, pos = [0, 0, 0], rot = [0, 0, 0], sc = [1, 1, 1]]) => {
+    const flat = g.index ? g.toNonIndexed() : g;
+    if (flat !== g) g.dispose();
+    flat.deleteAttribute('uv');
+    flat.applyMatrix4(m4.compose(new THREE.Vector3(...pos), q.setFromEuler(e.set(...rot)), new THREE.Vector3(...sc)));
+    col.setHex(c);
+    const n = flat.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a.set([col.r, col.g, col.b], i * 3);
+    flat.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return flat;
+  });
+  const geo = mergeGeometries(list, false)!;
+  list.forEach((x) => x.dispose());
+  return geo;
+}
+function weldMat(): THREE.MeshLambertMaterial {
+  if (!itemMat) {
+    itemMat = surface(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true }), 'scenery', true);
+    sharedMats.add(itemMat);
+  }
+  return itemMat;
+}
+function weldedItem(kind: ItemKind, parts: () => ItemPart[]): THREE.Mesh {
+  let geo = itemGeos.get(kind);
+  if (!geo) {
+    geo = weld(parts());
+    geo.userData.shared = true;
+    itemGeos.set(kind, geo);
+  }
+  const m = new THREE.Mesh(geo, weldMat());
+  m.castShadow = kind !== 'sheaf';
+  m.receiveShadow = true;
+  return m;
+}
+
 export function makeItem(kind: ItemKind): THREE.Object3D {
   const g = new THREE.Group();
-  if (kind === 'stick') {
-    const s = mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.9, 7), 0x7a5434);
-    s.rotation.x = Math.PI / 2;
-    s.position.z = 0.25;
-    g.add(s);
-  } else if (kind === 'spear') {
-    const shaft = mesh(new THREE.CylinderGeometry(0.0155, 0.019, 2.2, 8), 0x8a6239);
-    shaft.position.y = 0.4;
-    g.add(shaft);
-    const tip = mesh(new THREE.ConeGeometry(0.048, 0.22, 4), 0x384152);
-    tip.scale.z = 0.45; // a flint blade is flat
-    tip.position.y = 1.6;
-    g.add(tip);
-  } else if (kind === 'digstick') {
-    const s = mesh(new THREE.CylinderGeometry(0.019, 0.023, 1.5, 7), 0x7a5434);
-    s.position.y = 0.2;
-    g.add(s);
-    const tip = mesh(new THREE.ConeGeometry(0.034, 0.22, 4), 0x384152);
-    tip.rotation.x = Math.PI;
-    tip.position.y = -0.65;
-    g.add(tip);
-  } else if (kind === 'sheaf') {
-    for (let i = 0; i < 5; i++) {
-      const st = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 3), 0xc9a95a, false);
-      st.rotation.set(Math.PI / 2 + (i - 2) * 0.08, 0, (i - 2) * 0.08);
-      st.position.z = 0.2;
-      g.add(st);
-      const hd = mesh(new THREE.ConeGeometry(0.035, 0.14, 4), 0xe2bd55, false);
-      hd.rotation.x = Math.PI / 2;
-      hd.position.set((i - 2) * 0.025, 0, 0.55);
-      g.add(hd);
-    }
-  } else if (kind === 'bread') {
-    const b = mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.06, 8), 0xc08a4a);
-    b.rotation.x = Math.PI / 2;
-    b.position.z = 0.12;
-    g.add(b);
+  const parts = ITEM_PARTS[kind];
+  if (parts) {
+    g.add(weldedItem(kind, parts));
   } else if (kind === 'pot') {
     const p = makePot(Math.random, 0.6);
     p.position.set(0, -0.15, 0.12);
     g.add(p);
-  } else if (kind === 'stylus') {
-    const s = mesh(new THREE.CylinderGeometry(0.018, 0.025, 0.4, 4), 0xb59a5a);
-    s.rotation.x = Math.PI / 2;
-    s.position.z = 0.15;
-    g.add(s);
-  } else if (kind === 'tablet') {
-    const t = mesh(new THREE.BoxGeometry(0.26, 0.05, 0.34), 0xa8784e);
-    t.rotation.x = -0.9;
-    t.position.set(0, 0.05, 0.14);
-    g.add(t);
   } else if (kind === 'sword' || kind === 'bronzesword') {
     g.add(prop(kind === 'sword' ? 'sword_iron' : 'sword_bronze'));
   } else if (kind === 'club' || kind === 'copperaxe') {
@@ -1447,21 +1497,6 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
     c.scale.setScalar(0.2);
     c.position.z = 0.12;
     g.add(c);
-  } else if (kind === 'copper' || kind === 'ore') {
-    const c = kind === 'copper'
-      ? mesh(new THREE.BoxGeometry(0.12, 0.08, 0.28), 0xc8743a)
-      : mesh(new THREE.DodecahedronGeometry(0.13, 0), 0x3f8a6a);
-    c.position.z = 0.13;
-    g.add(c);
-  } else {
-    const m = mesh(new THREE.IcosahedronGeometry(0.17, 0), kind === 'meat' ? 0xa8363b : 0x6b3a1e);
-    m.scale.set(1, 0.8, 1.3);
-    m.position.z = 0.1;
-    g.add(m);
-    const bone = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.25, 4), 0xeee6d2);
-    bone.rotation.x = Math.PI / 2;
-    bone.position.z = 0.32;
-    g.add(bone);
   }
   return g;
 }
@@ -1771,18 +1806,16 @@ export function makeStake(rng: () => number): THREE.Group {
 
 /** Wild einkorn: a clump of thin stalks with heavy golden heads. */
 export function makeWildGrain(rng: () => number): THREE.Group {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), parts: ItemPart[] = [];
   for (let i = 0; i < 7; i++) {
     const h = 0.7 + rng() * 0.35;
     const x = (rng() - 0.5) * 0.5, z = (rng() - 0.5) * 0.5;
-    const s = mesh(cyl(0.012, 0.02, h, 3), 0x9a9a48, false);
-    s.position.set(x, h / 2, z);
-    g.add(s);
-    const head = mesh(new THREE.ConeGeometry(0.045, 0.2, 4), 0xd9b552, false);
-    head.position.set(x, h + 0.08, z);
-    head.rotation.set((rng() - 0.5) * 0.6, 0, (rng() - 0.5) * 0.6);
-    g.add(head);
+    parts.push([cyl(0.012, 0.02, h, 3), 0x9a9a48, [x, h / 2, z]]);
+    parts.push([new THREE.ConeGeometry(0.045, 0.2, 4), 0xd9b552, [x, h + 0.08, z], [(rng() - 0.5) * 0.6, 0, (rng() - 0.5) * 0.6]]);
   }
+  const m = new THREE.Mesh(weld(parts), weldMat()); // one draw a clump, not fourteen
+  m.receiveShadow = true;
+  g.add(m);
   return g;
 }
 

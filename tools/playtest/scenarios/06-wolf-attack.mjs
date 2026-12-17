@@ -27,7 +27,7 @@ a hunt (crouch, gallop, lunge), not sliding or popping.`,
       window.wolf = (far, hp = 100) => {
         wolves.slice(1).forEach((w) => { w.state = 'off'; w.rig.root.visible = false; });
         const w = wolves[0];
-        pt.setPhase(0.75); pt.teleport(30, 24, 0); G.hp = 100; G.stamina = 100; G.winded = false; G.throwT = 0; G.dodge = null;
+        pt.setPhase(0.75); pt.teleport(30, 24, 0); G.hp = 100; G.throwT = 0; G.dodge = null;
         Object.assign(w, { state: 'stalk', hp, cool: 99, t: 0, dead: 0 }); w.rig.root.visible = true; w.shove.set(0, 0, 0);
         w.pos.set(30, 0, 24 + far); w.face = Math.PI; G.packBiteT = 99;
         return w;

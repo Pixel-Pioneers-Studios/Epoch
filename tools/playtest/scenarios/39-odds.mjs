@@ -11,7 +11,7 @@ a careful one usually wins but bleeds for it. Story is kinder, Brutal is worse.`
         await t.page(async (pt, mode) => {
           const G = pt.G, { settings } = await import('/Epoch/src/settings.ts');
           settings.difficulty = mode;
-          G.foes.clear(); G.dead = false; G.hp = 100; G.stamina = 100; G.winded = false; G.inv.spear = 3; G.inv.salve = 1; G.inv.cooked = 0; G.day = 1; G.arrival = null; G.mode = 'play';
+          G.foes.clear(); G.dead = false; G.hp = 100; G.inv.spear = 3; G.inv.salve = 1; G.inv.cooked = 0; G.day = 1; G.arrival = null; G.mode = 'play';
           G.refreshHeld(); pt.setPhase(0.2);
           G.__die ??= G.die.bind(G); G.die = () => { G.dead = true; };
           pt.teleport(0, 70, 0); pt.step(0.5);

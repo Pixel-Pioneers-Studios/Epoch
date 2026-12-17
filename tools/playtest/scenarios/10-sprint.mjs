@@ -8,7 +8,7 @@ sinking) while down. The watcher must find no bone pops on the player.`,
       await t.page((pt, dress) => { pt.G.setDressed(dress); const inp = pt.G.input; inp.down.add('w'); inp.down.add('shift'); pt.step(1.5); }, dress);
       await t.film(`sprint-${dress}`, `Sprinting in the ${dress}, side on, 1/30 s apart (one stride is about 0.45 s)`,
         { focus: 'player', frames: 12, every: 1 / 30, cols: 4, angle: Math.PI / 2, dist: 4, height: 1, aim: 0.8 });
-      await t.page((pt) => { const inp = pt.G.input; inp.down.delete('w'); inp.down.delete('shift'); pt.step(1); pt.G.stamina = 100; pt.G.winded = false; });
+      await t.page((pt) => { const inp = pt.G.input; inp.down.delete('w'); inp.down.delete('shift'); pt.step(1); });
     }
     const r = await t.page((pt) => [...pt.issues.values()].filter((i) => i.kind === 'bone-pop' && i.who.startsWith('player')));
     t.check('no snaps in the player\'s run', r.length === 0, r.map((i) => `${i.who}: ${i.detail} ×${i.count}`).join('; ') || 'none');

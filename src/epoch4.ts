@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import * as M from './models';
-import { heightAt, smoothstep, ARC, LAKE, WATER_Y } from './noise';
+import { heightAt, smoothstep, compass, ARC, LAKE, WATER_Y } from './noise';
 import { Ground, Route } from './routes';
 import { City4, HOUSE, REF, TRUST_SIGNS } from './city4';
 import { slide } from './fight';
@@ -86,7 +86,7 @@ export function objectives4(g: Game): { id: string; text: string; done: boolean 
   const smith = g.has('ironsmith');
   return [
     { id: 'meet', text: wand ? 'Walk in through the broken wall and speak with someone' : 'Walk in through the broken wall and let them see you', done: g.met },
-    { id: 'bloomery', text: `The tin has stopped, so there is no more bronze. Build a bloomery on the stone ring by the kiln: 2 clay (rocks, W) + 2 sticks (${Math.min(i.clay, 2)}/2, ${Math.min(i.stick, 2)}/2)`, done: g.bloomBuilt },
+    { id: 'bloomery', text: `The tin has stopped, so there is no more bronze. Build a bloomery on the stone ring by the kiln: 2 clay (rocks, ${compass(g.world.flintArea)}) + 2 sticks (${Math.min(i.clay, 2)}/2, ${Math.min(i.stick, 2)}/2)`, done: g.bloomBuilt },
     { id: 'bogiron', text: `Dig the rust-red bog ore out of the marsh by the shore, SW through the breach (${Math.min(i.bogiron, 2)}/2)`, done: g.bloomed || i.bogiron >= 2 },
     { id: 'bloom', text: `Smelt it in the bloomery: 2 bog ore + 2 sticks (${Math.min(i.bogiron, 2)}/2, ${Math.min(i.stick, 2)}/2)`, done: g.bloomed },
     { id: 'ironsmith', text: `Teach someone to make iron (${wand ? `Trust ${TRUST_FORGE}; ` : ''}2 more bog ore + 2 sticks)`, done: smith },

@@ -6,11 +6,32 @@ import { PENDING_LOAD, latestSlot } from './saves';
  * the page loads (see `here` at the bottom), because the whole world is built from it. Moving on builds a new Game for
  * the next land on the same page (main.ts, moveOn) after `setPlace` has changed it.
  *
- * Every land keeps the same named spots in the same places (the camp, the meadow, the flint, the grassland, the water),
- * so nothing else has to know which land it is in. What lies between them is different every time.
+ * Every land has the same named spots (the camp, the meadow, the flint, the copper, the grassland, the water), so nothing
+ * else has to know which land it is in, but each lays them out its own way (its `plan`). Only the camp, with the cave
+ * behind it to the north, and the two passes stay put: they are where the lands join.
  */
 export type PlaceId = 'valley' | 'crescent' | 'rivers' | 'coast';
 export type TreeKind = 'pine' | 'broad' | 'palm' | 'cypress' | 'olive';
+type XZ = { x: number; z: number };
+
+/**
+ * Where a land's named spots lie, in metres from the camp (+x east, +z south). The meadow, flint and copper are inside
+ * the rim (within about 60 m, clear of the cave hill at 0, -24); the grassland is out past it, about 128 m away, and the
+ * rim opens toward it. Keep the grassland and the water clear of the passes (north and south of the camp, x within
+ * about 50) and of the land's finds and enemy camps (finds.ts).
+ */
+export interface Plan {
+  /** Open grass by the camp: dry grass, the small herd, wild grain round its edge, and the first fields. */
+  meadow: XZ;
+  /** Rocks with flint in them, and clay round them. */
+  flint: XZ;
+  /** Green-streaked copper ore (Epoch III). */
+  ore: XZ;
+  /** The grassland out past the rim, where the big herd grazes. */
+  steppe: XZ & { r: number };
+  /** The wood inside the rim. */
+  forest: XZ;
+}
 
 export interface Place {
   id: PlaceId;
@@ -24,6 +45,7 @@ export interface Place {
   bumps: number; rim: number; hills: number; peaks: number;
   lake: { x: number; z: number; r: number };
   river: boolean;
+  plan: Plan;
   /** Trees in the valley and beyond: which, and how likely each is. `thick`: how much of the wilds is forest. */
   trees: [TreeKind, number][];
   thick: number;
@@ -41,12 +63,17 @@ export const PLACES: Record<PlaceId, Place> = {
     id: 'valley', name: 'The Valley', land: 'the rift valley', at: [35.6, 33],
     journey: '',
     bumps: 1, rim: 12, hills: 9, peaks: 1, lake: LAKE_AT, river: false,
+    // The first plan: the meadow down the slope to the south-east, flint west, copper north-west, the herd east, the wood north-east.
+    plan: { meadow: { x: 28, z: 36 }, flint: { x: -36, z: 12 }, ore: { x: -34, z: -30 }, steppe: { x: 128, z: -6, r: 38 }, forest: { x: 32, z: -28 } },
     trees: [['pine', 0.55], ['broad', 0.45]], thick: 1, snow: true, ground: {},
   },
   crescent: {
     id: 'crescent', name: 'The Golden Hills', land: 'the hills at the head of the two rivers', at: [39.8, 37.8],
     journey: 'The ice went, and the herds went after the grass. The people followed them north, a day at a time, for longer than anyone can tell. They stopped where wild grain stands knee-deep on the hills.',
-    bumps: 1.25, rim: 7, hills: 15, peaks: 0.85, lake: LAKE_AT, river: false,
+    bumps: 1.25, rim: 7, hills: 15, peaks: 0.85, lake: { x: 118, z: -8, r: 24 }, river: false,
+    // Wild grain on the slope to the east, a spring-fed lake beyond it, flint and clay in the gully to the south-west,
+    // the herds out on the grass where the valley's lake would be, and an oak wood north-west, over the cave.
+    plan: { meadow: { x: 38, z: 10 }, flint: { x: -30, z: 32 }, ore: { x: -42, z: -22 }, steppe: { x: -98, z: 84, r: 40 }, forest: { x: -30, z: -40 } },
     trees: [['olive', 0.6], ['broad', 0.3], ['pine', 0.1]], thick: 0.45, snow: true,
     ground: { grass: 0x9a8a48, grass2: 0x7d7a40, dry: 0xc0a558, dirt: 0x8d6c48, stone: 0x9a8e78, rock: 0x94836a, steppe: 0xb29c58, pine: 0x77703e },
   },
@@ -54,6 +81,9 @@ export const PLACES: Record<PlaceId, Place> = {
     id: 'rivers', name: 'Between the Rivers', land: 'the plain between two rivers', at: [45.6, 31.3],
     journey: 'Grain feeds more mouths than hills can hold. The grandchildren of the farmers went down with the water to where the land lies flat and black and nothing stands taller than a date palm. The mud there will grow anything. It will also take any mark you press into it.',
     bumps: 0.3, rim: 0, hills: 2.5, peaks: 0.16, lake: { x: -104, z: 92, r: 30 }, river: true,
+    // Everything leans toward the water: the fields on the black silt toward the river, the clay bank by the ford, a
+    // palm grove to the south-east. The copper is carried in from the rise to the north-east, and the herds keep east.
+    plan: { meadow: { x: -34, z: 26 }, flint: { x: -50, z: -14 }, ore: { x: 38, z: -42 }, steppe: { x: 124, z: 24, r: 38 }, forest: { x: 30, z: 40 } },
     trees: [['palm', 0.86], ['broad', 0.14]], thick: 0.3, snow: false,
     ground: { grass: 0x7b8246, grass2: 0x62703a, dry: 0xa8935a, dirt: 0x8f7550, stone: 0x9c8a6c, rock: 0xa58d68, steppe: 0xae9a66, sand: 0xb59b6e, mud: 0x5c4c36, pine: 0x8f8550 },
   },
@@ -61,6 +91,9 @@ export const PLACES: Record<PlaceId, Place> = {
     id: 'coast', name: 'The Bright Coast', land: 'the shore of the middle sea', at: [35.95, 35.75],
     journey: 'Copper needs tin, and tin comes by ship. The traders went west along the caravan road until the road ran out into the sea, and there they built again: white stone, olive terraces, and a wall, because by then there was something to take.',
     bumps: 1.1, rim: 9, hills: 14, peaks: 0.6, lake: sea, river: false,
+    // The sea to the south-west, so the terraces are up the slope behind the city to the north-east, the meadow gate
+    // facing away from the water. Clay and flint east, copper west, cypress and olive south-east, the grazing out east.
+    plan: { meadow: { x: 32, z: -30 }, flint: { x: 42, z: 10 }, ore: { x: -40, z: -18 }, steppe: { x: 122, z: -38, r: 36 }, forest: { x: 30, z: 40 } },
     trees: [['cypress', 0.4], ['olive', 0.45], ['pine', 0.15]], thick: 0.5, snow: false,
     ground: { grass: 0x83803f, grass2: 0x676c38, dry: 0xb29c56, dirt: 0x9a7a54, stone: 0xb8ad98, rock: 0xbcb29e, steppe: 0xa6965a, sand: 0xd2c39c, mud: 0x8a8468, pine: 0x6e6c3e },
   },

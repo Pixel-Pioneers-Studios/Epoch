@@ -20,31 +20,50 @@ export function vnoise(x: number, z: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-export const MEADOW = { x: 28, z: 36 };
-export const FLINT_AREA = { x: -36, z: 12 };
-/** Copper ore outcrop, north-west of the cave hill (Epoch III). */
-export const ORE_AREA = { x: -34, z: -30 };
+/**
+ * The land's named spots (its plan, see place.ts). Like LAKE and BAY below they are changed in place when the land
+ * changes, never replaced, so whatever imported them sees the new land's.
+ */
+export const MEADOW = { ...here.plan.meadow };
+export const FLINT_AREA = { ...here.plan.flint };
+/** Copper ore outcrop (Epoch III). */
+export const ORE_AREA = { ...here.plan.ore };
+/** The wood inside the rim. */
+export const FOREST = { ...here.plan.forest };
+/** The hill the cave is cut into, behind the camp: the same in every land. */
 export const CAVE_HILL = { x: 0, z: -24 };
 /**
  * Where the time gate drops you in Epoch I (kept clear of trees so you can see it happen): outside the valley,
  * behind its southern rim, so nobody in camp sees the gate open, and you walk in over the ridge.
  */
 export const ARRIVAL = { x: -8, z: 112 };
-/** Open grassland east of the valley, where the big herd grazes. */
-export const STEPPE = { x: 128, z: -6, r: 38 };
-/** The water in the south-west, past a gap in the valley rim: a lake, or (on the coast) the edge of the sea. */
+/** Open grassland out past the rim, where the big herd grazes. */
+export const STEPPE = { ...here.plan.steppe };
+/** The water past a gap in the rim: a lake, or (on the coast) the edge of the sea. */
 export const LAKE = { ...here.lake };
 /** The angle a stretch of shore covers, next to the valley's small lake: multiply by this to keep distances along the beach. */
 export let ARC = 26 / LAKE.r;
 /** Open water just off the near shore, as big as the valley's lake. */
 export const BAY = { x: 0, z: 0, r: 26 };
-/** LAKE and BAY are changed in place, never replaced, so whatever imported them sees the new land's. */
-function water(): void {
+function lay(): void {
+  const p = here.plan;
+  Object.assign(MEADOW, p.meadow); Object.assign(FLINT_AREA, p.flint); Object.assign(ORE_AREA, p.ore);
+  Object.assign(FOREST, p.forest); Object.assign(STEPPE, p.steppe);
   Object.assign(LAKE, here.lake);
   ARC = 26 / LAKE.r;
   const d = Math.hypot(LAKE.x, LAKE.z);
   BAY.x = (LAKE.x / d) * (d - LAKE.r + 26); BAY.z = (LAKE.z / d) * (d - LAKE.r + 26);
   LAKE_ANG = Math.atan2(LAKE.z, LAKE.x);
+  STEPPE_ANG = Math.atan2(STEPPE.z, STEPPE.x);
+}
+
+/** The compass word for the way from the camp to (x, z): "N", "SE" and so on, for goals that say where to go. */
+export function compass(p: { x: number; z: number }): string {
+  return ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][Math.round(Math.atan2(p.z, p.x) / (Math.PI / 4)) & 7];
+}
+/** The same, spelt out: "north-west". */
+export function compassWords(p: { x: number; z: number }): string {
+  return ({ E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west', N: 'north', NE: 'north-east' } as Record<string, string>)[compass(p)];
 }
 
 /** The river between the camp and the west, where there is one: its middle line, half its width, and where you can wade it. */
@@ -72,10 +91,9 @@ export const WORLD_R = 188;
 
 /** 1 when the angle from the camp points at `a`, falling to 0 a little to either side. */
 const gap = (ang: number, a: number, width = 6) => Math.max(0, Math.cos(ang - a)) ** width;
-const STEPPE_ANG = Math.atan2(STEPPE.z, STEPPE.x);
-let LAKE_ANG = 0;
-water();
-onPlace(water);
+let STEPPE_ANG = 0, LAKE_ANG = 0;
+lay();
+onPlace(lay);
 
 /**
  * The passes: a slot canyon through the mountains, the only way between lands. Every land has the same two: the way on,

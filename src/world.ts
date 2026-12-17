@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, mulberry32, smoothstep, vnoise, passAt, passOwn, passWall, passPoint, passFloor, PASS, type PassWay, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
+import { heightAt, mulberry32, smoothstep, vnoise, passAt, passOwn, passWall, passPoint, passFloor, PASS, type PassWay, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, FOREST, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
 import { here, onPlace, type TreeKind } from './place';
 import * as M from './models';
 import { Statics } from './statics';
@@ -186,6 +186,9 @@ export class World {
     this.fence = { r, shut };
   }
 
+  /** Nothing standing at (x, z) that a camera at head height or so would see as a wall: a house, a tree, rock, the palisade. */
+  open(x: number, z: number): boolean { return this.nav.open(x, z) && !this.fenced(x, z, 0.4); }
+
   private fenced(x: number, z: number, body: number): boolean {
     const f = this.fence;
     return !!f && Math.abs(Math.hypot(x - this.firePos.x, z - this.firePos.z) - f.r) < 0.15 + body && f.shut[this.fenceBin(x, z, f.shut.length)] === 1;
@@ -292,6 +295,18 @@ export class World {
   }
 
   private ground: THREE.Mesh[] = [];
+  /** The wild trees and bushes within `r` of (x, z): where each stands, how big, and whether it is a tree (finale.ts's camera keeps clear of them). */
+  plantsNear(x: number, z: number, r: number): { x: number; y: number; z: number; s: number; sy: number; tree: boolean }[] {
+    const out = [];
+    for (const w of this.wilds) for (const p of w.parts) {
+      if (!p.kind || !p.mat || p.gone || Math.hypot(p.x - x, p.z - z) > r) continue;
+      const e = p.mat.elements;
+      out.push({ x: p.x, y: e[13], z: p.z, s: Math.hypot(e[0], e[1], e[2]), sy: Math.hypot(e[4], e[5], e[6]), tree: TREES.test(p.kind) });
+    }
+    return out;
+  }
+  /** One of the ground's tiles (a camera looking for a clear view ignores the ground). */
+  isGround(o: THREE.Object3D): boolean { return this.ground.includes(o as THREE.Mesh); }
 
   /** The ground, in tiles so a camera only draws what it faces. Normals come from the height itself, so tiles meet unseen. */
   private *buildTerrain(): Generator<void> {
@@ -429,7 +444,7 @@ export class World {
     const rng = this.rng;
     const avoid = { meadow: 17, flint: 9 };
 
-    // forest to the north-east, plus scattered trees
+    // the land's wood (its plan), plus scattered trees
     const tryTree = (x: number, z: number) => {
       if (!this.free(x, z, 0.6, avoid)) return;
       const tree = M.makeTree(rng, treeKind);
@@ -440,7 +455,7 @@ export class World {
     };
     for (let i = 0; i < 260 && this.trees.length < 85; i++) {
       const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * 30;
-      tryTree(32 + Math.cos(a) * r, -28 + Math.sin(a) * r);
+      tryTree(FOREST.x + Math.cos(a) * r, FOREST.z + Math.sin(a) * r);
     }
     for (let i = 0; i < 160; i++) tryTree((rng() - 0.5) * 180, (rng() - 0.5) * 180);
     // a ring of trees shading the camp
@@ -616,6 +631,8 @@ export class World {
         this.wilds.push({ geo: merged, parts });
         list.forEach((g) => g.dispose());
         const m = new THREE.Mesh(merged, mt);
+        // Far too many triangles to aim a ray at: a camera looking for a clear view asks plantsNear instead.
+        m.userData.wild = true;
         m.castShadow = shadow;
         m.receiveShadow = true;
         this.scene.add(m);
@@ -655,13 +672,13 @@ export class World {
   /** 0..1: how much of the lake is iced over (the time skip's glacials). */
   setFrozen(f: number): void { this.water.frozen.value = f; }
 
-  /** Epoch II: wild grain around the meadow's edge and clay by the rocks to the west. */
+  /** Epoch II: wild grain around the meadow's edge and clay by the flint rocks. */
   addHarvestPickups(): void {
     const rng = this.rng;
     let n = 0;
     for (let i = 0; i < 80 && n < 12; i++) {
       const a = rng() * Math.PI * 2, r = 13 + rng() * 6;
-      const x = MEADOW.x + Math.cos(a) * r, z = MEADOW.z + Math.sin(a) * r;
+      const x = this.meadow.x + Math.cos(a) * r, z = this.meadow.z + Math.sin(a) * r;
       if (!this.isClear(x, z, 1)) continue;
       this.addPickup('grain', M.makeWildGrain(rng), x, z, 2);
       n++;
@@ -669,21 +686,21 @@ export class World {
     n = 0;
     for (let i = 0; i < 60 && n < 5; i++) {
       const a = rng() * Math.PI * 2, r = 5.5 + rng() * 3;
-      const x = FLINT_AREA.x + Math.cos(a) * r, z = FLINT_AREA.z + Math.sin(a) * r;
+      const x = this.flintArea.x + Math.cos(a) * r, z = this.flintArea.z + Math.sin(a) * r;
       if (!this.isClear(x, z, 0.8)) continue;
       this.addPickup('clay', M.makeClayLump(rng), x, z, 2);
       n++;
     }
   }
 
-  /** Epoch III: green-streaked copper ore in the rocks north-west of the cave hill. */
+  /** Epoch III: green-streaked copper ore in the rocks where the land's plan has it. */
   addOrePickups(): void {
     if (this.pickups.some((p) => p.kind === 'ore')) return;
     const rng = this.rng;
     let n = 0;
     for (let i = 0; i < 80 && n < 6; i++) {
       const a = rng() * Math.PI * 2, r = 2 + rng() * 6;
-      const x = ORE_AREA.x + Math.cos(a) * r, z = ORE_AREA.z + Math.sin(a) * r;
+      const x = this.oreArea.x + Math.cos(a) * r, z = this.oreArea.z + Math.sin(a) * r;
       if (!this.isClear(x, z, 1.1)) continue;
       const o = M.makeOreRock(rng);
       this.addPickup('ore', o.root, x, z, 2, o.shards);
@@ -708,7 +725,7 @@ export class World {
 
   /** True when (x,z) is on open meadow ground, fit for a field. */
   fieldOk(x: number, z: number, r: number): boolean {
-    if (Math.hypot(x - MEADOW.x, z - MEADOW.z) > 15) return false;
+    if (Math.hypot(x - this.meadow.x, z - this.meadow.z) > 15) return false;
     for (const p of this.pickups) if (p.active && p.kind === 'grain' && Math.hypot(p.pos.x - x, p.pos.z - z) < r) return false;
     return this.isClear(x, z, r);
   }
@@ -795,6 +812,18 @@ export class World {
   block(x: number, z: number, r: number): void {
     this.addCollider({ x, z, r });
     this.onGroundTaken?.(x, z, r);
+  }
+
+  /** Take away what `block` put at exactly (x, z): a way through burnt, cut or levered open (finds.ts, gates). */
+  unblock(x: number, z: number): void {
+    const list = this.grid.get(this.cell(x, z)), c = list?.find((o) => o.x === x && o.z === z);
+    if (!c) return;
+    list!.splice(list!.indexOf(c), 1);
+    this.colliders.splice(this.colliders.indexOf(c), 1);
+    this.nav.clear(x, z, c.r);
+    // Clearing took the neighbours' cells with it: mark them again.
+    for (const o of this.colliders) if (Math.hypot(o.x - x, o.z - z) < c.r + o.r + 2) this.nav.block(o.x, o.z, o.r);
+    this.onGroundTaken?.(x, z, c.r);
   }
 
   /** Ground you can walk across (a field, a road) that new buildings and the grass must still avoid. */
