@@ -19,6 +19,24 @@ interface Find {
   build: (rng: () => number, g: Game) => THREE.Object3D;
   gain: (g: Game) => string;
   solid?: number;
+  /** Shut in, so you can see it before you can reach it: see Gate. */
+  gate?: Gate;
+}
+
+/**
+ * Something round a find that only what you have taught gets you through: thorn scrub burnt off, a tamarisk brake cut
+ * down with copper, fallen stone levered aside with iron. It stands in a ring with one way in, on the side facing the
+ * camp, so you see what is inside long before you can have it.
+ */
+interface Gate {
+  kind: 'thorn' | 'reeds' | 'rubble';
+  /** What you see when you first walk up to it, shut. */
+  shut: string;
+  /** Why you cannot get through yet, said on the way in; null once you can. */
+  need: (g: Game) => string | null;
+  label: string; act: M.Act;
+  /** Said as it opens. */
+  open: (g: Game) => string;
 }
 interface Camp { id: string; deg: number; far: number; who: FoeKind[] }
 
@@ -83,6 +101,25 @@ const FINDS: Record<PlaceId, Find[]> = {
       },
       gain: salve(2),
     },
+    {
+      id: 'knappers', title: 'The knappers\' floor', deg: 32, far: 118, room: 3, label: 'Take the best of them',
+      see: 'Flakes everywhere, thick as gravel, and three hand-axes lying where they were dropped: teardrops of stone, even on both faces. <b>Somebody sat here making them for a lifetime</b>, long before anyone in this valley was born.',
+      take: 'You choose the one that sits in your hand as if it was made for it, and a pouch of flakes.',
+      build: (rng) => {
+        const o = new THREE.Group();
+        for (let i = 0; i < 3; i++) o.add(M.makeFlintRock(rng).root);
+        o.children.forEach((c, i) => c.position.set(Math.cos(i * 2.1) * 1.2, 0, Math.sin(i * 2.1) * 1.2));
+        for (let i = 0; i < 5; i++) o.add(put(M.makeRock(rng, 0.35, 0x6d6a66), rng() * 4 - 2, rng() * 4 - 2, 0, 0.05));
+        return o;
+      },
+      gain: both(edge, (g) => { g.inv.flint += 4; return '+4 flint'; }),
+      gate: {
+        kind: 'thorn', label: 'Burn a way through the thorns', act: 'flint',
+        shut: 'Thorn scrub, grown into a wall taller than you, all the way round. Through it you can see stone glinting on bare ground. Nothing has been in there for years. <b>Fire would open it.</b>',
+        need: (g) => (g.everLit ? null : 'you need fire: make it at the camp first'),
+        open: () => 'You carry a brand out from the camp fire and push it into the dead wood at the bottom. The thorns go up with a roar, and burn down to a black gap you can walk through.',
+      },
+    },
   ],
   crescent: [
     {
@@ -106,6 +143,26 @@ const FINDS: Record<PlaceId, Find[]> = {
       id: 'spring', title: 'A spring under the oaks', deg: 100, far: 140, room: 4, label: 'Gather what heals', build: herbs,
       see: 'Water comes out of the rock here, cold even in this heat, and everything that grows round it smells of medicine.',
       take: 'Yarrow for bleeding, willow bark for pain, honey to keep it clean.', gain: salve(3),
+    },
+    {
+      id: 'bees', title: 'The bees\' oak', deg: 20, far: 124, room: 3, solid: 1.2, label: 'Smoke them and take the comb',
+      see: 'An old oak, down on its side, hollow from end to end. The hollow hums. <b>Wild bees</b>, and the comb is thick with honey.',
+      take: 'You smoke them drowsy with a handful of green leaves and cut out comb, gold and dripping. Honey keeps a wound clean. Nobody here knows that yet.',
+      build: (rng) => {
+        const o = new THREE.Group(), t = M.makeTree(rng, () => 'broad');
+        t.rotation.set(0, 0.6, Math.PI / 2 - 0.08, 'YXZ');
+        t.position.y = 0.3;
+        o.add(t);
+        for (let i = 0; i < 4; i++) o.add(put(M.makeBush(rng), Math.cos(i * 1.7) * 2.4, Math.sin(i * 1.7) * 2.4, rng() * 6));
+        return o;
+      },
+      gain: both(salve(3), (g) => { g.food = Math.min(100, g.food + 15); return '+15 food'; }),
+      gate: {
+        kind: 'thorn', label: 'Clear it the way the farmers clear a field', act: 'reap',
+        shut: 'Wild almond and thorn, grown so thick round the old oak that the deer go round it. You hear bees inside. <b>The people here do not clear ground. Farmers would.</b>',
+        need: (g) => (g.has('farmer') ? null : 'nobody here clears ground yet: teach someone to sow'),
+        open: (g) => `${g.npcs.find((n) => n.role === 'farmer')?.name ?? 'The farmer'} showed you how they do it now: cut low with the flint sickle, pile it, burn it. By noon there is a way in.`,
+      },
     },
   ],
   rivers: [
@@ -132,6 +189,28 @@ const FINDS: Record<PlaceId, Find[]> = {
       id: 'reeds', title: 'The reed-cutters\' bank', deg: 72, far: 128, room: 4, label: 'Gather what heals', build: herbs,
       see: 'Liquorice root, tamarisk and willow, all along the wet ground. A physician of this country will one day press the first list of medicines into clay, and these three will be on it.',
       take: 'You cut what you need, and leave the roots.', gain: both(salve(3), (g) => { g.inv.clay += 2; return '+2 clay'; }),
+    },
+    {
+      id: 'pitch', title: 'The black spring', deg: 235, far: 120, room: 3, label: 'Fill a pot with pitch',
+      see: 'A pool of something black and slow, bubbling up out of the ground. It smells of your century. <b>Bitumen.</b> Set a blade in it, and the blade never comes loose.',
+      take: 'You haft your blade in hot pitch. It sets like stone.',
+      build: (rng) => {
+        const o = new THREE.Group();
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(2.2, 20), new THREE.MeshStandardMaterial({ color: 0x241d16, roughness: 0.08, metalness: 0.35 }));
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.y = 0.04;
+        o.add(pool);
+        for (let i = 0; i < 9; i++) o.add(put(M.makeRock(rng, 0.45 + rng() * 0.3, 0x3a3532), Math.cos(i * 0.7) * 2.6, Math.sin(i * 0.7) * 2.6, 0, 0.05));
+        o.add(put(M.makePot(rng, 1), 3.2, 0.4, 0));
+        return o;
+      },
+      gain: both(edge, (g) => { g.inv.copper += 1; return '+1 copper'; }),
+      gate: {
+        kind: 'reeds', label: 'Cut through the brake', act: 'carve',
+        shut: 'Tamarisk and reed, grown solid, taller than your head. Something in the middle smells of tar. <b>You would need an axe, and there is no axe here that would not break.</b>',
+        need: (g) => (g.has('smith') ? null : 'stone will not cut it: train a smith, who will make you a copper axe'),
+        open: (g) => `${g.npcs.find((n) => n.role === 'smith')?.name ?? 'The smith'}'s copper axe bites the tamarisk where flint would only bruise it. By evening the brake is down.`,
+      },
     },
   ],
   coast: [
@@ -166,6 +245,23 @@ const FINDS: Record<PlaceId, Find[]> = {
       see: 'Three dry years, and this one has not stopped. Sage and oregano grow right down to the water.',
       take: 'Oil, honey and sage, worked into a paste. It will still be in use when you are born.', gain: salve(3),
     },
+    {
+      id: 'store', title: 'The sealed storeroom', deg: 200, far: 122, room: 4, solid: 1.4, label: 'Break the seals',
+      see: 'A palace storeroom, roofless, the jars still standing in their rows. The clay seals on the lids are whole. <b>Nobody came back for this.</b>',
+      take: 'Grain in some, oil in others, and in the last one a bronze razor wrapped in linen.',
+      build: (rng) => {
+        const o = new THREE.Group();
+        for (let i = 0; i < 8; i++) { const p = put(M.makePot(rng, 1.5 + rng() * 0.3), (i % 4) * 1.9 - 2.85, Math.floor(i / 4) * 2.4 - 1.2, rng() * 6); o.add(p); }
+        return o;
+      },
+      gain: (g) => { const n = Math.max(0, Math.min(8, g.grainCap() - g.granary)); g.granary += n; g.inv.salve += 2; return `+${n} grain for the store, +2 salve`; },
+      gate: {
+        kind: 'rubble', label: 'Lever the stones aside', act: 'pull',
+        shut: 'The wall came down outward in the earthquake, in blocks a man cannot lift. Through a gap you can see jars standing in rows. <b>Bronze would bend on stones like these. Iron would not.</b>',
+        need: (g) => (g.has('ironsmith') ? null : 'bronze bends on these: train an ironsmith, who will make you an iron bar'),
+        open: (g) => `You put ${g.npcs.find((n) => n.role === 'ironsmith')?.name ?? 'the ironsmith'}'s bar under the first block and lean. It moves. It does not bend. One by one, the stones come away.`,
+      },
+    },
   ],
 };
 
@@ -176,7 +272,10 @@ const CAMPS: Record<PlaceId, Camp[]> = {
   coast: [{ id: 'a', deg: -110, far: 124, who: ['fighter', 'fighter', 'thrower', 'brute'] }, { id: 'b', deg: 40, far: 144, who: ['fighter', 'fighter', 'brute', 'brute', 'thrower'] }],
 };
 
-interface Spot { pos: THREE.Vector3; find?: Find; camp?: Camp; obj?: THREE.Object3D; fire?: M.FireRig; seen: boolean; live?: boolean }
+/** One piece of a gate's ring: a bush, a clump of reeds or a block, with the collider under it. */
+interface Piece { obj: THREE.Object3D; x: number; z: number; r: number; door: boolean; left?: THREE.Object3D }
+interface Ring { pieces: Piece[]; door: THREE.Vector3; r: number; burn: number; peeked: boolean }
+interface Spot { pos: THREE.Vector3; find?: Find; camp?: Camp; obj?: THREE.Object3D; fire?: M.FireRig; seen: boolean; live?: boolean; ring?: Ring }
 
 export class Finds {
   spots: Spot[] = [];
@@ -185,10 +284,11 @@ export class Finds {
   constructor(private g: Game) {}
 
   private key(s: Spot): string { return s.find ? `find:${s.find.id}` : `camp:${s.camp!.id}`; }
+  private opened(s: Spot): boolean { return this.g.done.has(`gate:${s.find!.id}`); }
   done(s: Spot): boolean { return this.g.done.has(this.key(s)); }
 
   /** Dry, fairly level ground with room on it, as near as possible to where it was meant to be. */
-  private place(deg: number, far: number, room: number): THREE.Vector3 {
+  place(deg: number, far: number, room: number): THREE.Vector3 {
     const w = this.g.world;
     let best = new THREE.Vector3(), score = 1e9;
     for (let i = 0; i < 90; i++) {
@@ -205,20 +305,25 @@ export class Finds {
   /** Set this land out. The same every time, so a save finds it where it was. */
   private build(): void {
     const g = this.g;
-    for (const s of this.spots) { s.obj?.removeFromParent(); s.fire?.root.removeFromParent(); }
+    for (const s of this.spots) { s.obj?.removeFromParent(); s.fire?.root.removeFromParent(); s.ring?.pieces.forEach((p) => { p.obj.removeFromParent(); p.left?.removeFromParent(); }); }
     this.spots = [];
     this.built = g.epoch;
     for (const f of FINDS[here.id]) {
-      const pos = this.place(f.deg, f.far, f.room);
+      // A gated find needs room for its ring, clear of whatever reaches over from outside.
+      const R = f.gate ? f.room + (f.solid ?? 0) + 3 : 0;
+      const pos = this.place(f.deg, f.far, f.gate ? R + 1 : f.room);
       if (!pos.lengthSq()) continue;
-      g.world.clearLand(pos.x, pos.z, f.room + 1);
+      g.world.clearLand(pos.x, pos.z, f.gate ? R + 2 : f.room + 1);
       const obj = f.build(mulberry32(Math.round(pos.x * 31 + pos.z)), g);
       // Each piece stands on the ground under it.
       for (const c of obj.children) c.position.y += heightAt(pos.x + c.position.x, pos.z + c.position.z) - pos.y;
       obj.position.copy(pos);
       g.outdoor.add(obj);
       if (f.solid) g.world.block(pos.x, pos.z, f.solid);
-      this.spots.push({ pos, find: f, obj, seen: false });
+      if (f.gate) g.world.statics.add(obj);
+      const s: Spot = { pos, find: f, obj, seen: false };
+      if (f.gate) s.ring = this.ring(pos, R, f.gate.kind, !this.opened(s));
+      this.spots.push(s);
     }
     for (const c of CAMPS[here.id]) {
       const pos = this.place(c.deg, c.far, 4);
@@ -243,6 +348,96 @@ export class Finds {
     }
   }
 
+  /**
+   * A closed ring of thicket, reeds or fallen stone at radius `r` round `pos`, with colliders touching so nothing walks
+   * through. The way in is the stretch facing the camp: `door`, left out when the gate is already open.
+   */
+  private ring(pos: THREE.Vector3, r: number, kind: Gate['kind'], shut: boolean): Ring {
+    const g = this.g, rng = mulberry32(Math.round(pos.x * 7 + pos.z * 13));
+    // Growth comes round; a building that fell is square. Either way the way in faces the camp.
+    const square = kind === 'rubble', toCamp = Math.atan2(-pos.z, -pos.x), cu = Math.cos(toCamp), su = Math.sin(toCamp);
+    const n = square ? Math.ceil((8 * r) / 1.25) : Math.ceil((Math.PI * 2 * r) / 1.25);
+    const ring: Ring = { pieces: [], door: new THREE.Vector3(pos.x + cu * r, 0, pos.z + su * r), r, burn: -1, peeked: false };
+    ring.door.y = heightAt(ring.door.x, ring.door.z);
+    for (let i = 0; i < n; i++) {
+      // u toward the camp, v across it.
+      let u: number, v: number;
+      if (square) {
+        const t = (i / n) * 8 * r, side = Math.floor(t / (2 * r)), k = (t % (2 * r)) - r;
+        [u, v] = side === 0 ? [r, k] : side === 1 ? [-k, r] : side === 2 ? [-r, -k] : [k, -r];
+      } else { const a = (i / n) * Math.PI * 2; u = Math.cos(a) * r; v = Math.sin(a) * r; }
+      const a = Math.atan2(su * u + cu * v, cu * u - su * v), x = pos.x + cu * u - su * v, z = pos.z + su * u + cu * v;
+      const door = square ? u > r - 0.01 && Math.abs(v) < 2.6 : Math.abs(Math.atan2(v, u)) < 2.6 / r;
+      const obj = new THREE.Group();
+      // Above head height, all of it: anything lower and you would expect to step or jump over it.
+      if (kind === 'rubble') {
+        // Blocks fallen outward, piled on each other, with a stub of the wall still standing here and there.
+        const big = M.makeRock(rng, 1.3 + rng() * 0.4, 0xb3a58c);
+        big.scale.y *= 1.7;
+        obj.add(big);
+        obj.add(put(i % 2 ? M.makeRubble(i) : M.makeRock(rng, 0.8, 0xa8997e), (rng() - 0.5) * 0.6, (rng() - 0.5) * 0.6, rng() * 6, 1.3 + rng() * 0.3));
+      } else {
+        const b = M.makeBush(rng);
+        b.scale.setScalar(kind === 'thorn' ? 2.7 + rng() * 0.5 : 2 + rng() * 0.4);
+        obj.add(b);
+        if (kind === 'thorn') for (let k = 0; k < 2; k++) { const d = put(M.makeStickPile(rng), (rng() - 0.5) * 1.2, (rng() - 0.5) * 1.2, rng() * 6, 0.4 + k * 0.7); d.scale.setScalar(1.6); d.rotation.z = (rng() - 0.5) * 0.8; obj.add(d); }
+        if (kind === 'reeds') for (let k = 0; k < 4; k++) { const q = M.prop('reed_lo'); q.scale.set(2.4, 3 + rng() * 0.8, 2.4); q.position.set((rng() - 0.5) * 1.6, 0, (rng() - 0.5) * 1.6); q.rotation.y = rng() * 6; obj.add(q); }
+      }
+      // Not a hedge: in and out a little, as it grew or fell.
+      const wob = (rng() - 0.5) * 0.7;
+      obj.position.set(x + Math.cos(a) * wob, heightAt(x, z), z + Math.sin(a) * wob);
+      obj.rotation.y = rng() * 6;
+      const piece: Piece = { obj, x, z, r: 0.85, door };
+      ring.pieces.push(piece);
+      if (door && !shut) continue;
+      g.outdoor.add(obj);
+      g.world.statics.add(obj); // a ring is dozens of bushes: merged, they cost a few draws instead of a hundred
+      g.world.block(x, z, piece.r);
+    }
+    return ring;
+  }
+
+  /** What is left where a stretch of the way in was: char where thorns burnt, cut stems, a block dragged aside. */
+  private leave(p: Piece, kind: Gate['kind'], on: boolean): void {
+    if (!on) { p.left?.removeFromParent(); return; }
+    if (!p.left) {
+      const rng = mulberry32(Math.round(p.x * 11 + p.z * 5)), o = new THREE.Group();
+      if (kind === 'thorn') for (let k = 0; k < 4; k++) { const c = M.makeRock(rng, 0.3, 0x24201c); c.scale.y *= 0.3; o.add(put(c, (rng() - 0.5) * 1.4, (rng() - 0.5) * 1.4)); }
+      else if (kind === 'reeds') o.add(put(M.makeStickPile(rng), 0, 0, rng() * 6));
+      else for (let k = 0; k < 3; k++) o.add(put(M.makeRock(rng, 0.35, 0xb3a58c), (rng() - 0.5) * 1.6, (rng() - 0.5) * 1.6, 0, -0.05)); // chips: nothing you would have to climb
+      for (const c of o.children) c.position.y += heightAt(p.x + c.position.x, p.z + c.position.z);
+      o.position.set(p.x, 0, p.z);
+      p.left = o;
+    }
+    if (!p.left.parent) { this.g.outdoor.add(p.left); this.g.world.statics.add(p.left); }
+  }
+
+  /** The door as the save has it: a quickload can open a gate, or shut one that was burnt after the save. */
+  private syncRing(s: Spot): void {
+    const R = s.ring!, open = this.opened(s);
+    for (const p of R.pieces) {
+      if (!p.door) continue;
+      const up = !!p.obj.parent;
+      if (open && up && R.burn < 0) { p.obj.removeFromParent(); this.g.world.unblock(p.x, p.z); }
+      if (!open && !up) { p.obj.scale.setScalar(1); this.g.outdoor.add(p.obj); this.g.world.statics.add(p.obj); this.g.world.block(p.x, p.z, p.r); R.burn = -1; }
+      this.leave(p, s.find!.gate!.kind, open && !p.obj.parent);
+    }
+  }
+
+  /** Opening, over a few seconds: the thorns burn and the reeds fall, the stones are dragged out of the way. */
+  private openRing(s: Spot, dt: number): void {
+    const R = s.ring!, g = this.g, kind = s.find!.gate!.kind;
+    R.burn += dt;
+    const f = Math.min(1, R.burn / 3);
+    for (const p of R.pieces) {
+      if (!p.door || !p.obj.parent) continue;
+      p.obj.scale.setScalar(Math.max(0.01, 1 - f));
+      if (kind === 'thorn' && Math.random() < dt * 8) g.spark(new THREE.Vector3(p.x, p.obj.position.y + 0.6 + Math.random(), p.z), Math.random() < 0.5 ? 0xff9a3a : 0x6f6a64, 0);
+      if (f >= 1) { p.obj.removeFromParent(); g.world.unblock(p.x, p.z); this.leave(p, kind, true); }
+    }
+    if (f >= 1) R.burn = -1;
+  }
+
   update(dt: number): void {
     const g = this.g;
     if (g.mode !== 'play' || g.arrival) return;
@@ -251,6 +446,14 @@ export class Finds {
     this.smoke -= dt;
     for (const s of this.spots) {
       const d = Math.hypot(s.pos.x - g.ppos.x, s.pos.z - g.ppos.z);
+      if (s.ring) {
+        if (s.ring.burn >= 0) this.openRing(s, dt); else this.syncRing(s);
+        if (!this.opened(s) && !s.ring.peeked && d < s.ring.r + 12) {
+          s.ring.peeked = true;
+          g.ui.toast(`<b>${s.find!.title}</b><br>${s.find!.gate!.shut}`, 'big');
+        }
+        if (!this.opened(s) || d > s.ring.r) continue; // what is inside is said once you are in
+      }
       if (s.fire && d < 120) {
         const now = g.elapsed;
         s.fire.flameMeshes.forEach((m, j) => { const w = 0.7 + Math.sin(now * (9 + j * 3)) * 0.08; m.scale.set(w, 0.7 + Math.sin(now * (13 + j * 2)) * 0.12, w); });
@@ -273,6 +476,21 @@ export class Finds {
     for (const s of this.spots) {
       if (this.done(s)) continue;
       const d = Math.hypot(s.pos.x - g.ppos.x, s.pos.z - g.ppos.z), key = this.key(s);
+      if (s.ring && !this.opened(s)) {
+        const gate = s.find!.gate!, R = s.ring, gk = `gate:${s.find!.id}`;
+        cand(Math.hypot(R.door.x - g.ppos.x, R.door.z - g.ppos.z) - 1, 2.6, () => {
+          const why = gate.need(g);
+          return {
+            id: gk, label: gate.label, hold: 2.2, act: gate.act, disabled: why ?? undefined,
+            action: () => {
+              g.done.add(gk);
+              R.burn = 0;
+              g.sound.play(gate.kind === 'thorn' ? 'ignite' : gate.kind === 'reeds' ? 'cut' : 'knock', { at: R.door, vol: 1, carry: 14 });
+              g.ui.toast(gate.open(g), 'big');
+            },
+          };
+        }, gk);
+      }
       if (s.find) {
         const f = s.find;
         cand(d - (f.solid ?? 0), 2.8, () => ({
@@ -298,10 +516,16 @@ export class Finds {
     const g = this.g, out: [string, number, number, boolean][] = [];
     for (const s of this.spots) {
       if (this.done(s) || Math.hypot(s.pos.x - g.ppos.x, s.pos.z - g.ppos.z) > 100) continue;
-      out.push([s.find ? (s.seen ? s.find.title : '?') : s.fire!.flames.visible ? 'Smoke' : 'Strangers', s.pos.x, s.pos.z, false]);
+      const shut = s.ring && !this.opened(s) && s.ring.peeked ? ({ thorn: 'Thorns', reeds: 'Brake', rubble: 'Fallen stone' } as const)[s.find!.gate!.kind] : null;
+      out.push([shut ?? (s.find ? (s.seen ? s.find.title : '?') : s.fire!.flames.visible ? 'Smoke' : 'Strangers'), s.ring ? s.ring.door.x : s.pos.x, s.ring ? s.ring.door.z : s.pos.z, false]);
     }
     return out;
   }
+
+  /** Where this land's find `id` lies, once the land is set out. */
+  where(id: string): THREE.Vector3 | null { return this.spots.find((s) => s.find?.id === id)?.pos ?? null; }
+  /** Whether this land has been set out yet (it is, on the first frame of play). */
+  get ready(): boolean { return this.built === this.g.epoch; }
 
   count(): { found: number; of: number } {
     const f = this.spots.filter((s) => s.find);

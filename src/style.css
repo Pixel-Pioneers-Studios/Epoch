@@ -175,6 +175,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #ts-year { font: 400 clamp(36px, 6vw, 68px) var(--serif); letter-spacing: 0.08em; color: var(--amber); text-shadow: 0 2px 18px #000; }
 #ts-line { max-width: min(760px, 88vw); text-align: center; font: 400 clamp(17px, 2vw, 23px) / 1.5 var(--serif); text-shadow: 0 2px 12px #000; margin: 14px 0 0; min-height: 3em; }
 #ts-line.in { animation: in 0.9s ease-out; }
+/* An epoch's ending, acted out: the people are the picture, so the words stay small and low. */
+#timeskip.finale { padding-bottom: 7vh; background: linear-gradient(transparent 70%, rgba(0,0,0,0.6)); }
+#timeskip.finale #ts-year { font-size: clamp(15px, 1.5vw, 19px); letter-spacing: 0.2em; }
+#timeskip.finale #ts-line { margin-top: 6px; min-height: 0; }
 .ts-hint { position: absolute; bottom: 18px; right: 22px; font-size: 12px; color: var(--dim); }
 
 /* ---------- loading fade */
@@ -194,16 +198,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase;
   color: var(--dim); text-shadow: 0 1px 4px #000;
 }
-/* Stamina: a thin bar under the middle of the screen, there only while it is being spent or coming back. */
-#stamina {
-  left: 50%; top: calc(50% + 34px); width: 96px; height: 4px; margin-left: -48px; border-radius: 2px;
-  background: rgba(0, 0, 0, 0.45); box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); overflow: hidden;
-  opacity: 1; transition: opacity 0.4s ease 0s;
-}
-#stamina.full { opacity: 0; transition-delay: 0.6s; }
-#stamina i { display: block; height: 100%; width: 100%; background: #e8dcb0; border-radius: 2px; }
-#stamina.winded i { background: #d6694a; animation: winded 0.9s ease-in-out infinite; }
-@keyframes winded { 50% { opacity: 0.45; } }
 #compass {
   top: 14px; left: 50%; width: 420px; height: 30px; transform: translateX(-50%); overflow: hidden;
   background: linear-gradient(90deg, transparent, rgba(14, 12, 10, 0.6) 20%, rgba(14, 12, 10, 0.6) 80%, transparent);

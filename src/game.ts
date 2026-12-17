@@ -6,7 +6,10 @@ import type { Route } from './routes';
 import { here, LAND_OF, PLACES, JOURNEY, type PlaceId } from './place';
 import { Foes, hard, type FoeKind } from './foes';
 import { Finds } from './finds';
-import { BAY, heightAt, smoothstep, mulberry32, inLake, WATER_Y, FLINT_AREA, ARRIVAL as ARRIVAL_XZ, PASS, passAt, passPoint, type PassSpot } from './noise';
+import { Favors } from './favors';
+import { Doctor } from './doctor';
+import { stageFinale, type Cue, type Finale } from './finale';
+import { BAY, heightAt, smoothstep, mulberry32, inLake, WATER_Y, FLINT_AREA, compass, compassWords, ARRIVAL as ARRIVAL_XZ, PASS, passAt, passPoint, type PassSpot } from './noise';
 import { UI, DialogueOption } from './ui';
 export type { DialogueOption } from './ui';
 import { Input } from './input';
@@ -20,23 +23,23 @@ import { snowLine, Snowfall } from './snow';
 import { Rain } from './rain';
 import { Days } from './days';
 import {
-  BLOW_T, DRAWN, LANDS, HEAVY_HOLD, HEAVY_COST, HEAVY_SLOW, DODGE_T, DODGE_COST, Jolt, dodgePose, dodgeSafe, dodgeSpeed, slide, type Dodge,
+  BLOW_T, DRAWN, LANDS, HEAVY_HOLD, HEAVY_SLOW, DODGE_T, Jolt, dodgePose, dodgeSafe, dodgeSpeed, slide, type Dodge,
 } from './fight';
 import { air } from './air';
 import { Sky, skyU } from './sky';
 import { lakeLight } from './water';
 import { Post } from './post';
 import { TalkCam, Shot } from './talk';
-import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
+import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { TRUST_SIGNS, MIGHT_COMMAND, HOUSE } from './city4';
 import { Interior, InteriorKind, Painting, buildCave, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
-type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright' | 'ironsmith' | 'soldier';
+export type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright' | 'ironsmith' | 'soldier';
 type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm' | 'assail' | 'flee' | 'shelter' | 'startle' | 'guard' | 'approach'
   | 'battle' | 'down' | 'recover' | 'errand' | 'prey' | 'defend';
 // 'defend': a hunter standing with you against raiders (foes.ts)
-type Skill = 'fire' | 'spear' | 'hide' | 'shelter' | 'sow' | 'grind' | 'pottery' | 'write' | 'smelt' | 'wheel' | 'forge' | 'shield' | 'signs';
+export type Skill = 'fire' | 'spear' | 'hide' | 'shelter' | 'sow' | 'grind' | 'pottery' | 'write' | 'smelt' | 'wheel' | 'forge' | 'shield' | 'signs';
 export type Inv = {
   /** Pots of healing salve. */
   salve: number;
@@ -143,14 +146,6 @@ const AWE_HUMAN = 30;
 const ENVY_ATTACK = 60;
 const GRAVITY = 22;
 const JUMP_V = 7.2;
-/* Stamina: about 6 s of flat-out sprint from full; it starts coming back STAMINA_DELAY s after you stop. */
-const RUN_DRAIN = 16;
-const STAMINA_REGEN = 24;
-const STAMINA_REGEN_MOVING = 13;
-const STAMINA_DELAY = 0.7;
-/** Winded until stamina is back to this. */
-const WIND_BACK = 35;
-const JUMP_COST = 6;
 const SPEAR_SPEED = 30;
 const SPEAR_GRAVITY = 6;
 /** Where the time gate drops you in Epoch I. */
@@ -162,7 +157,7 @@ const ERAS: Record<EpochNo, { title: string; year: string; from: number; to: num
   3: { title: 'Epoch III — Marks in Clay', year: 'c. 3,500 BCE', from: 3_500, to: 1_177 },
   4: { title: 'Epoch IV — The Sea Raiders', year: 'c. 1177 BCE', from: 1_177, to: 430 },
 };
-const ROLE_NAME: Record<Role, string> = {
+export const ROLE_NAME: Record<Role, string> = {
   none: '', firekeeper: 'Firekeeper', hunter: 'Hunter', hideworker: 'Hide-worker', builder: 'Builder',
   farmer: 'Farmer', baker: 'Baker', potter: 'Potter', scribe: 'Scribe', smith: 'Smith', wheelwright: 'Wheelwright',
   ironsmith: 'Ironsmith', soldier: 'Soldier',
@@ -170,6 +165,12 @@ const ROLE_NAME: Record<Role, string> = {
 const ROLE_ICON: Record<Role, string> = {
   none: '', firekeeper: '🔥 ', hunter: '🗡 ', hideworker: '🧵 ', builder: '🛖 ', farmer: '🌾 ', baker: '🍞 ', potter: '🏺 ',
   scribe: '📜 ', smith: '⚒ ', wheelwright: '☸ ', ironsmith: '🔨 ', soldier: '🛡 ',
+};
+
+/** The job each lesson gives (signs and fire change no one's job). */
+export const SKILL_ROLE: Partial<Record<Skill, Role>> = {
+  spear: 'hunter', hide: 'hideworker', shelter: 'builder', sow: 'farmer', grind: 'baker', pottery: 'potter', write: 'scribe',
+  smelt: 'smith', wheel: 'wheelwright', forge: 'ironsmith', shield: 'soldier',
 };
 
 /** What a save remembers: enough to rebuild the valley at the start of an epoch. */
@@ -235,6 +236,8 @@ export interface Snapshot {
   carts: number;
   pack: [number, number] | null;
   bitten?: number;
+  /** What saves.ts had to mend in the file when it was read (never written). */
+  torn?: string[];
 }
 /** Numbers a Snapshot keeps by name. */
 const SNAP_STATS = ['trust', 'awe', 'envy', 'divergence', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge', 'ironheads', 'lootLost',
@@ -427,7 +430,7 @@ function lerpAngle(a: number, b: number, t: number): number {
 }
 
 /** Somewhere to be and something to do there for a while, then back to their own business (Epoch IV's crowd scenes). */
-const _via = new THREE.Vector3(), _step = new THREE.Vector3();
+const _via = new THREE.Vector3(), _step = new THREE.Vector3(), _finaleLook = new THREE.Vector3();
 export interface Errand {
   to: THREE.Vector3; look: THREE.Vector3;
   /** Seconds to stay once there. */
@@ -584,7 +587,8 @@ export interface Speaker { pos: THREE.Vector3; rig: M.HumanRig }
 interface Field { rig: M.FieldRig; pos: THREE.Vector3; growth: number; sown: boolean }
 interface FarmJob { kind: 'harvest' | 'sow' | 'new'; pos: THREE.Vector3; field?: Field }
 
-export interface Villager { rig: M.HumanRig; pos: THREE.Vector3; home: THREE.Vector3; target: THREE.Vector3 | null; wait: number; walkT: number; face: number; hide?: THREE.Vector3; /** Whether they are getting anywhere: looked at every second. */ t?: number; was?: THREE.Vector3; stuck?: number }
+export interface Villager { rig: M.HumanRig; pos: THREE.Vector3; home: THREE.Vector3; target: THREE.Vector3 | null; wait: number; walkT: number; face: number; hide?: THREE.Vector3;
+  /** Somewhere to be and how to be there, in an epoch's ending (finale.ts), and how far into that pose they are. */ cue?: Cue; pose?: { kneel: number; squat: number; fear: number; act: number }; /** 0..1, eased: standing to walking. */ stride?: number; /** Whether they are getting anywhere: looked at every second. */ t?: number; was?: THREE.Vector3; stuck?: number }
 interface Hut { obj: THREE.Group; pos: THREE.Vector3; door: THREE.Vector3; seed: number }
 
 interface Hunt { deer: Deer; party: Npc[]; resolved: boolean; success: boolean; auto: boolean }
@@ -673,11 +677,9 @@ export class Game {
   private dodge: Dodge | null = null;
   private dodgeCd = 0;
   readonly jolt = new Jolt();
-  /** Sprinting drains it; out of it you are winded until it is back to WIND_BACK. */
-  stamina = 100;
-  private winded = false;
-  private sinceRun = 99;
+  /** How hard you are breathing after a long sprint: only how you look, there is no stamina to run out of. */
   private tiredAmt = 0;
+  private runFor = 0;
   hp = 100;
   hurtT = 99;
   dead = false;
@@ -785,6 +787,8 @@ export class Game {
   edge = 0;
   readonly foes = new Foes(this);
   readonly finds = new Finds(this);
+  readonly favors = new Favors(this);
+  readonly doctor = new Doctor(this);
   /** A blow is on its way and has not landed. */
   private landing = false;
   food = 50;
@@ -867,6 +871,8 @@ export class Game {
   private particles: Particle[] = [];
   rng = mulberry32(7);
   private orbit = 0;
+  /** The epoch's ending being acted out, before and then behind the summary. */
+  finale: Finale | null = null;
 
   /**
    * `screen`: the renderer and post-processing of a game that came before on this page (see dispose). A new land is a
@@ -1251,6 +1257,8 @@ export class Game {
     this.updateFire(dt);
     this.updateParticles(dt);
     this.updateSettlement(dt);
+    for (const n of this.npcs) n.label.style.display = 'none';
+    if (this.mode === 'end' && this.finale) { this.runFinale(this.finale, dt); return; }
     const end = this.mode === 'end', town = this.huts.length > 4, e2 = end && this.epoch >= 2, e3 = end && this.epoch >= 3;
     const c = e2 ? this.world.firePos.clone().lerp(this.world.meadow, e3 ? 0.15 : 0.3) : end ? this.world.firePos : this.world.camp;
     const r = e3 ? 72 : e2 ? 52 : end ? (town ? 30 : 14) : 34;
@@ -1259,6 +1267,53 @@ export class Game {
     this.camera.lookAt(c.x, c.y + 1, c.z);
     this.player.root.visible = this.mode === 'end';
     for (const n of this.npcs) n.label.style.display = 'none';
+  }
+
+  /** The epilogue acted out (finale.ts), with its lines over it; then the summary comes up over the scene. */
+  private beginFinale(): void {
+    for (const v of this.villagers) v.cue = undefined;
+    if (this.isNight()) this.phase = NIGHT_START * 0.72;
+    this.updateLighting();
+    const f = this.finale = stageFinale(this);
+    const year = this.epoch === 1 ? yearAt(ICE_SKIP, this.skipLen()) : ERAS[this.epoch].to;
+    f.year = `c. ${(Math.round(year / 100) * 100).toLocaleString('en-US')} BCE`;
+    M.setHeld(this.player, f.you.held ?? null);
+    this.ui.show('timeskip');
+    document.getElementById('timeskip')!.classList.add('finale');
+    this.ui.setSkip(f.year, f.lines[0][1]);
+  }
+
+  private runFinale(f: Finale, dt: number): void {
+    f.t += dt;
+    this.elapsed += dt;
+    while (f.cues.length && f.cues[0][0] <= f.t) f.cues.shift()![1]();
+    const y = f.you, cam = this.camera.position;
+    const k = f.ease = f.ease + (1 - f.ease) * (1 - Math.exp(-dt * 2.5));
+    // What your hands are doing starts at the cut, where nobody sees it start.
+    M.animateHuman(this.player, 0, 0, dt, y.act ? 1 + this.elapsed : 0, { squat: (y.squat ?? 0) * k, kneel: (y.kneel ?? 0) * k, act: y.act });
+    this.setFov(40);
+    if (!f.shown) {
+      const k = smoothstep(0, f.len, f.t);
+      cam.lerpVectors(f.a, f.b, k);
+      _finaleLook.lerpVectors(f.la, f.lb, k);
+      this.ui.setSkip(f.year, [...f.lines].reverse().find(([t]) => t <= f.t)![1]);
+      const skip = f.t > 1.2 && (this.input.wasPressed(' ') || this.input.wasPressed('escape') || this.input.wasPressed('enter'));
+      if (f.t >= f.len + 1.5 || skip) {
+        f.shown = true;
+        this.orbit = 0;
+        this.ui.hide('timeskip');
+        document.getElementById('timeskip')!.classList.remove('finale');
+        this.ui.show('summary');
+      }
+    } else {
+      // Behind the summary: the scene holds, and the camera sways a little round where it ended.
+      this.orbit += dt;
+      const r = Math.hypot(f.b.x - f.lb.x, f.b.z - f.lb.z), a = Math.atan2(f.b.z - f.lb.z, f.b.x - f.lb.x) + Math.sin(this.orbit * 0.05) * 0.08;
+      cam.set(f.lb.x + Math.cos(a) * r, f.b.y, f.lb.z + Math.sin(a) * r);
+      _finaleLook.copy(f.lb);
+    }
+    cam.y = Math.max(cam.y, heightAt(cam.x, cam.z) + 1.2);
+    this.camera.lookAt(_finaleLook);
   }
 
   private update(dt: number): void {
@@ -1298,6 +1353,8 @@ export class Game {
     this.updateDanger(dt);
     this.updatePredators(dt);
     this.finds.update(dt);
+    this.favors.update();
+    this.doctor.update(dt);
     this.foes.update(dt);
     this.updateMeeting(dt);
     this.days.update(dt);
@@ -1476,10 +1533,10 @@ export class Game {
     const len = Math.hypot(fwd, side);
     const moving = len > 0;
     this.pface = lerpAngle(this.pface, this.yaw, 18 * dt);
-    const block = (this.armed || this.inv.spear > 0) && !this.interior && (k.has('r') || k.has('mouse2')) && !this.winded && this.throwT <= 0;
+    const block = (this.armed || this.inv.spear > 0) && !this.interior && (k.has('r') || k.has('mouse2')) && this.throwT <= 0;
     this.guardAmt += ((block ? 1 : 0) - this.guardAmt) * (1 - Math.exp(-dt * 12));
     const wantRun = moving && k.has('shift') && fwd > 0 && !block && !this.drawT;
-    this.running = wantRun && !this.winded && this.stamina > 0;
+    this.running = wantRun;
     this.pmoving = moving;
     this.updateStamina(dt, wantRun);
     if (this.running) this.crouching = false; // breaking into a run stands you up
@@ -1508,8 +1565,6 @@ export class Game {
     if (this.grounded && this.input.wasPressed(' ') && !wading && !this.inFight()) {
       this.pvy = JUMP_V;
       this.grounded = false;
-      this.stamina = Math.max(0, this.stamina - JUMP_COST);
-      this.sinceRun = 0;
       this.crouching = false;
     }
     if (!this.grounded) {
@@ -1550,29 +1605,10 @@ export class Game {
     held.position.y = -this.choke;
   }
 
-  /**
-   * Sprinting burns stamina; it comes back once you ease off, faster standing still. Run it dry and you are winded:
-   * no sprinting until it is back to WIND_BACK, and you stand bent over catching your breath.
-   */
+  /** No stamina: you can sprint as long as you like. After a long run you breathe hard for a moment, nothing more. */
   private updateStamina(dt: number, wantRun: boolean): void {
-    const wading = !this.interior && inLake(this.ppos.x, this.ppos.z, this.ppos.y);
-    if (this.running) {
-      this.stamina = Math.max(0, this.stamina - RUN_DRAIN * (wading ? 1.5 : 1) * dt);
-      this.sinceRun = 0;
-      if (this.stamina === 0) {
-        this.winded = true;
-        this.running = false;
-        if (!this.done.has('windtip')) {
-          this.done.add('windtip');
-          this.ui.toast('<b>Out of breath.</b> You cannot sprint again until you have caught it.');
-        }
-      }
-    } else if ((this.sinceRun += dt) > STAMINA_DELAY) {
-      this.stamina = Math.min(100, this.stamina + (this.pmoving ? STAMINA_REGEN_MOVING : STAMINA_REGEN) * dt);
-    }
-    if (this.winded && this.stamina >= WIND_BACK) this.winded = false;
-    // Breathing hard follows how empty you are, and lingers a little after.
-    const want = this.winded ? 1 : wantRun ? 0 : Math.max(0, 1 - this.stamina / 45) * 0.6;
+    this.runFor = this.running ? this.runFor + dt : Math.max(0, this.runFor - dt * 2);
+    const want = wantRun ? 0 : Math.min(1, Math.max(0, this.runFor - 8) / 10) * 0.6;
     this.tiredAmt += (want - this.tiredAmt) * Math.min(1, dt * 2);
   }
 
@@ -1588,7 +1624,7 @@ export class Game {
 
   /** Spring the way you are walking, or straight back if you are standing. Breaks off a blow you have not struck yet. */
   private beginDodge(fwd: number, side: number): void {
-    if (this.dodge || this.dodgeCd > 0 || this.winded) return;
+    if (this.dodge || this.dodgeCd > 0) return;
     if (this.throwT > 0 && this.throwKind !== 'throw' && !this.landing) return; // already following through
     const len = Math.hypot(fwd, side), f = len ? fwd / len : -1, s = len ? side / len : 0;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
@@ -1596,9 +1632,6 @@ export class Game {
     this.dropBlow();
     this.done.add('did-dodge');
     this.crouching = false;
-    this.stamina = Math.max(0, this.stamina - DODGE_COST);
-    if (this.stamina === 0) this.winded = true;
-    this.sinceRun = 0;
     this.sound.play('cloth', { vol: 0.7, rate: 1.25 });
     this.sound.play('whoosh', { vol: 0.35, rate: 1.3 });
   }
@@ -1619,14 +1652,12 @@ export class Game {
     const was = this.throwT;
     let next = this.throwT - dt * (this.heavy && !this.landing ? HEAVY_SLOW : 1);
     if (this.landing && was > drawn - 1e-6 && next <= drawn) {
-      if (this.input.down.has('mouse0') && !this.winded && this.stamina >= HEAVY_COST) {
+      if (this.input.down.has('mouse0')) {
         // Arm back, weight on the back foot. Let go early and it is an ordinary blow.
         this.drawT += dt;
         if (this.drawT < HEAVY_HOLD) { this.throwT = drawn; return; }
         this.heavy = true;
         this.done.add('did-heavy');
-        this.stamina -= HEAVY_COST;
-        this.sinceRun = 0;
         this.input.down.delete('mouse0');
       }
       this.drawT = 0;
@@ -1723,7 +1754,7 @@ export class Game {
   /** The iron sword's shield, on whichever of your two looks you are wearing. */
   wearShield(): void {
     for (const r of [this.coatRig, this.hideRig]) M.setArmour(r, 'city', false);
-    document.getElementById('craft-help')!.innerHTML = 'craft spear <kbd>R</kbd> raise shield';
+    document.getElementById('craft-help')!.innerHTML = 'craft <kbd>R</kbd> raise shield';
   }
 
   /** Whether E is being held on this interaction right now. */
@@ -1735,6 +1766,7 @@ export class Game {
     const inp = this.input;
     if (this.busy) return;
     if (this.talking()) {
+      if (this.crafting && inp.wasPressed('c')) { this.closeDialogue(); return; }
       for (let i = 1; i <= 9; i++) if (inp.wasPressed(String(i))) this.ui.chooseDialogue(i - 1);
       if (inp.wasPressed('escape')) this.closeDialogue();
       return;
@@ -1753,11 +1785,7 @@ export class Game {
       }
     }
     if (this.attackQueued) this.attack();
-    if (inp.wasPressed('c')) {
-      if (this.epoch === 3 && !this.inv.stylus) this.craftStylus();
-      else if (this.epoch >= 2 && !this.inv.digstick) this.craftDigStick();
-      else this.craftSpear();
-    }
+    if (inp.wasPressed('c')) this.craftMenu();
     if (inp.wasPressed('h')) this.sendHunt();
     if (inp.wasPressed('v')) this.tend();
   }
@@ -1775,6 +1803,36 @@ export class Game {
     this.sound.play(what === 'salve' ? 'cloth' : 'gather', { vol: 0.8 });
     this.ui.toast(what === 'salve' ? 'You work salve into the wound and tie it off.' : 'You eat, fast, on your feet.');
     this.refreshHeld();
+  }
+
+  /** The craft menu is open (C again, Esc or Done shuts it). */
+  private crafting = false;
+
+  /**
+   * C: everything you can make, what each takes and how many you have, and you pick. It stays open so you can make
+   * several in a row. (C used to guess what you wanted from the epoch, and made a spear when you wanted a stylus.)
+   */
+  private craftMenu(): void {
+    if (this.interior || this.dead || this.lesson?.stage === 'practice') return;
+    // In a fight there is no time to sit down with a menu: C just makes a spear, as it always did.
+    if (this.siege?.alarm || this.foes.near(this.ppos, 20)) { this.craftSpear(); return; }
+    const i = this.inv;
+    const has = (k: keyof Inv, n = 1) => i[k] >= n;
+    const need = (...parts: [keyof Inv, number, string][]) => {
+      const short = parts.filter(([k, n]) => !has(k, n)).map(([, n, what]) => `${n} ${what}`);
+      return short.length ? `needs ${short.join(' + ')}` : undefined;
+    };
+    const opts: DialogueOption[] = [];
+    const recipe = (label: string, cost: string, disabled: string | undefined, make: () => void) =>
+      opts.push({ label: `${label} <small>(${cost})</small>`, disabled, fn: () => { this.crafting = false; make(); this.craftMenu(); } });
+    recipe(`Spear${i.spear ? ` · have ${i.spear}` : ''}`, '1 stick + 1 flint', need(['stick', 1, 'stick'], ['flint', 1, 'flint']), () => this.craftSpear());
+    if (this.epoch >= 2) recipe('Digging stick', '1 stick + 1 flint', i.digstick ? 'you have one' : need(['stick', 1, 'stick'], ['flint', 1, 'flint']), () => this.craftDigStick());
+    if (this.epoch >= 3) recipe('Stylus', '1 stick', i.stylus ? 'you have one' : need(['stick', 1, 'stick']), () => this.craftStylus());
+    opts.push({ label: 'Done', fn: () => this.closeDialogue() });
+    const what = (['stick', 'flint', 'clay', 'grass'] as const).filter((k) => i[k] > 0).map((k) => `${i[k]} ${k === 'grass' ? 'dry grass' : k}`).join(' · ');
+    this.crafting = true;
+    this.modal = true;
+    this.ui.openDialogue('Craft', `You have: ${what || 'nothing to work with yet'}.<br><small>Sticks lie under trees, flint on the rocky ground. <kbd>C</kbd> or <kbd>Esc</kbd> to close.</small>`, opts);
   }
 
   private craftSpear(): void {
@@ -1799,7 +1857,7 @@ export class Game {
     this.inv.flint--;
     this.inv.digstick = 1;
     this.oneShot('knap', 1.1);
-    this.ui.toast('You lash a flint point to a stout stick. <b>Digging stick crafted.</b> (Press C again for a spear.)');
+    this.ui.toast('You lash a flint point to a stout stick. <b>Digging stick crafted.</b>');
     this.refreshHeld();
   }
 
@@ -1811,7 +1869,7 @@ export class Game {
     this.inv.stick--;
     this.inv.stylus = 1;
     this.oneShot('knap', 1.1);
-    this.ui.toast('You trim a stick to a sharp, wedge-shaped tip. <b>Stylus made.</b> It presses neat marks into wet clay. (Press C again for a digging stick.)');
+    this.ui.toast('You trim a stick to a sharp, wedge-shaped tip. <b>Stylus made.</b> It presses neat marks into wet clay.');
     this.refreshHeld();
   }
 
@@ -1857,6 +1915,8 @@ export class Game {
       }
     }
     this.finds.interactions(cand);
+    this.favors.interactions(cand);
+    this.doctor.interactions(cand);
     this.preds.forEach((p, i) => {
       if (p.state === 'dead') cand(p.pos.distanceTo(this.ppos) - 0.5, 2.6, () => ({ id: 'pred' + i, label: `Skin the ${p.kind === 'cat' ? 'sabre-tooth' : 'wolf'}`, hold: 1.8, act: 'carve', action: () => this.skinPred(p) }), 'pred' + i);
     });
@@ -2001,7 +2061,7 @@ export class Game {
     const ok = inv.ore >= 2 && inv.stick >= 2;
     return {
       id: 'kiln', label: this.smelted ? 'Smelt more copper in the kiln' : 'Pack the kiln with ore and charcoal, and smelt it', hold: 3, act: 'pump',
-      disabled: ok ? undefined : `needs 2 copper ore (hills, NW) + 2 sticks (${Math.min(inv.ore, 2)}/2, ${Math.min(inv.stick, 2)}/2)`,
+      disabled: ok ? undefined : `needs 2 copper ore (hills, ${compass(this.world.oreArea)}) + 2 sticks (${Math.min(inv.ore, 2)}/2, ${Math.min(inv.stick, 2)}/2)`,
       action: () => {
         inv.ore -= 2;
         inv.stick -= 2;
@@ -2482,7 +2542,7 @@ export class Game {
         break;
       case 'errand': {
         const e = n.errand;
-        if (!e || this.mode !== 'play') { n.task = 'wander'; n.errand = null; break; }
+        if (!e || (this.mode !== 'play' && !(this.mode === 'end' && this.finale))) { n.task = 'wander'; n.errand = null; break; }
         if (this.dialogueNpc === n) break;
         fear = e.fear ?? 0;
         const via = e.route && n.pos.distanceTo(e.to) > 2 ? e.route.next(n.pos, _via) : null;
@@ -2689,6 +2749,9 @@ export class Game {
       this.askT = 30;
       return;
     }
+    // Somebody with a favor to ask comes before small talk.
+    const fav = this.favors.pitch(pool);
+    if (fav) { this.approach(fav.n, fav.text); this.askT = 90; return; }
     const n = pool[Math.floor(Math.random() * pool.length)];
     this.approach(n, this.askLine(n));
     this.askT = 80 + Math.random() * 70;
@@ -3075,7 +3138,7 @@ export class Game {
     if (this.food < 15) return pick(['"The store is full but nobody will share until they know whose grain it is."']);
     return asc
       ? pick([`${n.name} bows low. "The priests said you would walk among us again."`, '"Are you the one in the old songs? The one who gave fire, and then grain?"', '"Tell us what the gods want. The priests keep changing their minds."'])
-      : pick([`${n.name} looks you over. "Trader? We have grain. Too much grain, and too many arguments."`, '"You count well, stranger? We could use someone who counts."', '"There is green stone in the north-west hills. Pretty. Useless."', `${n.name} is drawing marks in the dirt with a stick, then rubbing them out.`]);
+      : pick([`${n.name} looks you over. "Trader? We have grain. Too much grain, and too many arguments."`, '"You count well, stranger? We could use someone who counts."', `"There is green stone in the ${compassWords(this.world.oreArea)} hills. Pretty. Useless."`, `${n.name} is drawing marks in the dirt with a stick, then rubbing them out.`]);
   }
 
   /** The words are acted out: whoever speaks moves as they do, and goes down on their knees when it says so. */
@@ -3193,48 +3256,68 @@ export class Game {
     if (L && L.student === n) {
       opts.push({ label: 'Stop the lesson for now', fn: () => { this.cancelLesson(); this.closeDialogue(); } });
     } else if (n.task === 'wander') {
-      const teach = (skill: Skill, ok: boolean, why?: string) => {
+      // Anyone can be retrained: a worker sets down their old job for the new one, unless they are the only one doing a job
+      // the current goals still rest on. (Refusing everyone with a job could leave nobody to make a scribe: a softlock.)
+      const swap = (skill: Skill) => {
+        const to = SKILL_ROLE[skill];
+        if (n.role === 'none' || !to || n.role === to) return undefined;
+        return this.spare(n) ? undefined : `the only ${ROLE_NAME[n.role]}, and the town needs one`;
+      };
+      const teach = (skill: Skill, ok: boolean) => {
         if (!ok) return;
         const def = SKILLS[skill];
+        const why = swap(skill);
         const busy = L ? `already teaching ${L.student.name}` : why;
+        const to = SKILL_ROLE[skill];
+        const leaves = to && n.role !== 'none' && n.role !== to && !why ? ` · stops being a ${ROLE_NAME[n.role]}` : '';
         opts.push({
-          label: `${wand ? 'Teach' : 'Show them'}: ${def.name} <small>(${skill === 'spear' ? 'take them hunting: you go first, then they try' : 'you go first, they copy'})</small>`,
+          label: `${wand ? 'Teach' : 'Show them'}: ${def.name} <small>(${skill === 'spear' ? 'take them hunting: you go first, then they try' : 'you go first, they copy'}${leaves})</small>`,
           disabled: busy ?? (wand && this.trust < def.trust ? `needs Trust ${def.trust}` : undefined),
           fn: () => this.startLesson(n, skill),
         });
         opts.push({
-          label: `Put ${def.name} straight into their head through the wrist link <small>(instant: they will see a god, and lean on you)</small>`,
+          label: `Put ${def.name} straight into their head through the wrist link <small>(instant: they will see a god, and lean on you${leaves})</small>`,
           disabled: busy ?? (skill === 'fire' || this.hasItems(def.needs) ? undefined : `needs ${def.needText}`),
           fn: () => this.bestow(n, skill),
         });
       };
-      teach('fire', this.everLit && !n.knowsFire);
-      teach('spear', this.inv.spear > 0 && n.role !== 'hunter', n.role === 'firekeeper' ? 'busy keeping the fire' : n.role === 'hideworker' ? 'busy working hides' : undefined);
-      const busyRole = n.role !== 'none' ? `already has a role` : undefined;
-      teach('hide', this.inv.hide > 0 && !this.npcs.some((o) => o.role === 'hideworker'), busyRole);
-      teach('shelter', this.inv.hide > 0 && !this.npcs.some((o) => o.role === 'builder'), busyRole);
+      const count = (r: Role) => this.npcs.filter((o) => o.role === r).length;
+      // No firekeeper yet and everyone already knows fire (an old save, or a retrained keeper): let someone take it up again.
+      const keeperless = !this.has('firekeeper') && this.epoch === 1;
+      teach('fire', this.everLit && (!n.knowsFire || (keeperless && (n.role === 'none' || this.spare(n)))));
+      teach('spear', this.inv.spear > 0 && n.role !== 'hunter');
+      teach('hide', this.inv.hide > 0 && !this.has('hideworker'));
+      teach('shelter', this.inv.hide > 0 && !this.has('builder'));
       if (this.epoch === 3) {
-        const free = n.role === 'none' || n.role === 'hunter' ? undefined : 'already has a role';
-        const count = (r: Role) => this.npcs.filter((o) => o.role === r).length;
-        teach('write', this.wrote && count('scribe') < 2, free);
-        teach('smelt', this.smelted && count('smith') < 1, free);
-        teach('wheel', this.wrote && this.inv.stick > 0 && count('wheelwright') < 1, free);
+        teach('write', this.wrote && count('scribe') < 2);
+        teach('smelt', this.smelted && count('smith') < 1);
+        teach('wheel', this.wrote && this.inv.stick > 0 && count('wheelwright') < 1);
       }
       if (this.epoch === 4) {
-        const count = (r: Role) => this.npcs.filter((o) => o.role === r).length;
-        // The copper smith is the obvious one to learn iron; anyone but the people the town can't spare can learn to fight.
-        teach('forge', this.bloomed && !count('ironsmith'), ['none', 'hunter', 'smith'].includes(n.role) ? undefined : 'already has a role');
+        teach('forge', this.bloomed && !count('ironsmith'));
         teach('signs', n.role === 'scribe' && !this.letters);
-        teach('shield', this.armed && n.role !== 'soldier' && count('soldier') < MAX_SOLDIERS,
-          ['none', 'hunter', 'farmer', 'builder', 'wheelwright', 'smith'].includes(n.role) ? undefined : 'the town cannot spare them');
+        teach('shield', this.armed && n.role !== 'soldier' && count('soldier') < MAX_SOLDIERS);
       }
       if (this.epoch >= 2) {
-        // Hunters may put down the spear for a field: that is how it happened.
-        const free = n.role === 'none' || n.role === 'hunter' ? undefined : 'already has a role';
-        teach('sow', this.inv.digstick > 0 && this.npcs.filter((o) => o.role === 'farmer').length < 3, free);
-        teach('grind', this.harvested && !this.npcs.some((o) => o.role === 'baker'), free);
-        teach('pottery', this.inv.clay > 0 && !this.npcs.some((o) => o.role === 'potter'), free);
+        teach('sow', this.inv.digstick > 0 && count('farmer') < 3);
+        teach('grind', this.harvested && !this.has('baker'));
+        teach('pottery', this.inv.clay > 0 && !this.has('potter'));
       }
+      if (n.role !== 'none' && !L && !(n.role === 'soldier' && this.siege?.alarm)) {
+        const was = ROLE_NAME[n.role];
+        opts.push({
+          label: `Ask them to set down their work as ${was} <small>(frees them to learn something else)</small>`,
+          disabled: this.spare(n) ? undefined : `the town needs its only ${was}`,
+          fn: () => { this.release(n); this.renderDialogue(n, `${n.name} puts down the tools of a ${was} and wipes their hands. "Then show me something new."`); },
+        });
+      }
+    }
+    if (!(L && L.student === n) && ['tend', 'relight', 'farm'].includes(n.task) && !this.siege?.alarm) {
+      // Busy people used to show no lessons at all, with nothing saying why.
+      opts.push({
+        label: 'Ask them to stop a moment <small>(to teach them something)</small>',
+        fn: () => { n.task = 'wander'; n.target = null; n.job = null; n.work = 0; n.wait = 999; this.setNpcHeld(n, this.roleItem(n.role)); this.renderDialogue(n, `${n.name} sets down what they were doing and turns to you.`); },
+      });
     }
     if (n.role === 'scribe' && this.inv.tablet > 0) {
       opts.push({
@@ -3273,6 +3356,7 @@ export class Game {
       });
     }
 
+    this.favors.options(n, opts, (t) => this.renderDialogue(n, t));
     opts.push({ label: 'Leave', fn: () => this.closeDialogue() });
     const roleName = ROLE_NAME[n.role] ? ` — ${ROLE_NAME[n.role]}` : '';
     this.stage(text);
@@ -3280,6 +3364,7 @@ export class Game {
   }
 
   closeDialogue(): void {
+    this.crafting = false;
     if (this.dialogueNpc) this.dialogueNpc.wait = 1;
     this.dialogueNpc = null;
     this.modal = false;
@@ -3457,9 +3542,12 @@ export class Game {
 
   /** Apply a learned skill and return the announcement. */
   private learn(n: Npc, skill: Skill): string {
+    const to = SKILL_ROLE[skill];
+    if (to && n.role !== to && n.role !== 'none') this.release(n); // their old job goes; a soldier hands back the shield
     if (skill === 'fire') {
       n.knowsFire = true;
-      if (!this.npcs.some((o) => o.role === 'firekeeper') && n.role === 'none') {
+      if (!this.npcs.some((o) => o.role === 'firekeeper') && (n.role === 'none' || this.spare(n))) {
+        if (n.role !== 'none') this.release(n);
         n.role = 'firekeeper';
         return `${n.name} makes fire on their own! <b>${n.name} is now the tribe's Firekeeper.</b>`;
       }
@@ -3773,6 +3861,33 @@ export class Game {
 
   has(r: Role): boolean { return this.npcs.some((n) => n.role === r); }
 
+  /** Jobs this epoch's goals still count, and how many of each they need. Losing one of these would undo a finished goal. */
+  keyRoles(): Partial<Record<Role, number>> {
+    if (this.epoch === 1) return { firekeeper: 1, hunter: 1 };
+    if (this.epoch === 2) return { farmer: 1 };
+    if (this.epoch === 3) return { scribe: 1 };
+    return { ironsmith: 1, scribe: this.letters ? 0 : 1, soldier: this.raided ? 0 : MIN_SOLDIERS };
+  }
+
+  /** Whether `n` can leave their job without undoing a goal. */
+  spare(n: Npc): boolean {
+    const need = this.keyRoles()[n.role] ?? 0;
+    return n.role === 'none' || this.npcs.filter((o) => o.role === n.role).length > need;
+  }
+
+  /** The first goal not yet done, for the save doctor. */
+  goalNow(): string | undefined { return this.leaving ? undefined : this.objectives().find((o) => !o.done)?.id; }
+
+  /** Give `n` a skill outright (the save doctor, mending a stuck town). */
+  appoint(n: Npc, skill: Skill): string { const s = this.learn(n, skill); this.refreshHeld(); return s; }
+
+  /** Take `n` off their job, so they can learn another. */
+  release(n: Npc): void {
+    if (n.role === 'soldier') { n.drilled = null; M.setArmour(n.rig, null); }
+    n.role = 'none';
+    this.setNpcHeld(n, this.roleItem('none'));
+  }
+
   /**
    * The next step toward teaching `skill`, to hang off a goal: what you still have to fetch (with counts and where), the Trust
    * still to earn, or the person to go and talk to. Goals that only said "Teach someone X (Trust 45)" left players lost.
@@ -3869,7 +3984,7 @@ export class Game {
     if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 20);
     else this.dependence += 4;
     this.ui.toast(`${scribe.name} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then ${this.npcs.find((n) => n !== scribe)!.name} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>`, 'big');
-    this.later(() => this.ui.toast('Keep teaching: copper from the green stone in the north-west hills, wheels, more scribes. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+    this.later(() => this.ui.toast(`Keep teaching: copper from the green stone in the ${compassWords(this.world.oreArea)} hills, wheels, more scribes. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.`), 6500);
     this.gather(scribe, 'tablet');
   }
 
@@ -3892,7 +4007,7 @@ export class Game {
       const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
       return [
         { id: 'scribes2', text: `Train a second scribe (${Math.min(scribes, 2)}/2)${scribes >= 2 || !this.wrote ? '' : this.teachHow('write', 'by the western rocks')}`, done: scribes >= 2 },
-        { id: 'smith', text: this.has('smith') ? 'Train a smith' : this.smelted ? `Train a smith: copper sickles reap more${this.teachHow('smelt', 'from the north-west hills (compass: Copper ore)')}` : `Smelt copper yourself first: dig ore in the north-west hills (${Math.min(this.inv.ore, 1)}/1), then hold E at the kiln by the storehouse`, done: this.has('smith') },
+        { id: 'smith', text: this.has('smith') ? 'Train a smith' : this.smelted ? `Train a smith: copper sickles reap more${this.teachHow('smelt', `from the ${compassWords(this.world.oreArea)} hills (compass: Copper ore)`)}` : `Smelt copper yourself first: dig ore in the ${compassWords(this.world.oreArea)} hills (${Math.min(this.inv.ore, 1)}/1), then hold E at the kiln by the storehouse`, done: this.has('smith') },
         { id: 'wheel', text: `Train a wheelwright: carts make the farmers quicker${this.has('wheelwright') ? '' : this.teachHow('wheel', 'from under the trees')}`, done: this.has('wheelwright') },
         { id: 'archive', text: `Keep a dozen records (${Math.min(this.archive, 12)}/12)`, done: this.archive >= 12 },
         { id: 'store3', text: `Fill the storehouse (${Math.min(this.granary, 25)}/25)`, done: this.granary >= 25 },
@@ -3903,7 +4018,7 @@ export class Game {
       const farmers = this.npcs.filter((n) => n.role === 'farmer').length;
       const has = (r: Role) => this.npcs.some((n) => n.role === r);
       return [
-        { id: 'farmers2', text: `Train a second farmer (${Math.min(farmers, 2)}/2)${farmers >= 2 ? '' : this.teachHow('sow', 'of wild grain, from the meadow\'s edge (SE)')}`, done: farmers >= 2 },
+        { id: 'farmers2', text: `Train a second farmer (${Math.min(farmers, 2)}/2)${farmers >= 2 ? '' : this.teachHow('sow', `of wild grain, from the meadow's edge (${compass(this.world.meadow)})`)}`, done: farmers >= 2 },
         { id: 'baker', text: `Train a baker: someone to grind grain into bread${has('baker') ? '' : this.harvested ? this.teachHow('grind', 'from a harvested field') : ' <small>· first harvest a field</small>'}`, done: has('baker') },
         { id: 'potter', text: `Train a potter: every pot lets the store hold more grain${has('potter') ? '' : this.teachHow('pottery', 'from the clay bank by the western rocks (compass: Flint)')}`, done: has('potter') },
         { id: 'fields6', text: `Six fields under the plough (${Math.min(this.fields.filter((f) => f.sown).length, 6)}/6)`, done: this.fields.filter((f) => f.sown).length >= 6 },
@@ -4355,7 +4470,7 @@ export class Game {
     return this.world.blocksView(x, z);
   }
 
-  private snapCamera(): void {
+  snapCamera(): void {
     this.yaw = this.pface;
     this.player.root.position.copy(this.ppos);
     this.player.root.rotation.y = this.pface;
@@ -4670,6 +4785,8 @@ export class Game {
         v.walkT += dt * sp * (sp > 3 ? M.RUN_RATE : 1.8);
         moving = true;
       }
+    } else if (v.cue && this.mode === 'end') {
+      v.face = lerpAngle(v.face, Math.atan2(v.cue.look.x - v.pos.x, v.cue.look.z - v.pos.z), 5 * dt);
     } else if ((v.wait -= dt) <= 0) {
       v.target = this.openSpot(v.home, 2, 7);
     }
@@ -4683,7 +4800,16 @@ export class Game {
     v.pos.y = heightAt(v.pos.x, v.pos.z);
     v.rig.root.position.copy(v.pos);
     v.rig.root.rotation.y = v.face;
-    M.animateHuman(v.rig, v.walkT, moving ? 1 : 0, dt, 0, { run: npcRun(moving ? sp : 0) });
+    const c = this.mode === 'end' ? v.cue : undefined;
+    // Into a pose and out of it, never in one frame.
+    const held = c && !moving, e = 1 - Math.exp(-dt * 3.5), p = v.pose ??= { kneel: 0, squat: 0, fear: 0, act: 0 };
+    p.kneel += ((held ? c.kneel ?? 0 : 0) - p.kneel) * e;
+    p.squat += ((held ? c.squat ?? 0 : 0) - p.squat) * e;
+    p.fear += ((held ? c.fear ?? 0 : 0) - p.fear) * e;
+    p.act += ((held && c.act ? 1 : 0) - p.act) * e;
+    const stride = v.stride = (v.stride ?? 0) + ((moving ? 1 : 0) - (v.stride ?? 0)) * (1 - Math.exp(-dt * 7));
+    M.animateHuman(v.rig, v.walkT, stride, dt, c?.act && p.act > 0.5 ? 1 + this.elapsed : 0,
+      { run: npcRun(moving ? sp : 0), kneel: p.kneel, squat: p.squat, fear: p.fear, act: c?.act });
   }
 
   /** `log`: false for those a load brings back by other means. */
@@ -4726,7 +4852,7 @@ export class Game {
   private buildPalisade(radius: number): void {
     const f = this.world.firePos, rng = rngAt(f.x, f.z);
     this.log('palisade', f.x, f.z, { r: radius });
-    // A way out toward each place people go: the meadow, the western rocks, the copper hills, and south to the lake road.
+    // A way out toward each place people go: the meadow, the flint rocks, the copper hills, the water and the grassland.
     const gates = [this.world.meadow, this.world.flintArea, this.world.oreArea, this.world.lake, this.world.steppe].map((t) => Math.atan2(t.z - f.z, t.x - f.x));
     const spots: THREE.Matrix4[] = [];
     const tipSpots: THREE.Matrix4[] = [];
@@ -4924,7 +5050,7 @@ export class Game {
     this.monument = { pos: wrap.position, r, yaw: wrap.rotation.y, scale: s, asc, obj: wrap };
   }
 
-  /** Dirt roads out of town toward the meadow, the clay bank, the copper hills and the south. */
+  /** Dirt roads out of town toward the meadow, the clay bank, the copper hills and south, to the way in. */
   private buildRoads(): void {
     const f = this.world.firePos;
     this.log('roads', f.x, f.z);
@@ -5150,7 +5276,7 @@ export class Game {
       <p class="sum-note">${this.divergence > 40
         ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
         : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
-    this.ui.show('summary');
+    this.beginFinale();
   }
 
   private endEpoch2(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
@@ -5182,7 +5308,7 @@ export class Game {
       <p class="sum-note">${this.divergence > 60
         ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
         : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
-    this.ui.show('summary');
+    this.beginFinale();
   }
 
   private overallProgress(): number {
@@ -5219,7 +5345,7 @@ export class Game {
       <p class="sum-note">${this.divergence > 80
         ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
         : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
-    this.ui.show('summary');
+    this.beginFinale();
   }
 
   private endEpoch4(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
@@ -5251,7 +5377,7 @@ export class Game {
       <p class="sum-note">${this.divergence > 100
         ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
         : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
-    this.ui.show('summary');
+    this.beginFinale();
   }
 
   /* ---------------------------------------------------------- next epochs, saves, dev shortcuts */
@@ -5260,6 +5386,14 @@ export class Game {
   nextEpoch(): void {
     if (this.mode !== 'end' || this.epoch === 4 || this.busy) return;
     this.ui.hide('summary');
+    // The ending is over: everyone back to their own business, you on your feet and empty-handed.
+    if (this.finale) {
+      for (const n of this.npcs) if (n.task === 'errand') { n.task = 'wander'; n.errand = null; n.target = null; this.setNpcHeld(n, this.roleItem(n.role)); }
+      for (const v of this.villagers) { v.cue = undefined; v.target = null; }
+      M.setHeld(this.player, null);
+      M.animateHuman(this.player, 0, 0, 1, 0); // up off your heels while the summary still covers it
+    }
+    this.finale = null;
     if (this.migrate((this.epoch + 1) as 2 | 3 | 4)) return;
     // No storage to carry anything over a reload: the next age happens right here.
     this.transition(() => {
@@ -5540,6 +5674,7 @@ export class Game {
     this.setDressed(s.player.dressed);
     this.hp = s.player.hp;
     this.bitten = s.bitten ?? -1;
+    this.doctor.torn = s.torn ?? [];
 
     // The fire pit.
     this.fire.logs.visible = this.fireBuilt;
@@ -5556,7 +5691,8 @@ export class Game {
       n.hp = d.hp;
       n.drilled = d.drilled ?? null;
       if (d.cloaked) this.giveCloak(n);
-      n.pos.set(d.x, 0, d.z);
+      if (Number.isFinite(d.x) && Number.isFinite(d.z)) n.pos.set(d.x, 0, d.z);
+      else this.doctor.torn.push(`where ${n.name} stood`);
       this.world.resolve(n.pos, 0.35);
       n.pos.y = heightAt(n.pos.x, n.pos.z);
       this.setNpcHeld(n, this.roleItem(n.role));
@@ -5780,8 +5916,6 @@ export class Game {
     this.rival = null;
     this.rivalCd = 120;
     this.hp = 100;
-    this.stamina = 100;
-    this.winded = false;
     this.contacted = false;
     this.crouching = false;
     for (const g of this.groundSpears) g.obj.removeFromParent();
@@ -5813,9 +5947,10 @@ export class Game {
     this.beginEpoch(2, 45);
     this.world.addHarvestPickups();
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = 'craft digging stick / spear';
+    document.getElementById('craft-help')!.textContent = 'craft';
     // Arrive on the path in from the meadow, looking toward the village.
-    this.arrive(12, 22);
+    const m = this.world.meadow, md = Math.hypot(m.x, m.z) || 1;
+    this.arrive((m.x / md) * 25, (m.z / md) * 25);
     if (quiet) return;
     const wand = this.path === 'wanderer';
     this.epochCard('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.');
@@ -5867,7 +6002,7 @@ export class Game {
     this.world.block(kx, kz, 1.0);
     this.kiln = { obj: kiln, pos: new THREE.Vector3(kx, heightAt(kx, kz), kz) };
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = 'craft stylus / digging stick / spear';
+    document.getElementById('craft-help')!.textContent = 'craft';
     this.arrive(-5, 21);
     if (quiet) return;
     const wand = this.path === 'wanderer';
@@ -5899,7 +6034,7 @@ export class Game {
     });
     this.granary = Math.min(Math.max(this.granary, 12), 16);
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = 'craft digging stick / spear';
+    document.getElementById('craft-help')!.textContent = 'craft';
     const b = this.siege.breach, o = this.siege.out;
     this.arrive(b.x + o.x * 13, b.z + o.z * 13);
     if (quiet) return;
@@ -5925,14 +6060,14 @@ export class Game {
       { id: 'meet', text: 'Approach the tribe and speak with one of them (the cave, north)', done: this.met },
       {
         id: 'gather',
-        text: this.fireBuilt ? 'Gather materials for a fire' : `Gather materials for a fire${this.days.why()}: sticks ${Math.min(i.stick, 3)}/3 · dry grass ${Math.min(i.grass, 1)}/1 (meadow, SE) · flint ${Math.min(i.flint, 1)}/1 (rocks, W)${lighter ? ' <small>(or skip the flint and use your 2879 lighter)</small>' : ''}`,
+        text: this.fireBuilt ? 'Gather materials for a fire' : `Gather materials for a fire${this.days.why()}: sticks ${Math.min(i.stick, 3)}/3 · dry grass ${Math.min(i.grass, 1)}/1 (meadow, ${compass(this.world.meadow)}) · flint ${Math.min(i.flint, 1)}/1 (rocks, ${compass(this.world.flintArea)})${lighter ? ' <small>(or skip the flint and use your 2879 lighter)</small>' : ''}`,
         done: this.fireBuilt || (i.stick >= 3 && i.grass >= 1),
       },
       { id: 'build', text: `Build a fire pit in the stone circle at camp${this.days.why()}`, done: this.fireBuilt },
       { id: 'light', text: lighter ? 'Light the fire: strike flint (hold E), or use your 2879 lighter (F) and let them see it' : 'Light the fire: strike flint (hold E)', done: this.everLit },
       { id: 'teach', text: wand ? `Teach a tribe member to make fire (Trust ${TRUST_FIRE})` : 'Pass the secret of fire to a tribe member', done: this.npcs.some((n) => n.role === 'firekeeper') },
       { id: 'spear', text: 'They hunt with plain sharpened sticks and rarely catch anything. Make a stone-tipped spear: press C with 1 stick + 1 flint', done: i.spear > 0 || this.hunted || hunters },
-      { id: 'hunt', text: 'Hunt a deer yourself: Q to crouch and creep close, click to throw (meadow, SE; a bigger herd grazes on the grassland, E)', done: this.hunted || hunters },
+      { id: 'hunt', text: `Hunt a deer yourself: Q to crouch and creep close, click to throw (meadow, ${compass(this.world.meadow)}; a bigger herd grazes on the grassland, ${compass(this.world.steppe)})`, done: this.hunted || hunters },
       { id: 'hunter', text: wand ? `Take someone hunting and teach them the spear (Trust ${TRUST_HUNT})` : 'Take someone hunting and teach them the spear', done: hunters },
       { id: 'cook', text: 'Butcher a kill (hold E) and cook the meat over the fire', done: this.cooked },
       { id: 'feast', text: 'Share the feast with the tribe at the fire', done: this.feasted },
@@ -5947,7 +6082,7 @@ export class Game {
     return [
       { id: 'meet', text: wand ? 'Walk into the village and speak with someone' : 'Walk into the village and let them see you', done: this.met },
       {
-        id: 'gather', text: `Gather wild grain at the meadow's edge (SE) (${Math.min(i.grain, 5)}/5)${tools ? '' : ` · stick ${Math.min(i.stick, 1)}/1 · flint ${Math.min(i.flint, 1)}/1 (rocks, W)`}`,
+        id: 'gather', text: `Gather wild grain at the meadow's edge (${compass(this.world.meadow)}) (${Math.min(i.grain, 5)}/5)${tools ? '' : ` · stick ${Math.min(i.stick, 1)}/1 · flint ${Math.min(i.flint, 1)}/1 (rocks, ${compass(this.world.flintArea)})`}`,
         done: this.planted || (i.grain >= 5 && (tools || (i.stick >= 1 && i.flint >= 1))),
       },
       { id: 'digstick', text: 'Craft a digging stick: press C with 1 stick + 1 flint', done: tools },
@@ -6015,10 +6150,12 @@ export class Game {
       const cur = core.findIndex((o) => !o.done);
       const shown = core.slice(Math.max(0, cur - 2), cur + 1);
       rows.push(...shown.map((o) => ({ text: o.text, state: (o.done ? 'done' : lesson ? 'opt' : 'cur') as Row['state'] })));
+      rows.push(...this.favors.rows().map((text) => ({ text, state: 'opt' as const })));
       this.ui.setObjectives('Mission', rows);
       return;
     }
     rows.push(...legacy.map((o) => ({ text: o.text, state: (o.done ? 'done' : 'opt') as Row['state'] })));
+    rows.push(...this.favors.rows().map((text) => ({ text, state: 'opt' as const })));
     rows.push({ text: 'When you are ready, rest on the furs inside the cave to let the years pass', state: lesson ? 'opt' : 'cur' });
     this.ui.setObjectives('Before the years pass', rows);
   }
@@ -6053,10 +6190,6 @@ export class Game {
     const spring = fight ? 'dodge' : 'jump', sp = document.getElementById('space-help')!;
     if (sp.textContent !== spring) sp.textContent = spring;
     document.getElementById('crouch-tag')!.classList.toggle('hidden', !this.crouching);
-    const stam = document.getElementById('stamina')!;
-    stam.classList.toggle('full', this.stamina >= 99.9 || this.interior !== null || this.talking() || this.dead);
-    stam.classList.toggle('winded', this.winded);
-    (stam.firstElementChild as HTMLElement).style.width = `${this.stamina.toFixed(1)}%`;
     this.ui.setClock(ERAS[this.epoch].title, ERAS[this.epoch].year, this.day, this.isNight());
     const wand = this.path === 'wanderer';
     this.ui.setStats([
@@ -6997,9 +7130,6 @@ export class Game {
     if (from && this.guardAmt > 0.5 && Math.cos(Math.atan2(from.x - this.ppos.x, from.z - this.ppos.z) - this.pface) > 0.25) {
       this.sound.play('knock', { vol: 1, rate: 0.7 });
       for (let i = 0; i < 8; i++) this.spark(this.front(0.6).setY(this.ppos.y + 0.8), 0xffd080, 1);
-      this.stamina = Math.max(0, this.stamina - (this.armed ? 16 : 24)); // a shield is for this; the shaft of a spear is not
-      this.sinceRun = 0;
-      if (this.stamina === 0) this.winded = true; // your arm drops
       dmg *= this.armed ? 0.12 : 0.35;
       this.hp = Math.max(1, this.hp - dmg);
       this.jolt.hit(0.03, 0.8, side);
@@ -7123,6 +7253,8 @@ export class Game {
       ['Grassland', this.world.steppe.x, this.world.steppe.z, false],
       [here.id === 'coast' ? 'Sea' : here.river ? 'Marsh' : 'Lake', here.id === 'coast' ? BAY.x : this.world.lake.x, here.id === 'coast' ? BAY.z : this.world.lake.z, false],
       ...this.finds.marks(),
+      ...this.favors.marks(),
+      ...this.doctor.marks(),
       ['Flint', this.world.flintArea.x, this.world.flintArea.z, false],
     ];
     if (this.siege) marks.push(['Breach', this.siege.breach.x, this.siege.breach.z, false]);

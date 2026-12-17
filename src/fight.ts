@@ -13,14 +13,12 @@ export const DRAWN = { swing: 0.35, stab: 0.25 } as const;
 export const LANDS = 0.5;
 /** Hold this long with the arm back and the blow is a heavy one; let go sooner and it is an ordinary one. */
 export const HEAVY_HOLD = 0.5;
-export const HEAVY_COST = 22;
 /** A heavy blow takes longer to come back from. */
 export const HEAVY_SLOW = 0.62;
 
 export const DODGE_T = 0.42;
 /** How far one carries you, metres. */
 export const DODGE_FAR = 3.2;
-export const DODGE_COST = 16;
 /** Nothing touches you between these, seconds into it. */
 export const DODGE_SAFE: readonly [number, number] = [0.02, 0.34];
 

@@ -233,6 +233,7 @@ class Layer {
     cols.forEach((c, i) => mesh.setColorAt(i, c));
     mesh.computeBoundingSphere();
     mesh.boundingSphere!.radius += 0.6; // the wind moves the tips a little
+    mesh.userData.grass = true; // nothing to see past or around (finale.ts's camera looks through it)
     mesh.castShadow = false;
     mesh.receiveShadow = true;
     this.group.add(mesh);

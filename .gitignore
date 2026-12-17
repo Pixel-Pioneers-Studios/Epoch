@@ -8,3 +8,4 @@ playtest-out
 *.md
 !README.md
 !art/makehuman/README.md
+!CHANGELOG.md

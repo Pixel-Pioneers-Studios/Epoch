@@ -13,7 +13,7 @@ const duel = (pt) => {
   window.foe = foe;
   window.face = (far, cool = 99) => {
     pt.teleport(b.x - o.x * 6, b.z - o.z * 6, Math.atan2(o.x, o.z));
-    G.hp = 100; G.stamina = 100; G.winded = false; G.throwT = 0; G.dodge = null; G.dodgeCd = 0;
+    G.hp = 100; G.throwT = 0; G.dodge = null; G.dodgeCd = 0;
     Object.assign(foe, { state: 'fight', foe: 'you', hp: 90, cool, swing: 0, stun: 0, t: 0, slip: false, guard: 1 });
     foe.shove.set(0, 0, 0);
     foe.pos.set(G.ppos.x + o.x * far, 0, G.ppos.z + o.z * far);
@@ -58,20 +58,16 @@ blow went, and the camera jumps. Trees between you and the camera thin out until
         pt.step(hold); G.input.down.delete('mouse0');
         pt.until(() => window.foe.hp < 200, 1);
         const stun = window.foe.stun; pt.step(0.5);
-        return { dmg: 200 - window.foe.hp, stun, back: +window.foe.pos.distanceTo(p0).toFixed(2), left: Math.round(G.stamina) };
+        return { dmg: 200 - window.foe.hp, stun, back: +window.foe.pos.distanceTo(p0).toFixed(2) };
       };
       const rnd = Math.random;
       Math.random = () => 0.1; // his shield catches anything it can
       out.full = go(1.2); out.early = go(0.35);
-      window.face(1.8); window.foe.hp = 200; G.stamina = 10; pt.step(0.05);
-      G.input.down.add('mouse0'); G.attackQueued = true; pt.step(0.6); G.input.down.delete('mouse0');
-      out.tired = 200 - window.foe.hp;
       Math.random = rnd;
       return out;
     });
     t.check('a held blow goes through a raised shield and staggers', heavy.full.dmg === 95 && heavy.full.stun > 0 && heavy.full.back > 0.8, heavy.full);
     t.check('let go early, it is an ordinary blow, and the shield can take it', heavy.early.dmg < 20 && heavy.early.stun <= 0, heavy.early);
-    t.check('without the breath for it, it is an ordinary blow', heavy.tired > 0 && heavy.tired < 60, heavy.tired);
 
     // The same swing three times: stood in, sprung out of, and sprung out of too early.
     const dodge = await t.page((pt) => {
@@ -82,7 +78,7 @@ blow went, and the camera jumps. Trees between you and the camera thin out until
         if (key) { G.input.down.add(key); pt.press(' '); pt.step(0.45); G.input.down.delete(key); }
         const far = G.ppos.distanceTo(p0);
         pt.step(0.8);
-        return { hp: Math.round(G.hp), far: +far.toFixed(2), stamina: Math.round(G.stamina) };
+        return { hp: Math.round(G.hp), far: +far.toFixed(2) };
       };
       return { stood: go(0.5, null), left: go(0.5, 'a'), back: go(0.5, 's') };
     });
