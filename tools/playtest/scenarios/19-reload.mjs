@@ -39,8 +39,8 @@ const differ = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== J
   });
 
 /** Really reload the page: back at the title, with nothing left of the game that was. */
-async function refresh(t) {
-  await t.page(() => { window.__old = true; location.href = location.pathname + '?playtest'; });
+async function refresh(t, also = '') {
+  await t.page((pt, also) => { window.__old = true; location.href = location.pathname + '?playtest' + also; }, also);
   const t0 = Date.now();
   while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
     if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
@@ -162,7 +162,9 @@ and the town has to stand exactly where it stood. Then the same in Epochs II, II
     t.check('and it stands where it did: houses, fields, the well, the house of tablets', !moved.length, moved.length ? moved : `${stood.buildings.length} buildings, ${stood.fields.length} fields`);
 
     // The same for a town nobody faked: Epoch I played with people of these trades, then every timelapse lived through.
-    await refresh(t);
+    // A new story starts in the first land, as the title's New Game makes sure (main.ts, begin); the page would otherwise
+    // come back in the land of the last save, the coast, which has no way on.
+    await refresh(t, '&place=valley');
     await t.page((pt) => {
       pt.newGame();
       const G = pt.G;

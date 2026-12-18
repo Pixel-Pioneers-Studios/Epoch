@@ -223,6 +223,184 @@ export function buildHut(seed: number, hides = true): Interior {
   };
 }
 
+/* ---------------------------------------------------------------- the elders' houses of the later lands */
+
+/**
+ * Inside the house that stands where the valley had its cave (Place.shelter): the same three things to find, the way out,
+ * the furs to rest on and the tribe's story painted on the wall, in a room of the land's own age. `round`: a sunk round
+ * house of dry stone, plastered and painted inside (the Golden Hills); `mud`: a whitewashed brick hall with a bench along
+ * the back (Between the Rivers); `stone`: a limestone room, plastered, with a timber ceiling (the Bright Coast). The front
+ * is left open, like the hut's, so the camera can see in.
+ */
+export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[], hides = true): Interior {
+  const rng = mulberry32(kind === 'round' ? 211 : kind === 'mud' ? 212 : 213);
+  const root = new THREE.Group();
+  root.position.copy(INTERIOR_ORIGIN);
+  const colliders: Collider[] = [];
+  const col = (x: number, z: number, r: number) => colliders.push({ x: INTERIOR_ORIGIN.x + x, z: INTERIOR_ORIGIN.z + z, r });
+  const plaster = kind === 'round' ? 0xb49a76 : kind === 'mud' ? 0xd6c7a6 : 0xe0d6c0;
+  const floorC = kind === 'round' ? 0x6e5840 : kind === 'mud' ? 0x8a7050 : 0x9a8a70;
+  const W2 = kind === 'round' ? 5.6 : 6.2, D2 = kind === 'round' ? 5.6 : 4.6, H = kind === 'round' ? 2.2 : 3.1;
+
+  const floor = new THREE.Mesh(
+    kind === 'round' ? new THREE.CircleGeometry(W2, 32) : new THREE.PlaneGeometry(W2 * 2, D2 * 2 + 2),
+    surface(new THREE.MeshLambertMaterial({ color: floorC }), 'plain'),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  root.add(floor);
+
+  // The back of the room: a half ring of dry stone for the round house, three walls for the others: limestone blocks on the
+  // coast, whitewashed brick on the plain.
+  const wallMat = kind === 'mud' ? M.coatMat(plaster) : new THREE.MeshLambertMaterial({ map: masonry(kind === 'round', kind === 'round' ? 0x9a8a70 : 0xd0c4a8) });
+  if (kind === 'round') {
+    const ring = new THREE.Mesh(M.lumpy(new THREE.CylinderGeometry(W2, W2, H, 40, 3, true, Math.PI * 0.5, Math.PI), 0.05, 3), wallMat);
+    ring.material.side = THREE.DoubleSide;
+    (ring.material.map as THREE.Texture).repeat.set(5, 1);
+    // A band of mud plaster where the paintings are, as at Çatalhöyük: they painted on plaster, not on bare stone.
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(W2 - 0.12, W2 - 0.12, 1.5, 40, 1, true, Math.PI * 0.72, Math.PI * 0.56), M.coatMat(plaster));
+    band.material.side = THREE.DoubleSide;
+    band.position.y = 1.3;
+    root.add(band);
+    ring.position.y = H / 2;
+    root.add(ring);
+    // Dry stone shows below the plaster, where it has worn off at the foot of the wall.
+    for (let i = 0; i < 26; i++) {
+      const a = Math.PI * (0.52 + (i / 25) * 0.96);
+      const r = M.makeRock(rng, 0.32 + rng() * 0.18, [0x8a7c66, 0x9a8a70, 0x7a6e5a][i % 3]);
+      r.position.set(Math.sin(a) * (W2 - 0.1), 0.15, Math.cos(a) * (W2 - 0.1));
+      root.add(r);
+    }
+    // The roof from inside: reeds on rafters, rising to the post.
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(W2 + 0.3, 3.4, 32, 1, true, Math.PI * 0.5, Math.PI), M.coatMat(0x6a5634));
+    roof.material.side = THREE.DoubleSide;
+    roof.position.y = H + 1.7;
+    root.add(roof);
+    const post = M.mesh(M.cyl(0.14, 0.18, H + 3.4, 8), 0x5a3b22);
+    post.position.set(-0.9, (H + 3.4) / 2, -1.4);
+    root.add(post);
+    col(-0.9, -1.4, 0.35);
+  } else {
+    const back = new THREE.Mesh(M.lumpy(new THREE.BoxGeometry(W2 * 2, H, 0.4, 24, 6, 1), 0.02, 5), wallMat);
+    back.position.set(0, H / 2, -D2);
+    root.add(back);
+    for (const sx of [-1, 1]) {
+      const side = new THREE.Mesh(M.lumpy(new THREE.BoxGeometry(0.4, H, D2 * 2, 1, 6, 16), 0.02, 6 + sx), wallMat);
+      side.position.set(sx * W2, H / 2, 0);
+      root.add(side);
+    }
+    if (kind === 'stone') { const m = wallMat.map!; m.repeat.set(3, 1); }
+    // The roof from below: reed matting (on the plain) or boards (on the coast) laid over the beams.
+    const ceil = M.mesh(new THREE.BoxGeometry(W2 * 2 + 0.4, 0.08, D2 * 2 + 0.4), kind === 'mud' ? 0x8a7448 : 0x6e5434);
+    ceil.position.y = H + 0.05;
+    root.add(ceil);
+    // A dado of darker plaster (or the stone's footing) round the foot of the walls.
+    const dado = M.mesh(new THREE.BoxGeometry(W2 * 2 - 0.1, 0.6, 0.05), kind === 'mud' ? 0x9c7a56 : 0xa89c84);
+    dado.position.set(0, 0.3, -D2 + 0.23);
+    root.add(dado);
+    // Ceiling beams: palm trunks on the plain, cedar on the coast.
+    for (let i = 0; i < 9; i++) {
+      const b = M.mesh(M.cyl(0.1, 0.11, D2 * 2 + 0.4, 7), kind === 'mud' ? 0x6a4a2a : 0x5a3b22);
+      b.rotation.x = Math.PI / 2;
+      b.position.set(-W2 + 0.6 + i * ((W2 * 2 - 1.2) / 8), H - 0.1, 0);
+      root.add(b);
+    }
+    if (kind === 'stone') { // a plastered panel on the dressed stone, for the paintings
+      const panel = M.mesh(new THREE.BoxGeometry(9.6, 1.7, 0.05), 0xe6dcc6);
+      panel.position.set(0, 1.75, -D2 + 0.21);
+      root.add(panel);
+    }
+    // A bench of brick (or stone) along the back wall, where the furs are.
+    const bench = M.mesh(new THREE.BoxGeometry(4.2, 0.45, 1.2), kind === 'mud' ? 0xb89a72 : 0xc2b69c);
+    bench.position.set(-W2 + 2.4, 0.225, -D2 + 0.8);
+    root.add(bench);
+    col(-W2 + 1.6, -D2 + 0.8, 0.8); col(-W2 + 3.2, -D2 + 0.8, 0.8);
+    // Storage jars, and on the coast a couple of amphorae.
+    for (let i = 0; i < 4; i++) {
+      const pot = M.makePot(rng, kind === 'stone' && i % 2 ? 1.5 : 1.2);
+      pot.position.set(W2 - 0.7 - (i % 2) * 0.7, 0, -D2 + 0.8 + Math.floor(i / 2) * 0.8);
+      root.add(pot);
+    }
+    col(W2 - 1.0, -D2 + 1.2, 1.0);
+  }
+
+  root.add(doorLight(0, D2 + 0.4, 10));
+  const fire = hearth(rng, kind === 'round' ? 2.0 : 1.6, kind === 'round' ? 0.8 : 0.4, 0.6, 24);
+  if (kind !== 'round') {
+    // A raised clay hearth with a rim, not a ring of stones on the floor.
+    const rim = M.mesh(M.cyl(0.85, 0.9, 0.22, 14), 0x9a7a5a);
+    rim.position.set(1.6, 0.11, 0.4);
+    root.add(rim);
+    fire.root.position.y = 0.22;
+  }
+  root.add(fire.root);
+  col(kind === 'round' ? 2.0 : 1.6, kind === 'round' ? 0.8 : 0.4, 0.8);
+
+  const restAt = kind === 'round' ? { x: -3.2, z: -2.2 } : { x: -W2 + 2.4, z: -D2 + 0.8 };
+  const bedGroup = new THREE.Group();
+  furs(rng, restAt.x - 0.8, restAt.z, 3, bedGroup, hides);
+  if (kind !== 'round') bedGroup.position.y = 0.45;
+  root.add(bedGroup);
+
+  // The tribe's story, painted on the plaster of the back wall.
+  const shown = paintings.slice(0, kind === 'round' ? 4 : 5);
+  shown.forEach((p, i) => {
+    const tex = new THREE.CanvasTexture(paint(p, rng));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const art = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.28), new THREE.MeshLambertMaterial({ map: tex, transparent: true }));
+    if (kind === 'round') {
+      const a = Math.PI * (0.78 + (i / Math.max(1, shown.length - 1)) * 0.44), r = W2 - 0.22; // in front of the band: a flat picture on a curve stands off it at the ends
+      art.position.set(Math.sin(a) * r, 1.3, Math.cos(a) * r);
+      art.rotation.y = a + Math.PI;
+    } else {
+      art.position.set((i - (shown.length - 1) / 2) * 1.9, 1.75, -D2 + 0.27);
+    }
+    root.add(art);
+  });
+
+  const front = kind === 'round' ? W2 - 0.6 : D2;
+  const pool = floorPool(1.8);
+  pool.position.z = front - 0.4;
+  root.add(pool);
+
+  return {
+    kind: 'cave', root, spawn: W(0, front - 1.2), face: Math.PI, rx: W2 - 0.7, rz: kind === 'round' ? W2 - 0.7 : D2 - 0.4, colliders,
+    spots: [
+      { id: 'exit', pos: W(0, front - 0.4), r: 1.6 },
+      { id: 'rest', pos: W(restAt.x, restAt.z + 1.0), r: 1.8 },
+      { id: 'paintings', pos: W(0, kind === 'round' ? -3.6 : -D2 + 1.6), r: 2.0 },
+    ],
+    fires: [fire],
+    bg: new THREE.Color(0x0d0906),
+  };
+}
+
+/** Laid stone for a wall, drawn once a kind: rough rounded fieldstones (`rough`) or dressed blocks in courses. Repeats across. */
+function masonry(rough: boolean, base: number): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 512; cv.height = 256;
+  const g = cv.getContext('2d')!, rng = mulberry32(rough ? 5 : 9), c = new THREE.Color(base);
+  g.fillStyle = '#2a2219';
+  g.fillRect(0, 0, 512, 256);
+  const course = rough ? 26 : 40;
+  for (let y = 0, row = 0; y < 256; y += course, row++) {
+    let x = row % 2 ? -30 : 0;
+    while (x < 512) {
+      const w = rough ? 30 + rng() * 40 : 70 + rng() * 40, k = 0.82 + rng() * 0.3;
+      g.fillStyle = `#${c.clone().multiplyScalar(k).getHexString()}`;
+      g.beginPath();
+      if (rough) g.ellipse(x + w / 2, y + course / 2, w / 2 - 2, course / 2 - 1.5 + rng() * 2, (rng() - 0.5) * 0.2, 0, Math.PI * 2);
+      else g.rect(x + 2, y + 2, w - 4, course - 4);
+      g.fill();
+      x += w;
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t; // a fresh one each time: disposeInterior frees it with the room
+}
+
 /* ---------------------------------------------------------------- lifecycle */
 
 export function animateInterior(i: Interior, t: number): void {

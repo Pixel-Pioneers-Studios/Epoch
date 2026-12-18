@@ -32,7 +32,7 @@ import { Post } from './post';
 import { TalkCam, Shot } from './talk';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { TRUST_SIGNS, MIGHT_COMMAND, HOUSE } from './city4';
-import { Interior, InteriorKind, Painting, buildCave, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
+import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
 export type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright' | 'ironsmith' | 'soldier';
@@ -1207,7 +1207,7 @@ export class Game {
         crouching: this.crouching, grounded: this.grounded, dead: this.dead, hp: this.hp, tired: this.tiredAmt,
         act: shot ? shot.act : this.pwork > 0 ? this.pact : null, actT: shot ? shot.t : this.pwork, strike: this.throwKind === 'throw' ? this.throwT : 0,
       },
-      inside: i ? i.kind : null,
+      inside: i ? (i.kind === 'cave' && here.shelter.kind !== 'cave' ? 'hut' : i.kind) : null, // a house has walls, not a cave's echo and drips
       people: this.npcs.filter((n) => n.rig.root.visible && !n.inside).map((n) => ({ key: n, pos: n.pos, walkT: n.walkT, run: n.gait > 4, moving: n.gait > 0.3, act: n.work > 0 ? n.act : null })),
       deer: this.deer.filter((d) => d.alive && d.rig.root.visible).map((d) => ({ key: d, pos: d.pos, walkT: d.walkT, run: d.gallop > 0.5, moving: !!d.target, flee: d.flee > 0 })),
       beasts: this.preds.map((p) => ({
@@ -1933,7 +1933,7 @@ export class Game {
     const rv = this.rival;
     if (rv && rv.stage === 'stalk') cand(rv.n.pos.distanceTo(this.ppos) - 5, 3.2 - 5, () => ({ id: 'calm', label: `Talk ${rv.n.name} down`, action: () => this.talkDown() }), 'calm');
     const mouth = this.world.cavePos.clone().setZ(this.world.cavePos.z + 2.5);
-    cand(mouth.distanceTo(this.ppos), 3.2, () => ({ id: 'cave', label: 'Enter the cave', action: () => this.enter('cave') }), 'cave');
+    cand(mouth.distanceTo(this.ppos), 3.2, () => ({ id: 'cave', label: `Enter the ${here.shelter.name}`, action: () => this.enter('cave') }), 'cave');
     this.huts.forEach((h, i) => {
       cand(h.door.distanceTo(this.ppos), 1.8, () => ({ id: 'hut' + i, label: h.obj.visible ? 'Enter the hut' : 'Enter the house', action: () => this.enter('hut', h) }), 'hut' + i);
     });
@@ -2827,7 +2827,7 @@ export class Game {
     if (this.epoch !== 1) return `${n.name} comes over to you. ${this.line(n)}`;
     const asc = this.path === 'ascendant', you = asc ? 'Sky-one' : 'Stranger';
     const now: string[] = [];
-    if (this.isNight() && !this.fireLit && this.done.has('wolves')) now.push(`"${you}… you hear them? Wolves. Come in the cave. Outside, they eat you."`);
+    if (this.isNight() && !this.fireLit && this.done.has('wolves')) now.push(`"${you}… you hear them? Wolves. Come in${here.shelter.kind === 'cave' ? ' the cave' : 'side'}. Outside, they eat you."`);
     if (this.done.has('cat') && !this.isNight()) now.push('"You go on the big grass? The cat with the long teeth is there. It takes our deer. It takes people too."');
     if (!this.fireBuilt && (this.inv.stick > 0 || this.inv.grass > 0)) now.push('"Why you carry sticks and dry grass? For a bed?"');
     if (this.fireBuilt && !this.everLit) now.push('"You put sticks in the stone ring. Why? What happens now?"');
@@ -3093,7 +3093,7 @@ export class Game {
     if (this.food < 15) return pick(['"Belly empty… the children cry."', `${n.name} looks thin and tired.`]);
     if (n.role === 'firekeeper') return pick(['"Fire is hungry. I feed it sticks. It does not die."', '"Fire is mine to keep now. Night does not frighten us."']);
     if (n.role === 'hunter') return pick(['"Sharp stick! The deer will fall."', '"I go where the deer eat. I wait. I strike."']);
-    if (this.isNight() && !this.fireLit) return pick(['"Cold… dark… the wolves are near."', '"Night is long. We stay in the cave."']);
+    if (this.isNight() && !this.fireLit) return pick(['"Cold… dark… the wolves are near."', here.shelter.kind === 'cave' ? '"Night is long. We stay in the cave."' : '"Night is long. We stay inside."']);
     if (this.everLit) {
       return asc
         ? pick(['They touch the ground before you. "Sky-one gave us the hot light."', '"Fire-Giver… what do you ask of us?"'])
@@ -3984,7 +3984,7 @@ export class Game {
     if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 20);
     else this.dependence += 4;
     this.ui.toast(`${scribe.name} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then ${this.npcs.find((n) => n !== scribe)!.name} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>`, 'big');
-    this.later(() => this.ui.toast(`Keep teaching: copper from the green stone in the ${compassWords(this.world.oreArea)} hills, wheels, more scribes. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.`), 6500);
+    this.later(() => this.ui.toast(`Keep teaching: copper from the green stone in the ${compassWords(this.world.oreArea)} hills, wheels, more scribes. When you are ready, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
     this.gather(scribe, 'tablet');
   }
 
@@ -3995,7 +3995,7 @@ export class Game {
     else this.dependence += 4;
     for (const n of this.npcs) if (n.task === 'shelter') this.unshelter(n);
     this.ui.toast(this.siege!.hearth(), 'big');
-    this.later(() => this.ui.toast('They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>cave</b>.'), 6500);
+    this.later(() => this.ui.toast(`They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>${here.shelter.name}</b>.`), 6500);
     this.gather(null, 'bread');
   }
 
@@ -4498,7 +4498,9 @@ export class Game {
         this.returnPos.set(this.world.cavePos.x, 0, this.world.cavePos.z + 3.6);
         this.returnFace = 0;
       }
-      this.interior = kind === 'cave' ? buildCave(this.paintings(), this.epoch > 1 || this.everLit, this.hidesWorked) : buildHut(hut?.seed ?? 0, this.hidesWorked);
+      this.interior = kind === 'cave'
+        ? here.shelter.kind === 'cave' ? buildCave(this.paintings(), this.epoch > 1 || this.everLit, this.hidesWorked) : buildHall(here.shelter.kind, this.paintings(), this.hidesWorked)
+        : buildHut(hut?.seed ?? 0, this.hidesWorked);
       if (kind === 'cave') this.bedDownSleepers(this.interior);
       this.scene.remove(this.outdoor);
       this.scene.add(this.interior.root);
@@ -4518,9 +4520,10 @@ export class Game {
       // Not asleep: hiding from you, pressed against the back wall, watching the way in.
       const spots: [number, number][] = [[-3.2, -2.4], [-1.4, -2.9], [1.5, -2.9], [3.5, -2.3], [5.3, -1.1], [-5.0, -0.9], [0.1, -3.1], [-4.4, 0.6]];
       let k = 0;
+      const tight = i.rx < 6 ? 0.85 : 1; // a round house is smaller than the cave
       for (const n of this.npcs) {
         if (n.inside !== 'cave' || n.task !== 'shelter' || n.phase !== 3 || k >= spots.length) continue;
-        const [x, z] = spots[k++];
+        const [x, z] = spots[k++].map((v) => v * tight);
         const r = n.rig.root;
         i.root.add(r);
         r.visible = true;
@@ -4531,7 +4534,7 @@ export class Game {
       return;
     }
     const beds: [number, number][] = [[0.6, -0.6], [4.7, -0.4], [2.9, -1.7], [-1.4, 0.4], [-2.6, -0.9], [5.0, 1.8], [-0.6, 2.0], [-2.9, 1.6]];
-    const hearth = new THREE.Vector2(2.6, 0.6);
+    const f = i.fires[0]?.root.position, hearth = new THREE.Vector2(f?.x ?? 2.6, f?.z ?? 0.6);
     let k = 0;
     for (const n of this.npcs) {
       if (n.inside !== 'cave' || n.task !== 'shelter' || n.phase !== 3 || k >= beds.length) continue;
@@ -4585,12 +4588,12 @@ export class Game {
       const d = s.pos.distanceTo(this.ppos);
       if (d >= s.r || d >= bd) continue;
       bd = d;
-      if (s.id === 'exit') best = { id: 'exit', label: i.kind === 'cave' ? 'Leave the cave' : 'Step outside', action: () => this.leave() };
+      if (s.id === 'exit') best = { id: 'exit', label: i.kind === 'cave' && here.shelter.kind === 'cave' ? 'Leave the cave' : 'Step outside', action: () => this.leave() };
       else if (s.id === 'rest') {
         best = this.feasted
           ? { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}: let the years pass…`, action: () => this.askTimeSkip() }
           : { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}`, disabled: 'not yet: the tribe still needs you', action: () => {} };
-      } else best = { id: 'paintings', label: 'Look at the cave paintings', action: () => this.describePaintings() };
+      } else best = { id: 'paintings', label: here.shelter.kind === 'cave' ? 'Look at the cave paintings' : 'Look at the paintings on the wall', action: () => this.describePaintings() };
     }
     // The tribe pressed against the back wall, hiding from you: the nearest one can be spoken to.
     for (const n of this.npcs) {
@@ -4610,7 +4613,7 @@ export class Game {
       huts: 'Three pointed huts in a row.',
       cloaks: 'People wrapped in hides, standing in the snow.',
       fields: 'Fresh paint: rows of grain under a red sun, and someone bending to cut them.',
-      tablets: 'Someone has painted a clay tablet here, wedge marks and all, as if the cave itself should keep a record.',
+      tablets: `Someone has painted a clay tablet here, wedge marks and all, as if the ${here.shelter.kind === 'cave' ? 'cave itself' : 'walls themselves'} should keep a record.`,
       copper: 'A kiln with a red heart, and a figure holding up something that shines.',
       pots: 'A row of fat round pots, painted by someone very proud of them.',
     };
@@ -5182,7 +5185,7 @@ export class Game {
     this.refreshHeld();
     if (first && this.epoch >= 2) {
       this.ui.toast('The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>', 'big');
-      this.later(() => this.ui.toast('Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+      this.later(() => this.ui.toast(`Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
     } else if (first) {
       this.ui.toast('The whole tribe gathers around the fire. Cooked meat, warmth, light. Something has changed forever.', 'big');
       this.later(() => this.ui.toast('There is no rush to leave. Keep teaching, and when you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
@@ -5454,7 +5457,9 @@ export class Game {
     // nothing changes in your hands when it takes over in the canyon. Nothing else in a pack ever crossed to a new land.
     this.inv = { ...EMPTY_INV, spear: 1, salve: 1 };
     this.refreshHeld();
-    this.ui.toast(`<b>The young ones have gone on ahead</b>, north, through the crack in the mountains, to ${p.land}. Their tracks are fresh. <b>Follow them.</b> You leave the rest behind and take a spear and a pot of salve for the road.`, 'big');
+    // The rockfall that choked the crack in the mountains: over the years, they dug and levered a way through it.
+    this.world.openPass('out');
+    this.ui.toast(`<b>The young ones have gone on ahead</b>, north, through the crack in the mountains, to ${p.land}. Over the years they have cleared the rockfall that choked it. Their tracks are fresh. <b>Follow them.</b> You leave the rest behind and take a spear and a pot of salve for the road.`, 'big');
   }
 
   /** Where you are in the way on, if you are in it. */
@@ -5480,6 +5485,9 @@ export class Game {
    * time of day. Somebody is waiting on the road beyond, as on any road in.
    */
   enterByPass(h: ReturnType<Game['handOver']>): void {
+    // You walked in through it, so it is open behind you (before the camera is placed: the rockfall would stop it short).
+    // Once you are out, it comes down, and there is no way back.
+    this.world.openPass('in');
     const q = passPoint('in', h.s, h.lat);
     this.ppos.set(q.x, heightAt(q.x, q.z), q.z);
     this.yaw = h.yaw; this.pitch = h.pitch; this.pface = h.pface; this.zoom = h.zoom;
@@ -5492,8 +5500,23 @@ export class Game {
     this.placeCamera(0, false);
     this.refreshHeld();
     this.roadParty(passPoint('in', PASS.L));
+    let shaken = 0;
+    this.world.onRockfall = (at) => {
+      // The ground shakes under you with the first of it, and less with the rest.
+      if (this.ppos.distanceTo(at) > 60 || shaken > 4) return;
+      this.jolt.hit(0.02, 0.9 / (1 + shaken++));
+    };
     // The land's name came up over the canyon's mouth (main.ts, passYears).
-    this.outOfPass(() => this.ui.toast(`The canyon opens out onto ${here.land}. Their smoke is to the ${this.compassTo(this.world.firePos)}.`, 'big'));
+    this.outOfPass(() => {
+      this.ui.toast(`The canyon opens out onto ${here.land}. Their smoke is to the ${this.compassTo(this.world.firePos)}.`, 'big');
+      this.later(() => {
+        this.world.shutPass('in', true);
+        const at = passPoint('in', PASS.L - 18), v = new THREE.Vector3(at.x, heightAt(at.x, at.z), at.z);
+        this.sound.play('thunder', { at: v, rate: 0.55, vol: 1, carry: 40 });
+        for (let i = 0; i < 6; i++) this.sound.play('land', { at: v, rate: 0.5 + Math.random() * 0.3, delay: 0.6 + i * 0.35 + Math.random() * 0.2, carry: 30 });
+        this.later(() => this.ui.toast('Behind you, the canyon walls give way. Rock thunders down where you just walked, and the dust takes a long time to settle. <b>There is no going back.</b>'), 1800);
+      }, 1500);
+    });
     this.autosave(true, true);
   }
 
@@ -6156,7 +6179,7 @@ export class Game {
     }
     rows.push(...legacy.map((o) => ({ text: o.text, state: (o.done ? 'done' : 'opt') as Row['state'] })));
     rows.push(...this.favors.rows().map((text) => ({ text, state: 'opt' as const })));
-    rows.push({ text: 'When you are ready, rest on the furs inside the cave to let the years pass', state: lesson ? 'opt' : 'cur' });
+    rows.push({ text: `When you are ready, rest on the furs inside the ${here.shelter.name} to let the years pass`, state: lesson ? 'opt' : 'cur' });
     this.ui.setObjectives('Before the years pass', rows);
   }
 
@@ -6593,8 +6616,8 @@ export class Game {
     if (!this.done.has('wolves')) {
       this.done.add('wolves');
       this.ui.toast(this.fireBuilt
-        ? 'Howls drift down from the hills. <b>Wolves hunt at night.</b> They will not come into firelight: keep the fire burning and stay close to it, or get into the cave.'
-        : 'Howls drift down from the hills. <b>Wolves hunt at night.</b> Get into the cave with the tribe, or keep moving. (They would never come near a fire.)', 'big');
+        ? `Howls drift down from the hills. <b>Wolves hunt at night.</b> They will not come into firelight: keep the fire burning and stay close to it, or get into the ${here.shelter.name}.`
+        : `Howls drift down from the hills. <b>Wolves hunt at night.</b> Get into the ${here.shelter.name} with the tribe, or keep moving. (They would never come near a fire.)`, 'big');
     } else if (!this.fireLit) this.ui.toast('Wolves are howling in the hills, and there is no fire tonight.');
   }
 
@@ -6669,7 +6692,7 @@ export class Game {
       p.state = 'stalk';
       if (night && !this.done.has('wolfnear')) {
         this.done.add('wolfnear');
-        this.ui.toast('Eyes in the dark. <b>Wolves.</b> Get into the firelight or the cave, or fight: <b>click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside when one crouches to jump.', 'now');
+        this.ui.toast(`Eyes in the dark. <b>Wolves.</b> Get into the firelight or the ${here.shelter.name}, or fight: <b>click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside when one crouches to jump.`, 'now');
       }
       const busy = this.preds.some((o) => o.kind === 'wolf' && (o.state === 'charge' || (o.turn && o.state === 'stalk')));
       if (!busy && this.packBiteT <= 0) {
@@ -7298,7 +7321,7 @@ export class Game {
     if (this.leaving) return { label: 'Pass', pos: new THREE.Vector3(passPoint('out', 4).x, 0, passPoint('out', 4).z) };
     const cur = this.objectives().find((o) => !o.done);
     if (this.epoch === 4 && this.refugees === 1) return { label: 'Strangers', pos: this.siege!.city.refugees[0]?.pos ?? this.siege!.breach };
-    if (this.feasted && cur?.id !== 'archive') return { label: 'Cave', pos: w.cavePos };
+    if (this.feasted && cur?.id !== 'archive') return { label: here.shelter.name[0].toUpperCase() + here.shelter.name.slice(1), pos: w.cavePos };
     if (!cur) return null;
     const near = (k: string, fallback: THREE.Vector3) => {
       let best: THREE.Vector3 | null = null, bd = 1e9;

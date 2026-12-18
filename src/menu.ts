@@ -4,6 +4,7 @@ import { settings, setSettings, resetSettings, Settings } from './settings';
 import {
   SlotId, SLOTS, SLOT_NAME, readSlot, deleteSlot, latestSlot, describe, download, parseImport, PENDING_LOAD,
 } from './saves';
+import CHANGELOG from '../CHANGELOG.md?raw';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -27,6 +28,31 @@ const CONTROLS: [string, string][] = [
   ['F5', 'Quicksave'],
   ['F9', 'Quickload'],
 ];
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const inline = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+/**
+ * CHANGELOG.md (the same file as in the repo) as HTML: `## date` sections, `### kind` headings and `- ` items, an item
+ * running on over indented lines. Everything above the first date is left out.
+ */
+function changelogHtml(md: string): string {
+  const out: string[] = [];
+  let item: string | null = null, inList = false;
+  const flush = () => { if (item !== null) out.push(`<li>${inline(item)}</li>`); item = null; };
+  const endList = () => { flush(); if (inList) out.push('</ul>'); inList = false; };
+  let started = false;
+  for (const line of md.split('\n')) {
+    if (line.startsWith('## ')) { endList(); started = true; out.push(`<h4>${esc(line.slice(3))}</h4>`); continue; }
+    if (!started) continue;
+    if (line.startsWith('### ')) { endList(); out.push(`<h5>${esc(line.slice(4))}</h5>`); continue; }
+    if (line.startsWith('- ')) { flush(); if (!inList) out.push('<ul>'); inList = true; item = line.slice(2); continue; }
+    if (item !== null && /^\s+\S/.test(line)) { item += ` ${line.trim()}`; continue; }
+    if (line.trim()) { endList(); out.push(`<p>${inline(line)}</p>`); }
+  }
+  endList();
+  return out.join('');
+}
 
 /**
  * Every menu outside play: the title screen, the pause menu, and the sheets they open
@@ -53,6 +79,7 @@ export class Menu {
     $('pause-load').onclick = () => this.slots('load');
     $('pause-settings').onclick = () => this.settingsSheet();
     $('pause-controls').onclick = () => this.controlsSheet();
+    $('pause-about').onclick = () => this.aboutSheet();
     $('pause-quit').onclick = () => this.confirm('Quit to the title screen?',
       settings.autosave ? 'Your progress is autosaved as you leave.' : 'Autosave is off: anything since your last save is lost.',
       'Quit', () => { this.game.autosave(false, true); this.reload(); });
@@ -90,6 +117,7 @@ export class Menu {
     add('Load game', () => this.slots('load'));
     add('Settings', () => this.settingsSheet());
     add('Controls', () => this.controlsSheet());
+    add('About', () => this.aboutSheet());
     const intro = document.createElement('button');
     intro.className = 'menu-link';
     intro.textContent = 'Watch the intro';
@@ -293,6 +321,18 @@ export class Menu {
       t.className = 'keys';
       t.innerHTML = CONTROLS.map(([k, v]) => `<div><span>${k.split(' / ').map((x) => `<kbd>${x}</kbd>`).join(' ')}</span><em>${v}</em></div>`).join('');
       this.sheet('Controls', t);
+    });
+  }
+
+  /** What Epoch is, and every change to it, newest first (CHANGELOG.md). */
+  aboutSheet(): void {
+    this.push(() => {
+      const a = document.createElement('div');
+      a.className = 'about';
+      a.innerHTML = `<p class="sheet-text">In 2879 humanity is losing a war against the machines. One traveler is sent back to the dawn
+        of humanity, once and for good, to get people ready in time. You do not age. You live through every year in between.</p>
+        <h3>What's new</h3><div class="changelog">${changelogHtml(CHANGELOG)}</div>`;
+      this.sheet('About', a);
     });
   }
 

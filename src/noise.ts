@@ -1,4 +1,4 @@
-import { here, onPlace } from './place';
+import { here, onPlace, nextLand, reachedOnFoot } from './place';
 
 export function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -30,7 +30,7 @@ export const FLINT_AREA = { ...here.plan.flint };
 export const ORE_AREA = { ...here.plan.ore };
 /** The wood inside the rim. */
 export const FOREST = { ...here.plan.forest };
-/** The hill the cave is cut into, behind the camp: the same in every land. */
+/** The hill the cave is cut into, behind the camp. Only the land with a cave has it (Place.shelter). */
 export const CAVE_HILL = { x: 0, z: -24 };
 /**
  * Where the time gate drops you in Epoch I (kept clear of trees so you can see it happen): outside the valley,
@@ -117,10 +117,15 @@ export type PassWay = 'out' | 'in';
 export interface PassSpot { way: PassWay; s: number; lat: number }
 /** Where (x, z) is in a pass, if it is near one. */
 export function passAt(x: number, z: number): PassSpot | null {
-  if (z < -120) { const s = PASS.out - z; return passNear('out', s, x); }
-  if (z > 120) { const s = PASS.in - z; return passNear('in', s, x); }
+  if (z < -120) { const s = PASS.out - z; return hasWay('out') ? passNear('out', s, x) : null; }
+  if (z > 120) { const s = PASS.in - z; return hasWay('in') ? passNear('in', s, x) : null; }
   return null;
 }
+/**
+ * Whether this land has the pass at all: a way on only if there is a land to go on to, a way in only if anyone walked in.
+ * The last land ends at its mountains, and the first was reached through time: no canyon there that goes nowhere.
+ */
+export const hasWay = (way: PassWay): boolean => (way === 'out' ? !!nextLand(here.id) : reachedOnFoot(here.id));
 function passNear(way: PassWay, s: number, x: number): PassSpot | null {
   const lat = x - passWind(s);
   return Math.abs(lat) < 46 && s > -16 && s < PASS.L + 16 ? { way, s, lat } : null;
@@ -185,8 +190,10 @@ function baseHeight(x: number, z: number): number {
   h += smoothstep(150, 215, d) * (34 + vnoise(x * 0.03, z * 0.03) * 22) * here.peaks;
   const sd = Math.hypot(x - STEPPE.x, z - STEPPE.z);
   h = h + (0.5 - h) * (1 - smoothstep(STEPPE.r * 0.5, STEPPE.r + 14, sd)) * 0.8; // flat open grass
-  const cd = Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z);
-  h += Math.max(0, 1 - Math.hypot(cd, 4) / 14) ** 2 * 14; // hill the cave is cut into, rounded at the top
+  if (here.shelter.kind === 'cave') {
+    const cd = Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z);
+    h += Math.max(0, 1 - Math.hypot(cd, 4) / 14) ** 2 * 14; // hill the cave is cut into, rounded at the top
+  }
   if (here.river) {
     // Low banks of silt, then the bed; at a ford it is a bar of gravel just under the water.
     const rd = Math.abs(x - riverX(z)), bar = Math.max(...RIVER.fords.map((f) => 1 - smoothstep(4, 9, Math.abs(z - f))));

@@ -9,7 +9,7 @@ Everything here is authored in three.js space (Y up, fronts and doorways toward 
 (Z up, -Y forward) as it's built, so the glTF export lands back where the game expects it.
 
 Buildings are whole meshes: hut0-2, rack, stake0-1, quern, granary, house0-2, storehouse, furnace, cart0-1,
-pot, ziggurat, archive. The intro's machines are exported part by part, each modelled around its joint so the
+pot, ziggurat, archive, and the elders' houses of the later lands (roundhouse, hall_mud, hall_stone). The intro's machines are exported part by part, each modelled around its joint so the
 game's pivots animate them: robot_pelvis / robot_torso / robot_gun / robot_arm / robot_thigh / robot_shin,
 walker_hull / walker_thigh / walker_shin, drone_body; and whole: jet, rifle.
 """
@@ -236,7 +236,7 @@ def metal(ob, hex_, panel=0.12, seed=0.0, rust=0.0):
 
 # ------------------------------------------------------------------ finishing
 
-BUDGET = {"rack": 700, "house0": 2200, "house1": 2200, "house2": 2200, "storehouse": 4000, "ziggurat": 6000,
+BUDGET = {"hall_mud": 8000, "rack": 700, "house0": 2200, "house1": 2200, "house2": 2200, "storehouse": 4000, "ziggurat": 6000,
           "archive": 3500, "quern": 500, "robot_torso": 900}
 
 
@@ -437,6 +437,302 @@ def house(name, seed, w, d, color):
     wood(lintel, along="x")
     parts.append(lintel)
     return done(name, parts, ao=(12, 0.7, 0.55))
+
+
+# ------------------------------------------------------------------ the elders' houses (one per land after the valley)
+
+def coursed(ob, hex_, seed=0.0, course=0.32, block=0.55, gap=0.1, holes=(), var=0.16, base=None, ring=0.0):
+    """Laid stone: courses of blocks of different shades with dark joints, damp low down, near-black in any of `holes`.
+    `base` (height, hex): a rougher, darker footing below that height. `ring`: the radius of a round wall, laid around it."""
+    c = lin(hex_)
+    bc = lin(base[1]) if base else c
+
+    def f(co, n):
+        p = v3(co)
+        for hx, hy, hz, sx, sy, sz in holes:
+            if abs(p.x - hx) < sx / 2 + 0.02 and abs(p.y - hy) < sy / 2 + 0.02 and abs(p.z - hz) < sz / 2 + 0.02:
+                return tuple(lin(0x120c08))
+        foot = base and p.y < base[0]
+        cr, bl = (course * 0.75, block * 0.6) if foot else (course, block)
+        row = math.floor(p.y / cr)
+        along = math.atan2(p.z, p.x) * ring if ring else p.x + p.z
+        col = math.floor((along + row * bl * 0.5) / bl)
+        k = 1 + var * noise.noise(Vector((col * 1.7, row * 2.3, seed)))
+        fy, fx = (p.y / cr) % 1, ((along + row * bl * 0.5) / bl) % 1
+        joint = gap * (1.4 if foot else 1)
+        if fy < joint or fx < joint * cr / bl:
+            k *= 0.62
+        k *= 0.8 + 0.2 * min(1, max(0, p.y / 0.7))
+        k *= 1 + 0.06 * noise.noise(co * 4 + Vector((seed, 3, 0)))
+        return tuple((bc if foot else c) * k)
+    B.paint(ob, f)
+    return ob
+
+
+def dense(pts, n=4):
+    """A lathe profile with `n` points put in along each of its edges, so paint laid on it in courses has vertices to sit on."""
+    out = []
+    for (r0, y0), (r1, y1) in zip(pts, pts[1:]):
+        for k in range(n):
+            t = k / n
+            out.append((r0 + (r1 - r0) * t, y0 + (y1 - y0) * t))
+    return out + [pts[-1]]
+
+
+def roundhouse(name, seed):
+    """The Golden Hills (about 10,000 BCE): a round house sunk a little into the slope, a ring of dry-stone wall, a cone of
+    reed thatch on one central post, a stone sill and a step at the doorway (+z), grinding stones and reeds by the door."""
+    rnd = random.Random(seed)
+    R, h = 4.4, 1.7
+    wall = lathe(dense([(R - 0.5, -0.05), (R + 0.12, -0.05), (R, h), (R - 0.45, h), (R - 0.5, -0.05)], 12), 128)
+    lumps(wall, 0.05, 2.4, seed)
+    door = (0, 0.75, R - 0.2, 1.15, 1.6, 1.4)
+    carve(wall, *door)
+    coursed(wall, 0x9a8a70, seed, course=0.22, block=0.42, gap=0.13, holes=[door], var=0.22, ring=R)
+    parts = [wall]
+    # A coat of mud plaster over the top courses, where the roof sits on the wall.
+    lip = lathe([(R - 0.52, h - 0.05), (R + 0.06, h - 0.05), (R + 0.02, h + 0.12), (R - 0.48, h + 0.12), (R - 0.52, h - 0.05)], 40)
+    lumps(lip, 0.03, 3, seed + 1)
+    carve(lip, 0, h, R - 0.2, 1.4, 0.6, 1.4)
+    solid(lip, 0x8d6c48, 0.1, 4, seed)
+    parts.append(lip)
+    roof = lathe([(R + 0.55, h - 0.15), (R * 0.6, h + 1.45), (R * 0.25, h + 2.55), (0.18, h + 3.15), (0.001, h + 3.2)], 36)
+    lumps(roof, 0.09, 1.3, seed + 2)
+    sol = roof.modifiers.new("sol", "SOLIDIFY")
+    sol.thickness = 0.16
+    B.apply_mods(roof)
+    thatch(roof, 0x8a7238, 0xc9ab5e, seed)
+    parts.append(roof)
+    # Bands of twisted rope holding the reeds down, and the post through the top.
+    for k, (r, y) in enumerate(((R * 0.82, h + 0.55), (R * 0.5, h + 1.75))):
+        band = lathe([(r + 0.06, y - 0.05), (r + 0.08, y + 0.05)], 30)
+        solid(band, 0x5e4a2c, 0.1, 8, seed + k)
+        parts.append(band)
+    post = cyl(0.12, 0.15, 1.1, 7)
+    at(post, 0, h + 3.4, 0)
+    wood(post, seed=seed)
+    parts.append(post)
+    # The doorway: a jamb stone either side, a lintel of wood, a dark way in and a worn step down.
+    for sx in (-1, 1):
+        j = stone(0.32, seed + 10 + sx, 0x8a7c66, sq=1.6)
+        at(j, sx * 0.72, 0.6, R + 0.05)
+        parts.append(j)
+    lintel = cyl(0.09, 0.1, 1.7, 7)
+    at(lintel, 0, 1.6, R + 0.02, rz=math.pi / 2)
+    wood(lintel, along="x", seed=seed)
+    parts.append(lintel)
+    dark = box(1.05, 1.5, 0.02, bevel=0.002)
+    at(dark, 0, 0.75, R - 0.55)
+    solid(dark, 0x0c0907, 0.05)
+    parts.append(dark)
+    floor = cyl(R - 0.5, R - 0.5, 0.02, 24)
+    at(floor, 0, 0.01, 0)
+    solid(floor, 0x1a130e, 0.1)
+    parts.append(floor)
+    step = box(1.2, 0.16, 0.5, bevel=0.05)
+    subdiv(step, 1)
+    lumps(step, 0.03, 4, seed + 3)
+    at(step, 0, 0.08, R + 0.45)
+    solid(step, 0x8a7c66, 0.12, 5, seed)
+    parts.append(step)
+    # Grinding stones and a sheaf of reeds left by the door.
+    for k, x in enumerate((-1.7, 1.6)):
+        q = box(0.8, 0.2, 0.46, bevel=0.07)
+        subdiv(q, 2)
+        lumps(q, 0.03, 4, seed + 20 + k)
+        at(q, x, 0.1, R + 0.55, ry=rnd.uniform(-0.5, 0.5))
+        solid(q, 0x8a857c, 0.1, 5, seed + k)
+        parts.append(q)
+    for i in range(14):
+        reed = cyl(0.012, 0.02, 2.2, 4)
+        at(reed, -2.5 + rnd.uniform(-0.12, 0.12), 1.05, R + 0.05 + rnd.uniform(-0.1, 0.1), rx=rnd.uniform(-0.25, -0.12), rz=rnd.uniform(-0.2, 0.2))
+        solid(reed, 0xb59a58, 0.12, 9, seed + i)
+        parts.append(reed)
+    return done(name, parts, ao=(14, 1.2, 0.6))
+
+
+def hall_mud(name, seed):
+    """Between the Rivers (about 3500 BCE): the elders' house of an Uruk town. Sun-dried brick on a low plinth, the walls
+    broken into buttresses and recesses as the temples were, washed white, a flat roof of palm trunks and packed earth
+    with the ends showing, a reed awning on poles over the door (+z), and storage jars along the front."""
+    rnd = random.Random(seed)
+    w, d, h = 8.6, 6.4, 3.3
+    plinth = box(w + 0.6, 0.4, d + 0.6, bevel=0.06)
+    subdiv(plinth, 2)
+    lumps(plinth, 0.02, 2, seed)
+    at(plinth, 0, 0.2, 0)
+    mud(plinth, 0x9c7a56, seed)
+    wall = box(w, h, d, bevel=0.06)
+    subdiv(wall, 3)
+    lumps(wall, 0.025, 2.2, seed + 1)
+    at(wall, 0, 0.4 + h / 2, 0)
+    door = (0, 1.4, d / 2, 1.2, 2.0, 0.6)
+    wins = [(sx * 2.7, 2.9, d / 2, 0.5, 0.4, 0.6) for sx in (-1, 1)]
+    carve(wall, *door)
+    for wd in wins:
+        carve(wall, *wd)
+    mud(wall, 0xd8c8a4, seed, course=0.2, holes=[door] + wins)
+    parts = [plinth, wall]
+    # Buttresses: the stepped face of Uruk's buildings, on the front and the sides.
+    for i in range(7):
+        x = -w / 2 + 0.25 + i * (w - 0.5) / 6
+        if abs(x) < 1.0:
+            continue
+        b = box(0.42, h, 0.26, bevel=0.04)
+        subdiv(b, 1)
+        at(b, x, 0.4 + h / 2, d / 2 + 0.12)
+        mud(b, 0xdccdaa, seed + i, course=0.2)
+        parts.append(b)
+    for side in (-1, 1):
+        for i in range(4):
+            z = -d / 2 + 0.6 + i * (d - 1.2) / 3
+            b = box(0.26, h, 0.42, bevel=0.04)
+            subdiv(b, 1)
+            at(b, side * (w / 2 + 0.12), 0.4 + h / 2, z)
+            mud(b, 0xdccdaa, seed + 10 + i, course=0.2)
+            parts.append(b)
+    roof = box(w + 0.5, 0.26, d + 0.5, bevel=0.04)
+    subdiv(roof, 2)
+    lumps(roof, 0.02, 3, seed + 2)
+    at(roof, 0, 0.4 + h + 0.13, 0)
+    solid(roof, 0x7a5a3c, 0.12, 3, seed)
+    parts.append(roof)
+    for side in (-1, 1):
+        par = box(w + 0.5, 0.3, 0.2, bevel=0.03)
+        at(par, 0, 0.4 + h + 0.4, side * (d / 2 + 0.15))
+        mud(par, 0xd8c8a4, seed + side)
+        parts.append(par)
+    for i in range(10):
+        beam = cyl(0.08, 0.09, 0.5, 6)
+        at(beam, -w / 2 + 0.4 + i * (w - 0.8) / 9, 0.4 + h - 0.1, d / 2 + 0.2, rx=math.pi / 2)
+        wood(beam, 0x6a4a2a, 0x8a6a44, along="z", seed=i)
+        parts.append(beam)
+    lintel = box(1.5, 0.16, 0.22)
+    at(lintel, 0, 2.48, d / 2 + 0.04)
+    wood(lintel, along="x")
+    parts.append(lintel)
+    # The awning: four palm poles and a reed mat.
+    for sx in (-1, 1):
+        for k, z in enumerate((d / 2 + 0.3, d / 2 + 2.0)):
+            pole = cyl(0.06, 0.08, 2.6, 6)
+            at(pole, sx * 1.4, 0.4 + 1.3 - k * 0.05, z)
+            wood(pole, seed=sx + k * 3)
+            parts.append(pole)
+    mat = box(3.2, 0.06, 2.1, bevel=0.01)
+    subdiv(mat, 2)
+    lumps(mat, 0.03, 2, seed + 4)
+    at(mat, 0, 0.4 + 2.62, d / 2 + 1.15, rx=-0.06)
+    thatch(mat, 0x9a8248, 0xc8ac68, seed)
+    parts.append(mat)
+    for i in range(3):
+        st = box(1.6, 0.14, 0.36, bevel=0.03)
+        at(st, 0, 0.07 + i * 0.14, d / 2 + 0.95 - i * 0.3)
+        mud(st, 0x9c7a56, seed + 30 + i)
+        parts.append(st)
+    for i in range(5):
+        side = -1 if i < 3 else 1
+        jar = lathe([(0.001, 0), (0.2, 0.03), (0.3, 0.26), (0.27, 0.5), (0.15, 0.62), (0.17, 0.68)], 12)
+        at(jar, side * (2.2 + (i % 3) * 0.62), 0.4, d / 2 + 0.55, ry=rnd.random() * 6)
+        solid(jar, [0xa8643f, 0x9a5a3a, 0xb8734a][i % 3], 0.06, 6)
+        parts.append(jar)
+    return done(name, parts, ao=(12, 1.0, 0.55))
+
+
+def hall_stone(name, seed):
+    """The Bright Coast (about 1200 BCE): a house of Ugarit. A footing of rough rubble, walls of dressed limestone above it,
+    a timber beam laced through the masonry, an upper storey of plastered brick under a flat roof, stone jambs and a lintel
+    at the door (+z), a bench beside it and amphorae against the wall."""
+    rnd = random.Random(seed)
+    w, d, h1, h2 = 8.4, 6.6, 2.9, 1.7
+    low = box(w, h1, d, bevel=0.05)
+    subdiv(low, 2)
+    at(low, 0, h1 / 2, 0)
+    door = (0, 1.05, d / 2, 1.2, 2.1, 0.6)
+    wins = [(sx * 2.6, 2.0, d / 2, 0.5, 0.5, 0.6) for sx in (-1, 1)]
+    carve(low, *door)
+    for wd in wins:
+        carve(low, *wd)
+    # Cut first, then dense enough for the courses to be painted on (a boolean on the dense mesh came out empty).
+    subdiv(low, 2)
+    lumps(low, 0.015, 2.4, seed)
+    assert len(low.data.vertices) > 2000, "hall_stone: the ground floor came out empty"
+    coursed(low, 0xd6ccb4, seed, course=0.36, block=0.7, gap=0.06, holes=[door] + wins, var=0.1, base=(0.9, 0x9a907c))
+    parts = [low]
+    # The ground-floor windows: the subdivision rounds the cut, so a dressed stone frame (sill, lintel, jambs) squares
+    # it off again, with the dark of the room behind.
+    for wx, wy, wz, wsx, wsy, _ in wins:
+        back = box(wsx + 0.1, wsy + 0.1, 0.04, bevel=0.005)
+        at(back, wx, wy, wz - 0.2)
+        solid(back, 0x120c08, 0.05)
+        parts.append(back)
+        for k, (fx, fy, fsx, fsy) in enumerate(((0, wsy / 2 + 0.08, wsx + 0.5, 0.16), (0, -wsy / 2 - 0.08, wsx + 0.6, 0.16),
+                                               (-wsx / 2 - 0.08, 0, 0.16, wsy), (wsx / 2 + 0.08, 0, 0.16, wsy))):
+            f = box(fsx, fsy, 0.34, bevel=0.025)
+            at(f, wx + fx, wy + fy, wz + 0.02)
+            solid(f, 0xcfc4aa, 0.1, 4, seed + k)
+            parts.append(f)
+    beam = box(w + 0.06, 0.2, d + 0.06, bevel=0.02)
+    at(beam, 0, h1 + 0.1, 0)
+    wood(beam, 0x5a3b22, 0x7a5434, along="x", seed=seed)
+    parts.append(beam)
+    up = box(w - 0.1, h2, d - 0.1, bevel=0.05)
+    subdiv(up, 2)
+    lumps(up, 0.02, 2, seed + 1)
+    at(up, 0, h1 + 0.2 + h2 / 2, 0)
+    mud(up, 0xe2d8c2, seed, course=0.5)
+    parts.append(up)
+    # Small windows upstairs: a dark opening in a timber frame, set into the plaster.
+    for sx in (-1, 0, 1):
+        hole = box(0.5, 0.55, 0.04, bevel=0.005)
+        at(hole, sx * 1.9, h1 + 0.2 + 0.85, (d - 0.1) / 2 + 0.01)
+        solid(hole, 0x120c08, 0.05)
+        parts.append(hole)
+        for dy in (-1, 1):
+            bar = box(0.66, 0.08, 0.1)
+            at(bar, sx * 1.9, h1 + 0.2 + 0.85 + dy * 0.31, (d - 0.1) / 2 + 0.04)
+            wood(bar, along="x", seed=sx + dy)
+            parts.append(bar)
+    top = h1 + 0.2 + h2
+    roof = box(w + 0.3, 0.24, d + 0.3, bevel=0.04)
+    subdiv(roof, 2)
+    at(roof, 0, top + 0.12, 0)
+    solid(roof, 0x8a7458, 0.1, 3, seed)
+    parts.append(roof)
+    for side in (-1, 1):
+        par = box(w + 0.3, 0.3, 0.2, bevel=0.03)
+        at(par, 0, top + 0.38, side * (d / 2 + 0.05))
+        mud(par, 0xe2d8c2, seed + side, course=0.5)
+        parts.append(par)
+    for i in range(9):
+        j = cyl(0.07, 0.08, 0.4, 6)
+        at(j, -w / 2 + 0.45 + i * (w - 0.9) / 8, top - 0.1, d / 2 + 0.1, rx=math.pi / 2)
+        wood(j, along="z", seed=i)
+        parts.append(j)
+    for sx in (-1, 1):
+        jamb = box(0.32, 2.2, 0.36, bevel=0.03)
+        at(jamb, sx * 0.76, 1.1, d / 2 + 0.05)
+        coursed(jamb, 0xcfc4aa, seed + sx, course=0.55, block=0.4, gap=0.04)
+        parts.append(jamb)
+    lintel = box(1.9, 0.32, 0.4, bevel=0.03)
+    at(lintel, 0, 2.3, d / 2 + 0.06)
+    solid(lintel, 0xc8bea6, 0.08, 4, seed)
+    parts.append(lintel)
+    sill = box(1.4, 0.12, 0.5, bevel=0.03)
+    at(sill, 0, 0.06, d / 2 + 0.2)
+    solid(sill, 0xb0a690, 0.1, 4, seed)
+    parts.append(sill)
+    bench = box(1.8, 0.42, 0.5, bevel=0.04)
+    subdiv(bench, 1)
+    lumps(bench, 0.02, 4, seed + 5)
+    at(bench, -2.4, 0.21, d / 2 + 0.35)
+    coursed(bench, 0xbcb29c, seed + 6, course=0.21, block=0.6, gap=0.05)
+    parts.append(bench)
+    for i in range(4):
+        amph = lathe([(0.001, -0.08), (0.06, 0.02), (0.2, 0.3), (0.23, 0.55), (0.16, 0.8), (0.07, 0.9), (0.08, 1.0)], 12)
+        at(amph, 2.0 + i * 0.5, 0.08, d / 2 + 0.3, rx=rnd.uniform(-0.12, -0.04), ry=rnd.random() * 6)
+        solid(amph, [0xb8734a, 0xa8643f, 0xc28456][i % 3], 0.06, 6)
+        parts.append(amph)
+    return done(name, parts, ao=(12, 1.0, 0.55), hard=40)
 
 
 def pot(name, seed):
@@ -1006,7 +1302,7 @@ def rifle():
 # ------------------------------------------------------------------ distance versions
 
 BUILDINGS = ["hut0", "hut1", "hut2", "rack", "quern", "granary", "house0", "house1", "house2", "pot", "storehouse",
-             "furnace", "cart0", "cart1", "ziggurat", "archive"]
+             "furnace", "cart0", "cart1", "ziggurat", "archive", "roundhouse", "hall_mud", "hall_stone"]
 
 
 def add_lo(name, ratio=0.18, floor=120, hard=40):
@@ -1045,6 +1341,9 @@ def main():
     granary("granary", 840)
     for i, (w, d, c) in enumerate(((3.8, 3.1, 0xb08a62), (4.4, 3.5, 0xa47e58), (4.8, 3.7, 0xbc9670))):
         house(f"house{i}", 850 + i, w, d, c)
+    roundhouse("roundhouse", 920)
+    hall_mud("hall_mud", 930)
+    hall_stone("hall_stone", 940)
     pot("pot", 860)
     storehouse("storehouse", 870)
     furnace("furnace", 880)
@@ -1069,6 +1368,11 @@ def main():
             if o.name in xs:
                 o.location = (xs[o.name], 0 if o.name != "jet" else 14, 0 if o.name != "jet" else 4)
         B.preview("structures", center=(0, 4, 2), dist=48, angles=(0, 40))
+        xs = {"roundhouse": -11, "hall_mud": 0, "hall_stone": 11}
+        for o in built:
+            o.hide_render = o.name not in xs
+            o.location = (xs.get(o.name, 0), 0, 0)
+        B.preview("elders", center=(0, 0, 2.5), dist=75, angles=(0, 35, 160))
         for o in built:
             o.location = (0, 0, 0)
             o.hide_render = False

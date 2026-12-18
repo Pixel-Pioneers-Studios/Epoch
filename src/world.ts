@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, mulberry32, smoothstep, vnoise, passAt, passOwn, passWall, passPoint, passFloor, PASS, type PassWay, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, FOREST, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
+import { heightAt, mulberry32, smoothstep, vnoise, passAt, passOwn, passWall, passPoint, passFloor, hasWay, PASS, type PassWay, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, FOREST, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
 import { here, onPlace, type TreeKind } from './place';
 import * as M from './models';
 import { Statics } from './statics';
@@ -53,8 +53,9 @@ export function groundColor(x: number, z: number, y: number, c: THREE.Color, kin
   const wDirt = 1 - smoothstep(5, 13, Math.hypot(x, z - 1));
   const wPine = smoothstep(0.55, 0.8, vnoise(x * 0.018 + 40, z * 0.018)) * smoothstep(100, 125, Math.hypot(x, z)) * 0.7;
   const wSteppe = 1 - smoothstep(STEPPE.r * 0.6, STEPPE.r + 18, Math.hypot(x - STEPPE.x, z - STEPPE.z));
-  // High ground is bare, and so is the hill over the cave.
-  const wRock = Math.max(smoothstep(5, 11, y), (1 - smoothstep(5, 13, Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z))) * 0.85);
+  // High ground is bare, and so is the hill over the cave (where there is one).
+  const hill = here.shelter.kind === 'cave' ? (1 - smoothstep(5, 13, Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z))) * 0.85 : 0;
+  const wRock = Math.max(smoothstep(5, 11, y), hill);
   const wSand = 1 - smoothstep(WATER_Y + 0.5, WATER_Y + 1.1, y);
   const wMud = 1 - smoothstep(WATER_Y - 1.2, WATER_Y - 0.2, y);
   const wSnow = here.snow ? smoothstep(30, 40, y + vnoise(x * 0.2, z * 0.2) * 4) : 0;
@@ -151,8 +152,13 @@ export class World {
   *steps(): Generator<void> {
     for (const v of [this.firePos, this.cavePos, this.meadow, this.flintArea, this.oreArea, this.steppe]) v.y = heightAt(v.x, v.z);
     yield* this.buildTerrain();
-    for (const way of ['out', 'in'] as const) { this.buildPass(way); yield; }
-    this.buildCave();
+    for (const way of ['out', 'in'] as const) {
+      if (!hasWay(way)) continue;
+      this.buildPass(way);
+      this.shutPass(way); // rockfall across it, until someone is going through (Game.beginLeaving, Game.enterByPass)
+      yield;
+    }
+    this.buildShelter();
     yield;
     this.scatter();
     yield;
@@ -422,10 +428,136 @@ export class World {
   parched = false;
   setDrought(on = true): void { this.parched = on; this.paintGround(); }
 
-  private buildCave(): void {
-    const cave = M.makeCave(this.rng);
-    this.place(cave, this.cavePos.x, this.cavePos.z - 1.2, 0.3, true);
-    for (let i = -3; i <= 3; i++) this.addCollider({ x: i * 1.3, z: this.cavePos.z - 2, r: 1.2 });
+  /**
+   * Where the elders sleep and you rest, behind the camp: the cave in the valley's hill, or the land's own house (Place.shelter).
+   * Either way its way in is at the same spot (cavePos, a little south), so who goes in and out does not need to know which.
+   */
+  private buildShelter(): void {
+    const sh = here.shelter, c = this.cavePos;
+    if (sh.kind === 'cave') {
+      const cave = M.makeCave(this.rng);
+      this.place(cave, c.x, c.z - 1.2, 0.3, true);
+      for (let i = -3; i <= 3; i++) this.addCollider({ x: i * 1.3, z: c.z - 2, r: 1.2 });
+      return;
+    }
+    // The door (+z) half a metre in front of where the cave's mouth was; the rest of the house behind it.
+    const round = sh.kind === 'round', depth = round ? 4.4 : sh.kind === 'mud' ? 3.5 : 3.3, z = c.z + 0.6 - depth;
+    const house = new THREE.Group();
+    house.add(M.prop(sh.model!));
+    this.place(house, c.x, z, round ? 0.25 : 0.1 + this.drop(c.x, z, 4.5), true);
+    if (round) {
+      // Round the wall, leaving the doorway; the doorway itself is shut too, but people sheltering step past it.
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        this.addCollider({ x: c.x + Math.sin(a) * 3.9, z: z + Math.cos(a) * 3.9, r: 0.95 });
+      }
+      this.addCollider({ x: c.x, z, r: 3.2 });
+    } else {
+      const w = sh.kind === 'mud' ? 4.6 : 4.3;
+      for (let x = -w + 0.9; x <= w - 0.9 + 0.01; x += 1.2) for (let zz = -depth + 0.9; zz <= depth - 0.9 + 0.01; zz += 1.2) this.addCollider({ x: c.x + x, z: z + zz, r: 0.9 });
+    }
+  }
+
+  /* ------------------------------------------------------------ rockfalls in the passes */
+
+  /**
+   * A pass that nobody is going through is choked with fallen rock, a little way in: you can see the canyon is there and
+   * that it does not go anywhere now. The way on is cleared when the people move on; the way in comes down behind you once
+   * you are out of it, and stays down (there is no going back).
+   */
+  private plugs: Partial<Record<PassWay, { s: number; root: THREE.Group }>> = {};
+  /** Rocks still coming down: where they land, how fast they are falling, when they let go. */
+  private falling: { o: THREE.Object3D; y: number; v: number; wait: number; spin: THREE.Vector3; done?: boolean }[] = [];
+  /** Called as the first rocks hit the floor (Game shakes the camera and plays the sound). */
+  onRockfall: ((at: THREE.Vector3) => void) | null = null;
+
+  /** Where a pass is shut, as how far along it you can get: the way on short of the rocks, the way in only beyond them. */
+  passShut(way: PassWay): number | null { return this.plugs[way]?.s ?? null; }
+
+  /** Bring rock down across `way`; `fall`: watch it come down, rather than find it already there. */
+  shutPass(way: PassWay, fall = false): void {
+    if (this.plugs[way] || !hasWay(way)) return;
+    const L = PASS.L, root = new THREE.Group();
+    const rng = mulberry32((way === 'out' ? 61 : 62) + [...here.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 9973);
+    // The near face of the pile, and which way the pile runs from it (away from the land you are in). The way in comes down
+    // close to its mouth, so you see it fall.
+    const face = way === 'out' ? 14 : L - 9, dir = way === 'out' ? 1 : -1, half = PASS.half + 0.6;
+    // How high the heap already stands, in half-metre cells across and along it: each rock lies on what fell before it.
+    const top = new Float32Array(24 * 20), cell = (along: number, lat: number) => Math.min(23, Math.max(0, Math.floor(along * 2))) * 20 + Math.min(19, Math.max(0, Math.floor((lat + half) * 2.5)));
+    const rocks: [number, number, number][] = [];
+    // A packed face of big blocks across the whole slot first, then the heap behind it, biggest at the bottom.
+    for (let lat = -half; lat <= half + 0.01; lat += 1.1) rocks.push([rng() * 0.8, lat + (rng() - 0.5) * 0.3, 1.1 + rng() * 0.5]);
+    for (let i = 0; i < 48; i++) rocks.push([0.6 + rng() ** 0.8 * 9, (rng() * 2 - 1) * half, 0.5 + rng() * 1.3]);
+    rocks.sort((a, b) => b[2] - a[2]);
+    for (const [along, lat, size] of rocks) {
+      const s = face + dir * along, q = passPoint(way, s, lat), k = cell(along, lat);
+      // Settled into what is under it, a little.
+      const under = Math.max(top[k], top[Math.max(0, k - 1)], top[Math.min(top.length - 1, k + 1)]);
+      if (under > 5.2) continue; // as high as rock piles in a slot this wide
+      const r = M.makeRock(rng, size, [0x857c70, 0x7a7268, 0x8f8576][rocks.length % 3]);
+      const y = passFloor({ way, s, lat: 0 }) + under + size * 0.35;
+      const lift = under + size * 0.9;
+      for (const dk of [-21, -20, -19, -1, 0, 1, 19, 20, 21]) { const j = k + dk; if (j >= 0 && j < top.length) top[j] = Math.max(top[j], lift - (dk ? size * 0.35 : 0)); }
+      r.position.set(q.x, y, q.z);
+      root.add(r);
+      if (fall) {
+        r.position.y = y + 14 + rng() * 16;
+        this.falling.push({ o: r, y, v: 0, wait: under * 0.25 + rng() * 0.8, spin: new THREE.Vector3(rng() - 0.5, rng() - 0.5, rng() - 0.5).multiplyScalar(5) });
+      }
+    }
+    this.scene.add(root);
+    this.plugs[way] = { s: face - dir * 0.9, root };
+  }
+
+  /** Clear the rock out of `way` (the years have passed; the young ones dug and levered a way through). */
+  openPass(way: PassWay): void {
+    const p = this.plugs[way];
+    if (!p) return;
+    p.root.removeFromParent();
+    this.falling = this.falling.filter((f) => f.o.parent !== p.root);
+    delete this.plugs[way];
+  }
+
+  private fallRocks(dt: number): void {
+    if (!this.falling.length) return;
+    let hit: THREE.Vector3 | null = null;
+    for (const f of this.falling) {
+      if ((f.wait -= dt) > 0) continue;
+      f.v += 22 * dt;
+      f.o.position.y -= f.v * dt;
+      f.o.rotation.x += f.spin.x * dt; f.o.rotation.y += f.spin.y * dt; f.o.rotation.z += f.spin.z * dt;
+      if (f.o.position.y <= f.y) {
+        // Landed: a little bounce and settle, and a burst of dust off the floor.
+        hit ??= f.o.position.clone();
+        if (f.v > 6) { if (this.dust.length < 45) this.puff(f.o.position); f.v = -f.v * 0.18; f.o.position.y = f.y; continue; }
+        f.o.position.y = f.y; f.done = true;
+      }
+    }
+    this.falling = this.falling.filter((f) => !f.done);
+    if (hit) this.onRockfall?.(hit);
+  }
+
+  /** Dust off the rockfall: soft clouds that billow up and out, then hang in the slot a long time and thin away. */
+  private dust: { s: THREE.Sprite; t: number; life: number; v: THREE.Vector3 }[] = [];
+  private puff(at: THREE.Vector3): void {
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.SpriteMaterial({ map: M.softDisc(), color: 0xb5a68a, transparent: true, opacity: 0, depthWrite: false, fog: true });
+      const s = new THREE.Sprite(m);
+      s.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.5 + Math.random(), (Math.random() - 0.5) * 2));
+      this.scene.add(s);
+      this.dust.push({ s, t: 0, life: 7 + Math.random() * 5, v: new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6) });
+    }
+  }
+  private settleDust(dt: number): void {
+    for (const d of this.dust) {
+      d.t += dt;
+      const k = d.t / d.life;
+      d.s.position.addScaledVector(d.v, dt * (1 - k));
+      d.s.scale.setScalar(2 + 9 * Math.sqrt(k));
+      (d.s.material as THREE.SpriteMaterial).opacity = 0.55 * Math.min(1, d.t * 3) * (1 - k);
+    }
+    for (const d of this.dust.filter((d) => d.t >= d.life)) { d.s.removeFromParent(); d.s.material.dispose(); }
+    this.dust = this.dust.filter((d) => d.t < d.life);
   }
 
   /** True when (x,z) is free for a new object of radius r. */
@@ -745,6 +877,8 @@ export class World {
   }
 
   update(dt: number): void {
+    this.fallRocks(dt);
+    if (this.dust.length) this.settleDust(dt);
     for (const p of this.pickups) {
       if (p.active) continue;
       p.timer -= dt;
@@ -778,8 +912,8 @@ export class World {
     // In a pass: between its walls and short of its shut end, however far out from the camp that is.
     const pa = passAt(p.x, p.z);
     if (pa && Math.abs(pa.lat) < PASS.half + 4 && (pa.way === 'out' ? pa.s > 0.5 : pa.s < PASS.L - 0.5)) {
-      const side = PASS.half - r, lat = Math.max(-side, Math.min(side, pa.lat));
-      const s = pa.way === 'out' ? Math.min(pa.s, PASS.L - 2.5 - r) : Math.max(pa.s, 2.5 + r);
+      const side = PASS.half - r, lat = Math.max(-side, Math.min(side, pa.lat)), shut = this.passShut(pa.way);
+      const s = pa.way === 'out' ? Math.min(pa.s, (shut ?? PASS.L - 2.5) - r) : Math.max(pa.s, (shut ?? 2.5) + r);
       const q = passPoint(pa.way, s, lat);
       p.x = q.x; p.z = q.z;
       return;
@@ -795,6 +929,8 @@ export class World {
   blocksView(x: number, z: number): boolean {
     const pa = passAt(x, z);
     if (pa && passOwn(pa) > 0.5 && (Math.abs(pa.lat) > PASS.half - 0.1 || (pa.way === 'out' ? pa.s > PASS.L - 2.6 : pa.s < 2.6))) return true; // the canyon's walls
+    const shut = pa && this.passShut(pa.way);
+    if (pa && shut !== null && Math.abs(pa.lat) < PASS.half + 1 && (pa.way === 'out' ? pa.s > shut : pa.s < shut)) return true; // the rockfall in it
     for (const c of this.near(x, z, 9)) if (!c.thin && Math.hypot(c.x - x, c.z - z) < c.r * 0.85) return true;
     return false;
   }

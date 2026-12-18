@@ -48,6 +48,11 @@ Many more are planned, through plague, fire, war and the first thinking machine,
 | Esc or P | Pause |
 | F5 / F9 | Quicksave / quickload |
 
+## Changes
+
+What changed, newest first, is in [CHANGELOG.md](CHANGELOG.md), and in the game under **About** (title screen
+or pause menu).
+
 ## Running it
 
 Needs Node 22 or later.

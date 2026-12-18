@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as M from './models';
-import { heightAt, WORLD_R } from './noise';
+import { heightAt, passAt, PASS, WORLD_R } from './noise';
 import { ROLE_NAME, SKILL_ROLE, type Cand, type Game, type Npc, type Skill } from './game';
 
 /**
@@ -65,7 +65,9 @@ export class Doctor {
       });
     }
 
-    const lost = (p: THREE.Vector3) => bad(p.x) || bad(p.z) || Math.hypot(p.x, p.z) > WORLD_R + 25;
+    // The canyons run out past the edge of the land, and are as much a part of the world as the camp.
+    const inPass = (p: THREE.Vector3) => { const a = passAt(p.x, p.z); return !!a && Math.abs(a.lat) < PASS.half + 4; };
+    const lost = (p: THREE.Vector3) => bad(p.x) || bad(p.z) || (Math.hypot(p.x, p.z) > WORLD_R + 25 && !inPass(p));
     if (lost(g.ppos) && !g.interior) {
       out.push({ id: 'lost', sign: 'You are standing somewhere that is not anywhere.', mend: () => { this.home(g.ppos, 2.5); g.snapCamera(); return 'You are by the fire again. The ground under you is real.'; } });
     }

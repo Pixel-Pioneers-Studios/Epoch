@@ -51,7 +51,8 @@ given has come with you.`,
       const t1 = Date.now();
       while (!(await t.page(() => window.landState === 'switched' && window.playtest.G !== window.__old)) && Date.now() - t1 < 20000) await sleep(100);
       // What the old land's game had at the moment it was put away (it is still there to read).
-      const old = await t.page(() => { const G = window.__old, p = G.inWayOn(); return { s: +p.s.toFixed(2), lat: +p.lat.toFixed(2), yaw: G.yaw, phase: G.phase }; });
+      // (Worked out from where it stood: its land is no longer the one loaded, and the last land has no way on of its own.)
+      const old = await t.page(() => { const G = window.__old, s = -150 - G.ppos.z, lat = G.ppos.x - (7 * Math.sin(s * 0.055) + 4 * Math.sin(s * 0.13 + 1)); return { s: +s.toFixed(2), lat: +lat.toFixed(2), yaw: G.yaw, phase: G.phase }; });
       const now = await t.page((pt) => {
         const G = pt.G, p = G.inWayIn();
         return { epoch: G.epoch, mode: G.mode, s: p ? +p.s.toFixed(2) : null, lat: p ? +p.lat.toFixed(2) : null, yaw: G.yaw, phase: G.phase, leaving: G.leaving };
@@ -74,6 +75,11 @@ given has come with you.`,
         return { inside, seen, queued: pt.toasts.filter((x) => x.t > window.__outAt - 30).map((x) => `${x.t}: ${x.text.slice(0, 40)}`) };
       }, e);
       t.check(`the epoch's title card comes up out of the canyon, not in it (${names[e]})`, card.inside === 0 && card.seen.length > 0, card);
+      // Behind you the way in comes down: rock across it, and no way back. The save doctor never thought you were lost.
+      const back = await t.page((pt) => { pt.step(8); const G = pt.G; return { shut: G.world.passShut('in'), ills: G.doctor.diagnose().map((i) => i.id), told: pt.toasts.some((x) => /no going back/.test(x.text)) }; });
+      t.check(`the canyon comes down behind you (${names[e]})`, back.shut !== null && back.told, back);
+      t.check(`the save doctor never comes on the road (${names[e]})`, !back.ills.length, back);
+      await t.shot(`shut-behind-${e}`, 'Looking back at the way in after the rockfall', { focus: [at('in', L - 16)[0], 6, at('in', L - 16)[1]], dist: 40, height: 14, angle: Math.PI, aim: 3, fov: 55 });
       const s = await t.page((pt) => {
         const G = pt.G, f = G.world.firePos;
         return { epoch: G.epoch, mode: G.mode, paused: G.paused, far: Math.round(Math.hypot(G.ppos.x - f.x, G.ppos.z - f.z)), spear: G.inv.spear, salve: G.inv.salve, edge: G.edge, dressed: G.dressed, band: G.foes.bands.map((b) => `${b.id}:${b.foes.length}`), roles: G.inherited };

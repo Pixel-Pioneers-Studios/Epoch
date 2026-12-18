@@ -7,8 +7,9 @@ import { PENDING_LOAD, latestSlot } from './saves';
  * the next land on the same page (main.ts, moveOn) after `setPlace` has changed it.
  *
  * Every land has the same named spots (the camp, the meadow, the flint, the copper, the grassland, the water), so nothing
- * else has to know which land it is in, but each lays them out its own way (its `plan`). Only the camp, with the cave
- * behind it to the north, and the two passes stay put: they are where the lands join.
+ * else has to know which land it is in, but each lays them out its own way (its `plan`). Only the camp, with its shelter
+ * behind it to the north, and the passes stay put: they are where the lands join. A land has a way on only if there is a
+ * land after it, and a way in only if people walked there (`nextLand`, `reachedOnFoot`).
  */
 export type PlaceId = 'valley' | 'crescent' | 'rivers' | 'coast';
 export type TreeKind = 'pine' | 'broad' | 'palm' | 'cypress' | 'olive';
@@ -51,6 +52,19 @@ export interface Place {
   thick: number;
   snow: boolean;
   ground: Partial<Record<'grass' | 'grass2' | 'dry' | 'dirt' | 'stone' | 'rock' | 'steppe' | 'sand' | 'mud' | 'pine', number>>;
+  /**
+   * Where the tribe's elders sleep and you rest to let the years pass, behind the camp to the north: a cave only where there
+   * is a hill to cut one into. Every later land has a house of its own age instead (the cave never came with them).
+   */
+  shelter: Shelter;
+}
+
+export interface Shelter {
+  kind: 'cave' | 'round' | 'mud' | 'stone';
+  /** What it is called in text: "the cave", "the round house". */
+  name: string;
+  /** Its model in structures.glb (none for the cave, which is cut into the hill). */
+  model?: string;
 }
 
 const SEA = 150;
@@ -66,6 +80,7 @@ export const PLACES: Record<PlaceId, Place> = {
     // The first plan: the meadow down the slope to the south-east, flint west, copper north-west, the herd east, the wood north-east.
     plan: { meadow: { x: 28, z: 36 }, flint: { x: -36, z: 12 }, ore: { x: -34, z: -30 }, steppe: { x: 128, z: -6, r: 38 }, forest: { x: 32, z: -28 } },
     trees: [['pine', 0.55], ['broad', 0.45]], thick: 1, snow: true, ground: {},
+    shelter: { kind: 'cave', name: 'cave' },
   },
   crescent: {
     id: 'crescent', name: 'The Golden Hills', land: 'the hills at the head of the two rivers', at: [39.8, 37.8],
@@ -76,6 +91,8 @@ export const PLACES: Record<PlaceId, Place> = {
     plan: { meadow: { x: 38, z: 10 }, flint: { x: -30, z: 32 }, ore: { x: -42, z: -22 }, steppe: { x: -98, z: 84, r: 40 }, forest: { x: -30, z: -40 } },
     trees: [['olive', 0.6], ['broad', 0.3], ['pine', 0.1]], thick: 0.45, snow: true,
     ground: { grass: 0x9a8a48, grass2: 0x7d7a40, dry: 0xc0a558, dirt: 0x8d6c48, stone: 0x9a8e78, rock: 0x94836a, steppe: 0xb29c58, pine: 0x77703e },
+    // Half sunk into the slope, dry-stone walls and a reed roof on one post, plastered and painted inside (as at Çatalhöyük).
+    shelter: { kind: 'round', name: 'round house', model: 'roundhouse' },
   },
   rivers: {
     id: 'rivers', name: 'Between the Rivers', land: 'the plain between two rivers', at: [45.6, 31.3],
@@ -86,6 +103,8 @@ export const PLACES: Record<PlaceId, Place> = {
     plan: { meadow: { x: -34, z: 26 }, flint: { x: -50, z: -14 }, ore: { x: 38, z: -42 }, steppe: { x: 124, z: 24, r: 38 }, forest: { x: 30, z: 40 } },
     trees: [['palm', 0.86], ['broad', 0.14]], thick: 0.3, snow: false,
     ground: { grass: 0x7b8246, grass2: 0x62703a, dry: 0xa8935a, dirt: 0x8f7550, stone: 0x9c8a6c, rock: 0xa58d68, steppe: 0xae9a66, sand: 0xb59b6e, mud: 0x5c4c36, pine: 0x8f8550 },
+    // No stone and no hills on the plain: sun-dried brick, buttressed and whitewashed, the elders' house of an Uruk town.
+    shelter: { kind: 'mud', name: 'elders\' house', model: 'hall_mud' },
   },
   coast: {
     id: 'coast', name: 'The Bright Coast', land: 'the shore of the middle sea', at: [35.95, 35.75],
@@ -96,11 +115,20 @@ export const PLACES: Record<PlaceId, Place> = {
     plan: { meadow: { x: 32, z: -30 }, flint: { x: 42, z: 10 }, ore: { x: -40, z: -18 }, steppe: { x: 122, z: -38, r: 36 }, forest: { x: 30, z: 40 } },
     trees: [['cypress', 0.4], ['olive', 0.45], ['pine', 0.15]], thick: 0.5, snow: false,
     ground: { grass: 0x83803f, grass2: 0x676c38, dry: 0xb29c56, dirt: 0x9a7a54, stone: 0xb8ad98, rock: 0xbcb29e, steppe: 0xa6965a, sand: 0xd2c39c, mud: 0x8a8468, pine: 0x6e6c3e },
+    // Dressed limestone on a rubble base, a timber-laced upper floor: a house of Ugarit.
+    shelter: { kind: 'stone', name: 'stone house', model: 'hall_stone' },
   },
 };
 
 /** Which land each epoch happens in. */
 export const LAND_OF: Record<number, PlaceId> = { 1: 'valley', 2: 'crescent', 3: 'rivers', 4: 'coast' };
+/** The land the people move on to after `id`, if there is one: the last land has nowhere further to go. */
+export const nextLand = (id: PlaceId): PlaceId | undefined => {
+  const e = Number(Object.keys(LAND_OF).find((k) => LAND_OF[Number(k)] === id));
+  return LAND_OF[e + 1];
+};
+/** Whether anyone ever walks into `id` from another land: the first land was reached through time, not a canyon. */
+export const reachedOnFoot = (id: PlaceId): boolean => id !== LAND_OF[1];
 const known = (p: unknown): PlaceId | null => (typeof p === 'string' && p in PLACES ? p as PlaceId : null);
 
 /** Set when the people move on: the map of the road (src/journey.ts) is drawn while the next land is built. */

@@ -3,6 +3,7 @@ import type { Game, Npc, Predator, DialogueOption } from './game';
 import * as M from './models';
 import { heightAt, mulberry32, ARRIVAL, STEPPE } from './noise';
 import { air } from './air';
+import { here } from './place';
 
 /**
  * The days of the early epochs, so that no two are alike, and the black wolf that gives the first ones their shape.
@@ -580,7 +581,7 @@ export class Days {
     this.flash = Math.max(0, this.flash - dt * 3.2);
     if (this.weatherDay !== g.day && ph > (w === 'rain' ? 0.12 : 0.03) && ph < 0.5) {
       this.weatherDay = g.day;
-      if (w === 'rain') g.ui.toast(g.fireLit ? 'The sky goes dark, and it begins to <b>rain</b>. The fire hisses: it will need feeding faster today.' : 'The sky goes dark, and it begins to <b>rain</b>. They crowd under the lip of the cave and watch it come down.');
+      if (w === 'rain') g.ui.toast(g.fireLit ? 'The sky goes dark, and it begins to <b>rain</b>. The fire hisses: it will need feeding faster today.' : `The sky goes dark, and it begins to <b>rain</b>. They crowd under ${here.shelter.kind === 'cave' ? 'the lip of the cave' : `the eaves of the ${here.shelter.name}`} and watch it come down.`);
       if (w === 'mist') g.ui.toast('<b>Mist</b> lies on the land as high as the treetops this morning. You can hear further than you can see, and so can everything else.');
     }
     if (this.wet > 0.7 && !g.interior && (this.boltT -= dt) <= 0) {
