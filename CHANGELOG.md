@@ -2,6 +2,13 @@
 
 What changed in Epoch, newest first.
 
+## 2026-12-18
+
+### Fixed
+- **Arms on the run look like running, not flailing.** They swing from the shoulder about 35° ahead and 30° behind
+  (was 60° and 52°), the elbow held near a right angle, the hand coming up to the chest instead of the chin. Same for
+  everyone who runs.
+
 ## 2026-12-17
 
 ### Fixed

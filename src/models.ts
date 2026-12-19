@@ -1015,17 +1015,18 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
     const [thL, knL, ftL] = runLegSmooth(uu), [thR, knR, ftR] = runLegSmooth(uu + 0.5);
     // Each arm swings with the opposite thigh: fully forward as that thigh drives furthest forward (phase 0.68).
     const fwdL = Math.cos((uu - 0.18) * TAU), fwdR = -fwdL;
-    // Big and straight front-to-back, as a sprinter drives them: about 60° ahead of plumb and 52° behind, the elbow
-    // closing to 100° as the hand comes up to the chin and opening to 62° as it sweeps back past the hip. The arms
-    // hang from a trunk pitched well forward, which alone would point them back: centre the swing on plumb instead.
+    // Front-to-back from the shoulder, as a runner carries them: about 35° ahead of plumb and 30° behind, the elbow
+    // held near a right angle (closing about 9° as the hand comes forward to chest height, opening 9° past the hip).
+    // A bigger swing threw the fist up to the chin and read as flailing. The arms hang from a trunk pitched well
+    // forward, which alone would point them back: centre the swing on plumb instead.
     const chest = 0.18, pitch = chest + RUN_LEAN;
-    const arm = (f: number) => -pitch - (f > 0 ? 1.05 : 0.9) * f;
+    const arm = (f: number) => -pitch - (f > 0 ? 0.61 : 0.52) * f;
     const run: Tg = {
       // Leaning the whole body forward swings the legs back with it: take that back out of the thighs so the
       // feet still land where the fit put them.
       legL: thL - RUN_LEAN, legR: thR - RUN_LEAN, kneeL: knL, kneeR: knR,
       footL: ftL - thL - knL, footR: ftR - thR - knR,
-      armL: arm(fwdL), armR: arm(fwdR), elbowL: -1.42 - 0.33 * fwdL, elbowR: -1.42 - 0.33 * fwdR,
+      armL: arm(fwdL), armR: arm(fwdR), elbowL: -1.57 - 0.15 * fwdL, elbowR: -1.57 - 0.15 * fwdR,
       armLz: 0.08, armRz: -0.08,
       chest, chestY: -0.1 * fwdL, headX: -pitch * 0.45, grip: 0, lean: RUN_LEAN,
       // The lean pivots at the ground, which lowers the hips: lift them back to the fitted height.
