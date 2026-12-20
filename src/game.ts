@@ -701,7 +701,8 @@ export class Game {
   private spears: Spear[] = [];
   private groundSpears: { obj: THREE.Object3D; pos: THREE.Vector3 }[] = [];
   private pack: { obj: THREE.Group; pos: THREE.Vector3 } | null = null;
-  arrival: { t: number; portal: M.PortalRig } | null = null;
+  /** The opening: `onBack` while the pack is still on your back (it comes off in the cutscene). */
+  arrival: { t: number; portal: M.PortalRig; onBack: boolean } | null = null;
   private hunted = false;
   pface = Math.PI;
   pwalk = 0;
@@ -1051,10 +1052,13 @@ export class Game {
     portal.root.rotation.y = Math.atan2(this.world.firePos.x - at.x, this.world.firePos.z - at.z);
     portal.root.scale.setScalar(0.001);
     this.outdoor.add(portal.root);
-    this.arrival = { t: 0, portal };
+    this.arrival = { t: 0, portal, onBack: true };
     this.sound.play('gate', { vol: 0.75 }); // not placed: the camera has not left the title's orbit yet
-    // The pack lands a few steps from where you do.
-    this.placePack(ARRIVAL.x + 2.2, ARRIVAL.z - 1.2);
+    // You come through with the pack on your back, and set it down once you are on your feet (updateArrival). It is a
+    // real pack from the first frame, so a save in the middle of this keeps it.
+    this.placePack(ARRIVAL.x, ARRIVAL.z);
+    this.pack!.obj.children.forEach((c) => { c.userData.yaw = c.rotation.y; c.rotation.y = 0; }); // square on the back
+    this.pack!.obj.visible = false;                                   // comes through with you
     this.ppos.copy(at);
     this.pface = portal.root.rotation.y;
     this.yaw = this.pface;
@@ -1070,7 +1074,11 @@ export class Game {
     this.pack = { obj: pk, pos: pk.position.clone() };
   }
 
-  /** Six seconds: the gate tears open, throws you out onto the grass, and closes behind you for good. */
+  /**
+   * The opening, about seven seconds: the gate tears open and you leap out onto the grass; it closes behind you for good.
+   * You straighten, shrug the pack off one shoulder, crouch and set it down at your feet, and look out toward the valley.
+   * Then you have control, and can open the pack to choose what to take, as ever. Enter or Esc skips it.
+   */
   private updateArrival(dt: number): void {
     const A = this.arrival!;
     A.t += dt;
@@ -1083,65 +1091,119 @@ export class Game {
     if (open > 0.2 && Math.random() < dt * 30) this.spark(P.root.position.clone().setY(P.root.position.y - 1.2), Math.random() < 0.5 ? 0x9ff8ff : 0xffffff, 1);
     if (t > 2.6 && t < 3.3 && Math.random() < dt * 60) this.spark(P.root.position.clone().setY(P.root.position.y - 1.5), 0x9ff8ff, 1);
     const fwd = new THREE.Vector3(Math.sin(this.pface), 0, Math.cos(this.pface));
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const R = this.player;
+    // The unpacking, in beats: reach for the straps, slip off one shoulder, crouch to set it down, stand.
+    const reach = smoothstep(2.7, 3.2, t) * (1 - smoothstep(3.5, 3.9, t));
+    const slip = smoothstep(3.5, 4.0, t) * (1 - smoothstep(5.0, 5.4, t));
+    const low = smoothstep(4.2, 4.8, t) * (1 - smoothstep(5.2, 5.8, t));
     if (t >= 1.2) {
-      if (!this.player.root.visible) {
-        this.player.root.visible = true;
-        this.pvy = 3;
+      if (!R.root.visible) {
+        R.root.visible = true;
+        this.pvy = 4.2;                                     // a leap, not a fall: out and down onto the slope
         this.grounded = false;
         for (let i = 0; i < 30; i++) this.spark(this.ppos, 0xffffff, 1);
+        if (this.pack) this.pack.obj.visible = true;
       }
       if (!this.grounded) {
-        this.ppos.addScaledVector(fwd, dt * 5);
+        this.ppos.addScaledVector(fwd, dt * 4.2);
         this.pvy -= GRAVITY * dt;
         this.ppos.y += this.pvy * dt;
         const g = heightAt(this.ppos.x, this.ppos.z);
-        if (this.ppos.y <= g) { this.ppos.y = g; this.grounded = true; this.pvy = 0; this.crouchAmt = 1; }
+        if (this.ppos.y <= g) { this.ppos.y = g; this.grounded = true; this.pvy = 0; this.crouchAmt = 0.75; }
       }
-      // Landed hard: stay down a moment, then stand up.
-      this.crouchAmt = this.grounded ? Math.max(0, this.crouchAmt - dt * 0.7) : 0;
-      this.player.root.position.copy(this.ppos);
-      this.player.root.position.y -= this.crouchAmt * M.CROUCH_DROP;
-      this.player.root.rotation.y = this.pface;
-      M.animateHuman(this.player, 0, 0, dt, 0, { crouch: this.crouchAmt, air: this.grounded ? 0 : 1 });
+      // Landed on bent knees: up again in a moment.
+      this.crouchAmt = this.grounded ? Math.max(0, this.crouchAmt - dt * 1.1) : 0;
+      const crouch = Math.max(this.crouchAmt, low * 0.85);
+      R.root.position.copy(this.ppos);
+      R.root.position.y -= crouch * M.CROUCH_DROP;
+      R.root.rotation.y = this.pface;
+      const pk = this.pack?.obj;
+      const lookAt = low > 0.05 && pk ? pk.position.clone() : t > 5.4 ? this.ppos.clone().addScaledVector(fwd, 30).setY(this.ppos.y + 1.2) : null;
+      M.animateHuman(R, 0, 0, dt, 0, { crouch, air: this.grounded ? 0 : 1, lookAt });
+      // Arms, over what animateHuman wants (it eases back when this stops). R is the right arm, the one with the hand mount.
+      if (reach > 0) {
+        for (const [arm, el] of [[R.armL, R.elbowL], [R.armR, R.elbowR]] as const) {
+          arm.rotation.x = THREE.MathUtils.lerp(arm.rotation.x, -0.95, reach);
+          el.rotation.x = THREE.MathUtils.lerp(el.rotation.x, -2.3, reach);
+        }
+      }
+      if (slip > 0) {
+        R.armR.rotation.x = THREE.MathUtils.lerp(R.armR.rotation.x, -0.25 - low * 0.35, slip);
+        R.armR.rotation.z = THREE.MathUtils.lerp(R.armR.rotation.z, -0.28, slip);
+        R.elbowR.rotation.x = THREE.MathUtils.lerp(R.elbowR.rotation.x, -0.35, slip);
+      }
+      // The pack: on the back, then hanging from the right hand, then on the ground at your side.
+      if (pk && A.onBack) {
+        R.root.updateMatrixWorld(true);
+        // R.chest is a proxy, outside the scene graph: work from the body, at shoulder-blade height, sinking as you crouch.
+        const back = R.body.getWorldPosition(new THREE.Vector3()).addScaledVector(fwd, -0.24 - crouch * 0.12).add(new THREE.Vector3(0, 1.12 - crouch * 0.3, 0));
+        const hand = R.hand.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -0.24, 0));
+        const k = smoothstep(3.55, 4.1, t);
+        pk.position.copy(back.lerp(hand, k));
+        pk.rotation.set(0, this.pface + k * 0.5, 0);
+        const g = heightAt(pk.position.x, pk.position.z);
+        if (pk.position.y < g) pk.position.y = g;
+        if (t >= 5.15) this.setPackDown();
+        else this.pack!.pos.copy(pk.position);
+      }
     }
-    // Camera: a fixed shot from the side of the gate, easing into the over-the-shoulder view at the end.
-    const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    // Camera. First a fixed shot from the side of the gate; then in close, three-quarter front, for the unpacking; then
+    // easing into the over-the-shoulder view.
     const base = P.root.position;
-    // From whichever side of the gate the hill falls away, and never under the grass: the slope rises toward one side,
-    // and a camera at the gate's height sat inside the hill for the whole shot.
+    // From whichever side of the gate the hill falls away, and never under the grass.
     const at = (s: number) => base.clone().addScaledVector(fwd, 7.5).addScaledVector(side, 4.5 * s);
     const a = at(1), b = at(-1);
-    const cine = heightAt(a.x, a.z) <= heightAt(b.x, b.z) ? a : b;
+    const sgn = heightAt(a.x, a.z) <= heightAt(b.x, b.z) ? 1 : -1;
+    const cine = sgn > 0 ? a : b;
     cine.y = Math.max(base.y + 0.6, heightAt(cine.x, cine.z) + 1.5);
     const look = base.clone().addScaledVector(fwd, 2.4).setY(base.y - 0.6);
-    const blend = smoothstep(4.2, 6, t);
+    const near = this.ppos.clone().addScaledVector(fwd, 2.7).addScaledVector(side, 1.7 * sgn);
+    near.y = Math.max(this.ppos.y + 1.35, heightAt(near.x, near.z) + 0.7);
+    const nearLook = this.ppos.clone().setY(this.ppos.y + 0.85 - low * 0.25).addScaledVector(side, 0.25 * -sgn);
+    const cut = smoothstep(2.4, 3.0, t);
+    const camPos = cine.clone().lerp(near, cut);
+    const lookPos = look.clone().lerp(nearLook, cut);
+    const blend = smoothstep(5.6, 7.2, t);
     this.yaw = this.pface;
     this.setFov(this.fov);
+    this.camera.position.copy(camPos);
+    this.camera.lookAt(lookPos);
     if (blend > 0) {
+      const cp = this.camera.position.clone(), cq = this.camera.quaternion.clone();
       this.placeCamera(dt, false);
-      const pp = this.camera.position.clone(), pq = this.camera.quaternion.clone();
-      this.camera.position.copy(cine);
-      this.camera.lookAt(look);
-      this.camera.position.lerp(pp, blend);
-      this.camera.quaternion.slerp(pq, blend);
-    } else {
-      this.camera.position.copy(cine);
-      this.camera.lookAt(look);
+      this.camera.position.copy(cp.lerp(this.camera.position, blend));
+      this.camera.quaternion.copy(cq.slerp(this.camera.quaternion, blend));
     }
     if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age. You will live every year from here to 2879.', 'big');
-    if (t > 5.6 && t - dt <= 5.6) {
-      this.ui.toast('A tribe shelters in a cave over the ridge. <b>Your pack</b> landed beside you.');
-    }
     const skip = this.input.wasPressed('enter') || this.input.wasPressed('escape');
-    if (t >= 6 || skip) {
+    if (t >= 7.2 || skip) {
       P.root.removeFromParent();
       this.arrival = null;
-      this.player.root.visible = true;
+      if (!R.root.visible) this.ppos.addScaledVector(fwd, 3.5);   // skipped before the leap: put you where you would land
+      R.root.visible = true;
       this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
       this.grounded = true;
       this.crouchAmt = 0;
-      if (skip && t < 5.6) this.ui.toast('A small tribe shelters in a cave in the valley over the ridge, to the north. <b>Your pack landed beside you.</b>');
+      if (A.onBack) this.setPackDown();
+      this.ui.toast('A tribe shelters in a cave over the ridge. <b>Your pack</b> is at your feet: open it to choose what to take.');
     }
+  }
+
+  /** The pack comes off your back onto the grass at your right side. */
+  private setPackDown(): void {
+    const A = this.arrival, pk = this.pack;
+    if (A) A.onBack = false;
+    if (!pk) return;
+    const fwd = new THREE.Vector3(Math.sin(this.pface), 0, Math.cos(this.pface));
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x).negate();   // facing +z, the right hand is on -x
+    const x = this.ppos.x + right.x * 0.55 + fwd.x * 0.3, z = this.ppos.z + right.z * 0.55 + fwd.z * 0.3;
+    pk.obj.children.forEach((c) => { if (c.userData.yaw !== undefined) c.rotation.y = c.userData.yaw; });
+    pk.obj.visible = true;
+    pk.obj.position.set(x, heightAt(x, z), z);
+    pk.obj.rotation.set(0, this.pface + 0.5, 0);
+    pk.pos.copy(pk.obj.position);
+    this.sound.play('land', { at: pk.pos, vol: 0.35 });
   }
 
   /** Get the graphics card ready for everything in the valley, seen or not yet, so the first look round does not stutter. */

@@ -41,6 +41,8 @@ not a wall of text; the HUD should not be a cockpit.`,
     const heard = minute.heard.map((h) => h[1]);
     t.check('the gate is heard, then a landing thump', heard.includes('gate') && heard.includes('land'), heard.slice(0, 20));
     t.check('ambient birds or wind in the first minute', heard.some((h) => /chirp|caw|bird|wind/.test(h)), [...new Set(heard)]);
+    // If the minute ends inside a scene (the wolf's victim being carried off, someone talking to you), the HUD is down: wait it out.
+    await t.page((pt, hudSrc) => { const h = eval(hudSrc); for (let i = 0; i < 20 && !h().objectives; i++) pt.step(1); }, `(${hud})`);
     const ui = await t.page(hud);
     t.check('one clear objective on screen', /approach|tribe|cave/i.test(ui.objectives), ui.objectives.slice(0, 200));
     await t.shot('minute', 'A minute in, standing at the landing (game camera)');

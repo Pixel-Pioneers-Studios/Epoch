@@ -4,6 +4,11 @@ What changed in Epoch, newest first.
 
 ## 2026-12-19
 
+### Added
+- **An opening scene.** You leap out of the gate onto the slope with your pack on your back. Once you are on your feet you
+  shrug it off one shoulder, crouch, and set it on the grass beside you, then look out toward the valley. Then you have
+  control and can open the pack to choose what to take, as before. Enter or Esc skips the scene.
+
 ### Fixed
 - **The cave paintings are painted on the rock.** They were pictures on pale boards standing in the cave. Now the back
   of the cave is a curved face of pale limestone, going dark at the edges and overhead, and the tribe's story is on the

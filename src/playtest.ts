@@ -146,8 +146,9 @@ export class Playtest {
     localStorage.setItem('epoch.introSeen', '1');
     document.getElementById('title')?.classList.add('hidden');
     this.game.start();
-    // The landing takes about 6 s; step through it.
-    this.step(6.5);
+    // The landing takes about 7 s; step through it.
+    for (let i = 0; i < 24 && this.G.arrival; i++) this.step(0.5);
+    this.step(0.3);
     if (!wolf) { this.G.days.skip(); this.prevPos.clear(); }
     this.note('new game: landed');
   }
