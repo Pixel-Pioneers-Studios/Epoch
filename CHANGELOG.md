@@ -5,6 +5,11 @@ What changed in Epoch, newest first.
 ## 2026-12-19
 
 ### Fixed
+- **The cave paintings are painted on the rock.** They were pictures on pale boards standing in the cave. Now the back
+  of the cave is a curved face of pale limestone, going dark at the edges and overhead, and the tribe's story is on the
+  stone: red ochre and charcoal, a stag in profile with a dark contour, small dancing and hunting figures, hands
+  stencilled with blown pigment. The ancestors' hand prints are faded and flaked; what this tribe painted is fresh.
+  The halls of the later lands paint the same way on their plaster.
 - **Wolves look like wolves, not greyhounds.** A deep chest down to the elbows, a heavy ruff that hides the neck,
   the head carried forward at the height of the back, angled hind legs, thick furred legs and big paws, a bushy tail,
   and a grizzled grey coat with a dark saddle, tawny legs and a pale mask.

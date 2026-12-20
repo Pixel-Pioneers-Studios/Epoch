@@ -3,6 +3,7 @@ import * as M from './models';
 import { mulberry32 } from './noise';
 import { surface } from './surface';
 import type { Collider } from './world';
+import { frieze, paintScene } from './rockart';
 
 /**
  * Interiors are built fresh when you walk in and fully disposed when you walk out.
@@ -97,6 +98,7 @@ export function buildCave(paintings: Painting[], lit = true, hides = true): Inte
       const a = Math.PI * (-0.08 + (i / n) * 1.16);
       const rx = 9.2 + layer * 0.6, rz = 7.4 + layer * 0.6;
       const r = M.makeRock(rng, 2.2 + rng() * 0.9 - layer * 0.4, [0x5e564d, 0x6a6157, 0x544c44][i % 3]);
+      if (layer === 0 && Math.abs(a - Math.PI / 2) < WALL_ARC * 0.75) continue;   // the painted wall stands here
       r.position.set(Math.cos(a) * rx, 0.8 + layer * 2.6, -Math.sin(a) * rz);
       root.add(r);
       if (layer === 0) colliders.push({ x: INTERIOR_ORIGIN.x + Math.cos(a) * rx, z: INTERIOR_ORIGIN.z - Math.sin(a) * rz, r: 2.0 });
@@ -136,30 +138,17 @@ export function buildCave(paintings: Painting[], lit = true, hides = true): Inte
 
   furs(rng, -4.6, -2.6, 4, root, hides);
 
-  // Painted slabs along the back wall.
-  const shown = paintings.slice(0, 6);
-  shown.forEach((p, i) => {
-    const x = (i - (shown.length - 1) / 2) * 2.4;
-    const z = -3.9 + Math.abs(x) * 0.18;
-    colliders.push({ x: INTERIOR_ORIGIN.x + x, z: INTERIOR_ORIGIN.z + z - 0.3, r: 1.0 });
-    const slab = M.mesh(new THREE.BoxGeometry(2.3, 1.8, 0.3), 0x8a7f72);
-    slab.position.set(x, 1.6, z - 0.1);
-    slab.rotation.y = -x * 0.05;
-    root.add(slab);
-    const tex = new THREE.CanvasTexture(paint(p, rng));
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const art = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.58), new THREE.MeshLambertMaterial({ map: tex, transparent: true }));
-    art.position.set(x, 1.6, z + 0.07);
-    art.rotation.y = slab.rotation.y;
-    root.add(art);
-  });
+  // The painted wall: a hollow of pale rock across the back of the cave, the tribe's story on the stone itself.
+  const wall = paintedWall(paintings, rng);
+  root.add(wall);
+  for (let a = -0.72; a <= 0.721; a += 0.16) colliders.push({ x: INTERIOR_ORIGIN.x + Math.sin(a) * WALL_RX, z: INTERIOR_ORIGIN.z - Math.cos(a) * WALL_RZ - 0.3, r: 0.75 });
 
   return {
     kind: 'cave', root, spawn: W(0, 4.6), face: Math.PI, rx: 8.4, rz: 6.6, colliders,
     spots: [
       { id: 'exit', pos: W(0, 6.2), r: 1.8 },
       { id: 'rest', pos: W(-4.2, -2.4), r: 2.0 },
-      { id: 'paintings', pos: W(0, -2.2), r: 2.4 },
+      { id: 'paintings', pos: W(0, -2.6), r: 2.4 },
     ],
     fires: [fire],
     bg: new THREE.Color(0x0b0807),
@@ -345,7 +334,7 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
   // The tribe's story, painted on the plaster of the back wall.
   const shown = paintings.slice(0, kind === 'round' ? 4 : 5);
   shown.forEach((p, i) => {
-    const tex = new THREE.CanvasTexture(paint(p, rng));
+    const tex = new THREE.CanvasTexture(paintScene(p, rng, i === shown.length - 1 ? 0.05 : 0.25));
     tex.colorSpace = THREE.SRGBColorSpace;
     const art = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.28), new THREE.MeshLambertMaterial({ map: tex, transparent: true }));
     if (kind === 'round') {
@@ -446,122 +435,33 @@ export function disposeInterior(i: Interior): void {
   for (const f of i.fires) f.light.dispose();
 }
 
-/* ---------------------------------------------------------------- cave paintings */
+/* ---------------------------------------------------------------- the painted wall of the cave */
 
-/** Ochre-and-charcoal paintings of what the tribe has lived through. */
-function paint(kind: Painting, rng: () => number): HTMLCanvasElement {
-  const cv = document.createElement('canvas');
-  cv.width = 512; cv.height = 384;
-  const c = cv.getContext('2d')!;
-  const ochre = '#9c3b22', dark = '#2a1a12', yellow = '#c98a2c';
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  const person = (x: number, y: number, s: number, col = dark, arms = 0) => {
-    c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 7 * s;
-    c.beginPath(); c.arc(x, y - 62 * s, 11 * s, 0, Math.PI * 2); c.fill();
-    c.beginPath();
-    c.moveTo(x, y - 50 * s); c.lineTo(x, y - 18 * s);
-    c.moveTo(x, y - 18 * s); c.lineTo(x - 13 * s, y + 10 * s);
-    c.moveTo(x, y - 18 * s); c.lineTo(x + 13 * s, y + 10 * s);
-    c.moveTo(x - 20 * s, y - 40 * s + arms * s); c.lineTo(x, y - 44 * s); c.lineTo(x + 20 * s, y - 40 * s - arms * s);
-    c.stroke();
-  };
-  const deer = (x: number, y: number, s: number) => {
-    c.fillStyle = ochre; c.strokeStyle = ochre; c.lineWidth = 6 * s;
-    c.beginPath(); c.ellipse(x, y, 48 * s, 20 * s, 0, 0, Math.PI * 2); c.fill();
-    c.beginPath();
-    for (const lx of [-34, -22, 24, 36]) { c.moveTo(x + lx * s, y + 12 * s); c.lineTo(x + lx * s, y + 46 * s); }
-    c.moveTo(x + 40 * s, y - 8 * s); c.lineTo(x + 58 * s, y - 38 * s);
-    c.moveTo(x + 58 * s, y - 38 * s); c.lineTo(x + 50 * s, y - 64 * s); c.moveTo(x + 58 * s, y - 38 * s); c.lineTo(x + 74 * s, y - 60 * s);
-    c.stroke();
-  };
-  c.globalAlpha = 0.88;
-  switch (kind) {
-    case 'hands':
-      for (let i = 0; i < 6; i++) {
-        const x = 70 + i * 75 + (rng() - 0.5) * 20, y = 140 + (rng() - 0.5) * 120;
-        c.fillStyle = i % 2 ? ochre : dark;
-        c.beginPath(); c.ellipse(x, y, 22, 28, 0, 0, Math.PI * 2); c.fill();
-        for (let f = 0; f < 5; f++) {
-          const a = -2.4 + f * 0.42;
-          c.beginPath(); c.ellipse(x + Math.cos(a) * 36, y + Math.sin(a) * 40, 6, 16, a + Math.PI / 2, 0, Math.PI * 2); c.fill();
-        }
-      }
-      break;
-    case 'fire':
-      for (const [col, w, h] of [[ochre, 90, 170], [yellow, 55, 120]] as [string, number, number][]) {
-        c.fillStyle = col;
-        c.beginPath(); c.moveTo(256 - w, 300); c.quadraticCurveTo(256 - w * 0.3, 300 - h * 0.6, 256, 300 - h); c.quadraticCurveTo(256 + w * 0.3, 300 - h * 0.6, 256 + w, 300); c.fill();
-      }
-      person(120, 300, 1.2, dark, 18); person(392, 300, 1.2, dark, -18);
-      break;
-    case 'hunt':
-      deer(330, 200, 1.4);
-      person(110, 290, 1.2); person(175, 300, 1.1);
-      c.strokeStyle = dark; c.lineWidth = 5;
-      c.beginPath(); c.moveTo(130, 230); c.lineTo(250, 190); c.stroke();
-      break;
-    case 'god':
-      c.fillStyle = yellow;
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        c.beginPath(); c.moveTo(256, 120); c.lineTo(256 + Math.cos(a) * 95, 120 + Math.sin(a) * 95); c.lineTo(256 + Math.cos(a + 0.18) * 95, 120 + Math.sin(a + 0.18) * 95); c.fill();
-      }
-      person(256, 310, 2.2, dark, 30);
-      for (const x of [80, 140, 372, 432]) person(x, 340, 0.8, ochre, -10);
-      break;
-    case 'huts':
-      for (const [x, s] of [[120, 1], [256, 1.3], [392, 1]] as [number, number][]) {
-        c.fillStyle = ochre;
-        c.beginPath(); c.moveTo(x - 70 * s, 320); c.lineTo(x, 320 - 170 * s); c.lineTo(x + 70 * s, 320); c.fill();
-        c.fillStyle = dark; c.fillRect(x - 14 * s, 320 - 50 * s, 28 * s, 50 * s);
-      }
-      break;
-    case 'fields':
-      c.strokeStyle = yellow; c.lineWidth = 5;
-      for (let i = 0; i < 14; i++) {
-        const x = 60 + i * 30 + (rng() - 0.5) * 8;
-        c.beginPath(); c.moveTo(x, 330); c.lineTo(x + 6, 200); c.stroke();
-        c.fillStyle = yellow; c.beginPath(); c.ellipse(x + 7, 188, 7, 18, 0.1, 0, Math.PI * 2); c.fill();
-      }
-      person(256, 330, 1.3, dark, 22);
-      c.fillStyle = ochre; c.beginPath(); c.arc(420, 80, 34, 0, Math.PI * 2); c.fill();
-      break;
-    case 'pots':
-      for (let i = 0; i < 4; i++) {
-        const x = 110 + i * 100, s = 0.9 + (i % 2) * 0.25;
-        c.fillStyle = i % 2 ? ochre : dark;
-        c.beginPath(); c.ellipse(x, 290 - 20 * s, 42 * s, 55 * s, 0, 0, Math.PI * 2); c.fill();
-        c.fillRect(x - 22 * s, 210 - 30 * s, 44 * s, 30 * s);
-      }
-      break;
-    case 'tablets':
-      for (let i = 0; i < 3; i++) {
-        const x = 70 + i * 135, y = 90 + (i % 2) * 30;
-        c.fillStyle = ochre; c.fillRect(x, y, 110, 150);
-        c.fillStyle = dark;
-        for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) {
-          if (rng() < 0.25) continue;
-          const wx = x + 14 + k * 24, wy = y + 18 + r * 26;
-          if (rng() < 0.3) { c.beginPath(); c.arc(wx + 6, wy + 6, 6, 0, Math.PI * 2); c.fill(); }
-          else { c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + 14, wy + 5); c.lineTo(wx, wy + 12); c.fill(); }
-        }
-      }
-      break;
-    case 'copper':
-      c.fillStyle = ochre;
-      c.beginPath(); c.ellipse(170, 300, 95, 110, 0, Math.PI, 0); c.fill();
-      c.fillStyle = yellow; c.beginPath(); c.arc(170, 280, 28, 0, Math.PI * 2); c.fill();
-      person(370, 320, 1.4, dark, 34);
-      c.fillStyle = yellow; c.fillRect(392, 180, 26, 14);
-      break;
-    case 'cloaks':
-      for (let i = 0; i < 4; i++) {
-        const x = 100 + i * 105;
-        c.fillStyle = ochre;
-        c.beginPath(); c.moveTo(x - 32, 320); c.lineTo(x, 175); c.lineTo(x + 32, 320); c.fill();
-        c.fillStyle = dark; c.beginPath(); c.arc(x, 160, 18, 0, Math.PI * 2); c.fill();
-      }
-      break;
+const WALL_RX = 6.6, WALL_RZ = 4.9, WALL_ARC = 0.8, WALL_H = 4.6;
+
+/** Hand prints are the ancestors'; everything else this tribe painted, the newest strongest. */
+const AGE: Partial<Record<Painting, number>> = { hands: 0.6 };
+
+/**
+ * A curved, lumpy face of rock across the back of the cave, bowing in toward the top like the start of the roof, with
+ * the frieze (rockart.ts) on it. Its edges run into the boulders of the walls.
+ */
+function paintedWall(paintings: Painting[], rng: () => number): THREE.Mesh {
+  const geo = new THREE.PlaneGeometry(1, 1, 120, 28);
+  const p = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5;                     // 0..1 across, 0..1 up
+    const a = (u - 0.5) * 2 * WALL_ARC;
+    const lump = Math.sin(u * 37 + v * 5) * 0.07 + Math.sin(u * 13 - v * 9) * 0.12 + Math.sin(u * 71 + v * 23) * 0.025;
+    const lean = v * v * 1.6;                                           // curves in overhead, into the roof
+    const r = 1 - (lump + lean - Math.sin(Math.PI * u) * 0.0) / WALL_RZ;
+    p.setXYZ(i, Math.sin(a) * WALL_RX * r, -0.3 + v * WALL_H, -Math.cos(a) * WALL_RZ * r);
   }
-  return cv;
+  geo.computeVertexNormals();
+  const tex = new THREE.CanvasTexture(frieze(paintings.slice(0, 7), rng, (k) => AGE[k] ?? 0.1));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  m.receiveShadow = true;
+  return m;
 }

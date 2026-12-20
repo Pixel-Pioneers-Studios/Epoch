@@ -32,6 +32,10 @@ The prompts and the goals call it "${name}", never anything else.`,
     const inside = await t.page((pt) => { const G = pt.G; G.enter('cave'); pt.step(2); return { kind: G.interior?.kind, spots: G.interior?.spots.map((s) => s.id) }; });
     t.check('inside, there is a way out, furs to rest on and paintings', ['exit', 'rest', 'paintings'].every((s) => inside.spots?.includes(s)), inside);
     await t.shot('inside', `Inside the ${name}, game camera`);
+    if (name === 'cave') {
+      await t.page((pt) => { const G = pt.G, s = G.interior.spots.find((x) => x.id === 'paintings'); pt.teleport(s.pos.x, s.pos.z + 0.6, Math.PI); pt.step(1); });
+      await t.shot('paintings', 'At the painted wall, game camera: the story should be painted on the rock itself, not on a board');
+    }
     await t.page((pt) => { const G = pt.G; const r = G.interior.spots.find((s) => s.id === 'rest'); pt.teleport(r.pos.x, r.pos.z + 0.5, Math.PI); pt.step(1); });
     await t.shot('inside-rest', 'By the furs, game camera');
     // Back to the way out (from the furs it may be behind the hearth), and out.
