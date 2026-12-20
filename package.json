@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "playtest": "node tools/playtest/run.mjs"
+    "playtest": "node tools/playtest/run.mjs",
+    "dialogue": "node tools/dialogue/draft.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

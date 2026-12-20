@@ -30,6 +30,7 @@ import { Sky, skyU } from './sky';
 import { lakeLight } from './water';
 import { Post } from './post';
 import { TalkCam, Shot } from './talk';
+import { TRIBE_LINES } from './tribelines';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { TRUST_SIGNS, MIGHT_COMMAND, HOUSE } from './city4';
 import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
@@ -3226,6 +3227,14 @@ export class Game {
 
   /* ---------------------------------------------------------- dialogue */
 
+  /** The first thing one of the first tribe says to you, if they have something of their own for it. */
+  private greeting(n: Npc): string | null {
+    if (this.epoch !== 1 || this.path === 'ascendant' || this.everLit || this.isNight() || n.task === 'watch' || this.npcs[this.bitten] === n) return null;
+    const own = TRIBE_LINES[n.name];
+    const a = [...(own?.stranger ?? []), ...(this.dressed === 'coat' ? own?.shining ?? [] : [])];
+    return a.length ? (n.lastLine = a[Math.floor(Math.random() * a.length)]) : null;
+  }
+
   private line(n: Npc): string {
     const asc = this.path === 'ascendant';
     // Never the same line twice running from the same person.
@@ -3238,20 +3247,23 @@ export class Game {
     if (this.epoch === 3) return this.line3(n, pick);
     if (this.epoch === 2) return this.line2(n, pick);
     if (this.npcs[this.bitten] === n) return this.fireLit ? pick(['"The arm still hurts. But it is my arm, and it is warm."', `${n.name} holds the bitten arm out to the fire and grins at you.`]) : pick(['"Cold… so cold. It is not the bite. It is the cold."', `${n.name} is shaking too hard to speak.`]);
+    const own = TRIBE_LINES[n.name] ?? {};
+    // The herd is going past: that is what there is to talk about, though not twice running.
+    if (own.herd && !this.isNight() && n.lastLine !== own.herd[0] && this.days.herd.some((b) => b.pos.distanceTo(n.pos) < 70)) return pick(own.herd);
     if (n.role === 'builder') return pick(['"Wind cannot find us inside. I build more."', `${n.name} is lashing poles together, tongue between their teeth.`]);
     if (n.role === 'hideworker') return pick(['"Bring skins. I make them warm."', `${n.name} is chewing a strip of hide soft.`]);
-    if (this.food < 15) return pick(['"Belly empty… the children cry."', `${n.name} looks thin and tired.`]);
+    if (this.food < 15) return pick(['"Belly empty… the children cry."', `${n.name} looks thin and tired.`, ...(this.has('hunter') ? [] : own.hungry ?? [])]);
     if (n.role === 'firekeeper') return pick(['"Fire is hungry. I feed it sticks. It does not die."', '"Fire is mine to keep now. Night does not frighten us."']);
     if (n.role === 'hunter') return pick(['"Sharp stick! The deer will fall."', '"I go where the deer eat. I wait. I strike."']);
-    if (this.isNight() && !this.fireLit) return pick(['"Cold… dark… the wolves are near."', here.shelter.kind === 'cave' ? '"Night is long. We stay in the cave."' : '"Night is long. We stay inside."']);
+    if (this.isNight() && !this.fireLit) return pick(['"Cold… dark… the wolves are near."', here.shelter.kind === 'cave' ? '"Night is long. We stay in the cave."' : '"Night is long. We stay inside."', ...(own.night ?? [])]);
     if (this.everLit) {
       return asc
         ? pick(['They touch the ground before you. "Sky-one gave us the hot light."', '"Fire-Giver… what do you ask of us?"'])
-        : pick(['"Stranger makes the hot light! Show us. Show us!"', `${n.name} holds their hands toward the warmth and grins at you.`]);
+        : pick(['"Stranger makes the hot light! Show us. Show us!"', `${n.name} holds their hands toward the warmth and grins at you.`, ...(this.fireLit ? own.firelit ?? [] : [])]);
     }
     if (this.met && !asc) {
       // They know you now, and there is no fire yet: each has their own worry, and every one of them points at what is missing.
-      const own: string[][] = [
+      const worries: string[][] = [
         ['"The black one walks round the cave at night. I hear it breathe."', '"Stones in a ring. Old ones made it. Nobody remembers why."'],
         ['"Dry grass by the water, the long yellow kind. It cracks when you bend it."', '"You stood in front of the wolf. Nobody does that."'],
         ['"The grey stones by the rocks to the west bite your fingers. Sharp. They spit when you hit them together."', '"Sticks under the trees. Always sticks. What do you want with them?"'],
@@ -3260,7 +3272,11 @@ export class Game {
         ['"The wolf does not fear us. It fears nothing. Maybe nothing."', '"You came from over the ridge. Is it warm there?"'],
       ];
       const i = this.npcs.indexOf(n);
-      return pick(own[((i % own.length) + own.length) % own.length]);
+      const wolf = this.done.has('hunted1') && !this.done.has('blackdead');
+      return pick([
+        ...worries[((i % worries.length) + worries.length) % worries.length],
+        ...(own.curious ?? []), ...(this.dressed === 'hide' ? own.bare ?? [] : []), ...(wolf ? own.wolf ?? [] : []),
+      ]);
     }
     const coat = this.dressed === 'coat';
     return asc
@@ -3328,7 +3344,8 @@ export class Game {
     this.dialogueNpc = n;
     this.bowed = false;
     if (n.task === 'wander') { n.target = null; n.wait = 999; }
-    if (!n.talked) {
+    const first = !n.talked;
+    if (first) {
       n.talked = true;
       this.met = true;
       // What you wear when they first meet you is what they tell each other about you.
@@ -3336,7 +3353,7 @@ export class Game {
       else { this.trust = Math.min(100, this.trust + 2); this.addAwe(4); }
     }
     if (!this.contacted) { this.contacted = true; this.firstContact(n, theyCame); return; }
-    this.renderDialogue(n, opener ?? this.line(n));
+    this.renderDialogue(n, opener ?? (first ? this.greeting(n) : null) ?? this.line(n));
   }
 
   /** The first person you meet in each epoch: how do you present yourself? */

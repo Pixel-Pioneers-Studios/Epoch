@@ -8,6 +8,9 @@ What changed in Epoch, newest first.
 - **An opening scene.** You leap out of the gate onto the slope with your pack on your back. Once you are on your feet you
   shrug it off one shoulder, crouch, and set it on the grass beside you, then look out toward the valley. Then you have
   control and can open the pack to choose what to take, as before. Enter or Esc skips the scene.
+- **The first tribe has more to say, each in their own way.** Seventeen new lines, said only when they are true: what they
+  make of your shining coat the first time you talk (only if you wear it), the herd while it walks past, the dark
+  before there is fire, the black wolf while it lives, the first fire while it burns.
 
 ### Fixed
 - **The cave paintings are painted on the rock.** They were pictures on pale boards standing in the cave. Now the back
