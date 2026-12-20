@@ -5,6 +5,9 @@ What changed in Epoch, newest first.
 ## 2026-12-19
 
 ### Fixed
+- **Wolves look like wolves, not greyhounds.** A deep chest down to the elbows, a heavy ruff that hides the neck,
+  the head carried forward at the height of the back, angled hind legs, thick furred legs and big paws, a bushy tail,
+  and a grizzled grey coat with a dark saddle, tawny legs and a pale mask.
 - **You can see into the cave.** Its mouth was a flat black cut-out. Now the rock walls and an earth floor catch the
   daylight at the opening and go dark further in, and a talk in front of it has the cave behind the faces, not a void.
 - **Hands in red ochre on the boulders by the cave,** in clusters either side of the way in, where the light reaches. The old print was a red sticker floating
