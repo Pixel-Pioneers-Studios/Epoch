@@ -138,8 +138,10 @@ export class UI {
     // A new age: everything is shown for a while, so you know what there is.
     if (this.era !== era) {
       this.era = era;
-      this.stats.forEach((s) => (s.until = performance.now() + 14000));
-      this.newAge = performance.now() + 14000;
+      // Not at the very start of the story: you have just landed, and nothing on those bars means anything yet.
+      const flood = !document.body.classList.contains('calm');
+      if (flood) this.stats.forEach((s) => (s.until = performance.now() + 14000));
+      this.newAge = flood ? performance.now() + 14000 : 0;
       this.light('objectives', 20);
       this.light('help', 60);
     }

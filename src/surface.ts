@@ -51,7 +51,7 @@ const SPECS: Record<Exclude<Kind, 'scenery' | 'ground' | 'body' | 'leaves'>, Spe
 
 /** What each part of a body is made of, by the name of its material. */
 export const SKINS: Record<string, Exclude<Kind, 'scenery' | 'ground' | 'body' | 'leaves'>> = {
-  skin: 'skin', hair: 'hair', fur: 'fur', cloak: 'hide', coat: 'cloth', pants: 'cloth', boot: 'hide', pack: 'cloth',
+  skin: 'skin', hair: 'hair', fur: 'fur', cloak: 'fur', coat: 'cloth', pants: 'cloth', boot: 'hide', pack: 'cloth',
   deer: 'pelt', wolf: 'pelt', cat: 'pelt', mammoth: 'fur', antler: 'bone', tusk: 'bone', fang: 'bone', eye: 'eye', deyes: 'eye',
 };
 /** The parts a person can be made of, in the order the `part` attribute counts them. */

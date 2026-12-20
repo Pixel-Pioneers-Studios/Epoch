@@ -73,7 +73,7 @@ export class Menu {
     this.use(game);
     addEventListener('keydown', (e) => this.onKey(e));
     // Leaving the page counts as a save point.
-    addEventListener('pagehide', () => { if (!this.game.skipExitSave) this.game.autosave(false, true); });
+    addEventListener('pagehide', () => { if (!this.game.skipExitSave) this.game.autosave(false, true, true); });
     $('pause-resume').onclick = () => this.closePause();
     $('pause-save').onclick = () => this.slots('save');
     $('pause-load').onclick = () => this.slots('load');

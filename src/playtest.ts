@@ -69,6 +69,8 @@ export class Playtest {
   private prevPos = new Map<THREE.Object3D, { p: THREE.Vector3; vis: boolean }>();
   private prevBones = new Map<THREE.Bone, THREE.Quaternion>();
   private prevTurn = new Map<THREE.Bone, number>();
+  /** The game's mode last frame: going from play into an epoch's ending is a camera cut (see `check`). */
+  private lastMode = '';
   /** Gallery rigs built by `gallery()` (not part of the game). */
   private extra: { name: string; root: THREE.Object3D; anim: (t: number, dt: number) => void }[] = [];
 
@@ -251,7 +253,10 @@ export class Playtest {
   private check(): void {
     const G = this.G;
     // Behind a fade (into the cave, out of a hut) the world is swapped wholesale on purpose: nobody sees it.
-    if (G.busy) { this.prevPos.clear(); this.prevBones.clear(); this.prevTurn.clear(); return; }
+    // So is the cut into an epoch's ending: the people are gathered closer behind it on purpose (finale.ts, gather).
+    const cut = G.mode !== this.lastMode;
+    this.lastMode = G.mode;
+    if (G.busy || cut) { this.prevPos.clear(); this.prevBones.clear(); this.prevTurn.clear(); return; }
     const outdoor: THREE.Object3D = G.outdoor;
     const _p = new THREE.Vector3(), _q = new THREE.Quaternion();
     for (const l of G.birds.lost()) this.issue('bird', l.split(':')[0], l);
@@ -558,10 +563,10 @@ export class Playtest {
 
   /**
    * Stand every animal model in a row in good light near the player, each driven through one gait or pose, so their
-   * models and animation can be judged up close. Kinds: deer, wolf, cat, mammoth, calf. Poses: walk, run, idle,
+   * models and animation can be judged up close. Kinds: deer, wolf, blackwolf (the one that hunts in Epoch I), cat, mammoth, calf. Poses: walk, run, idle,
    * stalk, lunge, eat, dead. Returns the subject names ('gallery:wolf:run', ...) to point shots at.
    */
-  gallery(items: { kind: 'deer' | 'wolf' | 'cat' | 'mammoth' | 'calf'; pose: string }[]): string[] {
+  gallery(items: { kind: 'deer' | 'wolf' | 'blackwolf' | 'cat' | 'mammoth' | 'calf'; pose: string }[]): string[] {
     const G = this.G;
     const rng = (() => { let s = 9; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const base = G.ppos.clone();
@@ -577,8 +582,8 @@ export class Playtest {
         const r = M.makeDeer(rng);
         root = r.root;
         anim = (t, dt) => M.animateDeer(r, t * (it.pose === 'run' ? 9 : 4), moving, it.pose === 'run' ? 1 : 0, dt);
-      } else if (it.kind === 'wolf' || it.kind === 'cat') {
-        const r = M.makePredator(rng, it.kind);
+      } else if (it.kind === 'wolf' || it.kind === 'blackwolf' || it.kind === 'cat') {
+        const r = M.makePredator(rng, it.kind === 'cat' ? 'cat' : 'wolf', it.kind === 'blackwolf');
         root = r.root;
         const g = it.pose === 'run' ? 1 : 0;
         const pose: M.PredatorPose = { crouch: it.pose === 'stalk' ? 1 : 0, lunge: it.pose === 'lunge' ? 1 : 0, eat: it.pose === 'eat', dead: it.pose === 'dead' ? 1 : 0, snarl: it.pose === 'lunge' ? 1 : 0 };

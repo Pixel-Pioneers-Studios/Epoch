@@ -767,15 +767,24 @@ def build_tribe(f, you=False):
     paint(fw, lambda co, n: tuple(Vector((1, 1, 1)) * ((0.62 if co.z > 0.012 else 0.4) * (1 + 0.3 * noise.noise(co * 30)))))
     set_mat(fw, fur_mat)
 
-    # cloak (hidden until the hide-worker teaches cloaks)
-    S = Sdf(0.036)
+    # cloak (hidden until the hide-worker teaches cloaks): a whole pelt over the shoulders, lying on them and then
+    # hanging straight from the shoulder blades to the top of the thigh, clear of the small of the back (not a shell
+    # grown round the body, which read as a turtle's back).
+    S = Sdf(0.020)
     torso(S, f)
     arms(S, f, hands=False)
-    S.ell((0, 0.04, 1.2), (0.2, 0.14, 0.25), k=0.05)
-    cloak = S.build("cloak", res=0.010)
-    cut(cloak, (0, 0, 1.06), (0, 0, -1), ragged=0.03, freq=10, seed=11)
+    def drop(x, y, z):
+        t = np.clip((1.36 - z) / 0.56, 0, 1)
+        yc = 0.115 + 0.075 * t + (0.006 + 0.016 * t) * np.sin(x * 24 + 1.3)                                         # a slow outward lean, and folds deepening downward
+        hw = (0.15 + 0.035 * np.sqrt(t)) * (1 - 0.12 * t)                                                             # from inside the shoulders, not out past them
+        d = [np.abs(x) - hw, np.abs(y - yc) - 0.007, np.maximum(z - 1.38, 0.80 - z)]
+        out = np.sqrt(sum(np.maximum(c, 0) ** 2 for c in d))
+        return out + np.minimum(np.maximum(np.maximum(d[0], d[1]), d[2]), 0) - 0.004
+    S.add(drop, (-0.25, 0.05, 0.76), (0.25, 0.25, 1.48), k=0.05)
+    cloak = S.build("cloak", res=0.008)
+    cut(cloak, (0, 0, 0.84), (0, 0, -1), ragged=0.03, freq=8, seed=11)
     for s in (-1, 1):
-        cut(cloak, (s * 0.255, 0, 1.2), (s * 1, 0, -0.9), ragged=0.015, freq=20, radius=0.3)
+        cut(cloak, (s * 0.255, 0, 1.2), (s * 1, 0, -0.9), ragged=0.02, freq=16, radius=0.3)
     cut(cloak, (0, -0.06, 1.2), (0, -1, -0.15), ragged=0.0)
     S = Sdf()
     rnd = random.Random(12)
@@ -789,8 +798,11 @@ def build_tribe(f, you=False):
     displace(collar, 0.005, 60, seed=12)
     cloak = join([cloak, collar], "cloak")
     displace(cloak, 0.006, 16, seed=10)
-    slim(cloak, 3600)
+    slim(cloak, 4200)
     smooth(cloak)
+    ft = fringe(cloak, count=160, length=0.03, seed=13)                                                               # fur along the cut edges
+    if ft:
+        cloak = join([cloak, ft], "cloak")
     paint(cloak, lambda co, n: tuple(Vector((1, 1, 1)) * ((0.65 if co.z > 1.51 else 1.0) * (0.85 + 0.25 * noise.noise(co * 12)))))
     set_mat(cloak, material("cloak", srgb(0x8a6a48)))
 
@@ -819,7 +831,7 @@ def build_tribe(f, you=False):
     cloak.hide_render = True
     shots(tag, arm)
     cloak.hide_render = False
-    preview(tag + "_cloak", center=(0, 0, 1.2), dist=4.0, angles=(30,))
+    preview(tag + "_cloak", center=(0, 0, 1.2), dist=4.0, angles=(30, 160, 250))
     light_parts()
     export(os.path.join(OUT, f"{tag}.glb"))
 

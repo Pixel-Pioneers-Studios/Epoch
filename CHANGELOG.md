@@ -2,9 +2,59 @@
 
 What changed in Epoch, newest first.
 
+## 2026-12-19
+
+### Fixed
+- **You can see into the cave.** Its mouth was a flat black cut-out. Now the rock walls and an earth floor catch the
+  daylight at the opening and go dark further in, and a talk in front of it has the cave behind the faces, not a void.
+- **Hands in red ochre on the boulders by the cave,** in clusters either side of the way in, where the light reaches. The old print was a red sticker floating
+  in the opening, and you could not see it.
+- **The black wolf is charcoal, not a hole in the picture.** It takes the sun and the dusk light.
+- **Mist is mist.** On a mist morning you see about 40 m, not 300: the next stand of trees is a grey shape, and sky,
+  cloud and the far hills are one grey (the mountains used to stand out against the sky behind the fog). The black
+  wolf that comes to watch you in it stands where you can see it, and never in the camp, where the tribe would carry
+  on as if it were not there.
+- **Nobody walks through a conversation.** Others keep out of the picture between the camera and whoever you are
+  talking to: they go round, stop short, or step aside if they were standing in it. Beside or behind the speaker is
+  still theirs.
+- **E talks to the one you are looking at** when two stand close, not the one a step nearer, and you can still talk to
+  anyone in reach without looking straight at them.
+- **They come for you when you fall.** Struck down in sight of the tribe, the nearest one or two shout and run to
+  you, one crouches at your side while the other stands back, and whoever crouched is still beside you when you wake,
+  then goes back to their day. Trees
+  no longer hide your body from the camera above.
+- **The cloak hangs like a pelt.** It was a smooth plate standing off the back like a shell. Now it lies on the
+  shoulders and hangs from them to the top of the thigh, with a ragged hem and fur along its edges, fur side out like
+  the rest of their clothes. Same for the tribe's cloaks.
+- **Names sit just over heads,** following them down when someone crouches or kneels, not 70 cm above.
+- **Ka only "edges toward you with a stick held out" when holding one.** Empty-handed, their hands are half raised.
+- No sliver of sky at the top of the cave mouth.
+
 ## 2026-12-18
 
 ### Fixed
+- **Dying no longer sends you back to the gate.** "Wake by the fire" gets you up again on the spot, nothing undone: beside
+  the last fire you lit or stood by, or without one at the mouth of the tribe's shelter (they dragged you there), or,
+  if you have not met them, where you fell. Half health, and whatever killed you backs off. The body buckles at the
+  knees before it falls, and the HUD is gone under the death screen.
+- **The gate scene is filmed from above the grass.** The camera sat inside the hill for the first four seconds.
+- **A quieter first minute.** Shorter opening text (about 80 words instead of 143), no Awe/Divergence/Progress bars
+  and only the six keys you need until you have met the tribe (Tab shows everything), nothing of the HUD behind the
+  title or the gate, and no second ✓ toast for a goal the mission panel already strikes through.
+- **E talks to the person you are looking at,** not whoever is nearest, and a fire pit you cannot build yet no longer
+  gets in the way. People you walk up to stop and turn to you instead of strolling off.
+- **They talk like people who know you.** Once you have met them, each has their own worry before the fire, and every
+  one of them points at what is missing. Nobody says the same thing twice running.
+- **The words match what you see.** Guards hold sticks out at you (not "stones raised" with sticks at their sides),
+  hunters carry spears or sharpened sticks, and nobody "grips a rock" with empty hands.
+- **Loading a save no longer breaks the opening.** Saved after being spotted, the tribe comes back out instead of
+  hiding in the cave for good; saved before the black wolf's first hunt, it plays again instead of never happening.
+- **Closing the tab mid-conversation keeps your progress.**
+- The black wolf no longer drags someone out of the cave when you have never met them and are far away; from a
+  distance you hear a scream, not "Hit it."
+- The first day lasts twice as long: night fell two minutes after landing.
+- A lunging wolf no longer passes through you.
+- Names no longer show through trees.
 - **Arms on the run look like running, not flailing.** They swing from the shoulder about 35° ahead and 30° behind
   (was 60° and 52°), the elbow held near a right angle, the hand coming up to the chest instead of the chin. Same for
   everyone who runs.
@@ -12,6 +62,11 @@ What changed in Epoch, newest first.
 ## 2026-12-17
 
 ### Fixed
+- **A shorter stop when the next land takes over** at the bend in the canyon: 70 to 100 ms instead of 125 to 165 (the
+  coast, about 180 instead of 220). The new land is drawn once instead of twice, and its grass grows in over a few
+  frames, since there is none in the canyon to see.
+- **No pale ragged line along the foot of the canyon walls.** It was a thin strip of sunlight leaking under the wall in
+  shade.
 - **No more canyons to nowhere.** Each land only has the canyons it really uses: no way in to the first land (you came
   through time), and no way on from the coast (it is the end of the world; the mountains to the north are unbroken). A
   canyon nobody is using is blocked by a rockfall a little way in. The way on is cleared after the years pass. Once you

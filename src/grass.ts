@@ -73,6 +73,9 @@ export class Grass {
   /** The ground has changed colour (Epoch IV's drought): replant every tile to match. */
   recolour(): void { for (const l of this.layers) l.recolour(); }
   update(dt: number, camera: THREE.Camera): void { for (const l of this.layers) l.update(dt, camera); }
+  /** Grow in a few tiles a frame from the start, nearest first, instead of all at once: for when nothing is hiding it
+   * but there is no grass near enough to see it come (walking in through a canyon). */
+  gently(): void { for (const l of this.layers) l.gently(); }
   get groups(): THREE.Object3D[] { return this.layers.map((l) => l.group); }
 }
 
@@ -140,6 +143,10 @@ class Layer {
     this.mat.customProgramCacheKey = () => `grass${spec.far}`;
   }
 
+  /** Growing in a few tiles a frame until it has caught up (Grass.gently). */
+  private gentle = false;
+  gently(): void { this.gentle = true; }
+
   /** Mark the tiles touching a circle to be rebuilt (something was built there). */
   invalidate(x: number, z: number, r: number): void {
     const TILE = this.spec.tile;
@@ -186,7 +193,8 @@ class Layer {
     // Nearest first. The first time (or after a jump, like a load) build them all: the screen is fading anyway.
     need.sort((a, b) => Math.hypot((a.cx + 0.5) * TILE - camera.position.x, (a.cz + 0.5) * TILE - camera.position.z)
       - Math.hypot((b.cx + 0.5) * TILE - camera.position.x, (b.cz + 0.5) * TILE - camera.position.z));
-    const n = this.primed && need.length < want.size / 2 ? PER_FRAME : need.length;
+    const n = this.gentle || (this.primed && need.length < want.size / 2) ? PER_FRAME : need.length;
+    if (!need.length) this.gentle = false;
     for (let i = 0; i < Math.min(n, need.length); i++) this.build(need[i]);
     this.primed = true;
   }

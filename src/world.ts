@@ -6,6 +6,7 @@ import { Statics } from './statics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { leafy } from './foliage';
 import { surface } from './surface';
+import { air } from './air';
 import { Lake } from './water';
 import { Nav } from './nav';
 
@@ -98,6 +99,19 @@ function treeKind(roll: number): TreeKind {
 }
 const TREES = /^(pine|broad|palm|cypress|olive)/;
 const WET = (x: number, z: number, m: number) => inRiver(x, z, m);
+
+/** How the passes' rock faces are drawn into the sun's shadow map: moved 35 cm toward the sun (World.buildPass). Shared. */
+let passDepth: THREE.MeshDepthMaterial | null = null;
+function passCaster(): THREE.MeshDepthMaterial {
+  if (passDepth) return passDepth;
+  const caster = passDepth = new THREE.MeshDepthMaterial();
+  caster.onBeforeCompile = (sh) => {
+    sh.uniforms.uSunDir = air.uSunDir;
+    sh.vertexShader = 'uniform vec3 uSunDir;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += uSunDir * 0.35;');
+  };
+  caster.customProgramCacheKey = () => 'pass-caster';
+  return caster;
+}
 
 export class World {
   colliders: Collider[] = [];
@@ -351,11 +365,16 @@ export class World {
    */
   private buildPass(way: PassWay): void {
     const mat = surface(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'ground');
+    // Shadows. The light's bias left a thin sunlit strip on the floor along the foot of the wall in shade, a pale ragged lip.
+    // So only the side of a face turned from the sun casts (every face is wound to front the slot), a hand nearer
+    // the sun than it is: that covers the strip, and the wall in sun cannot shade itself for it.
+    mat.shadowSide = THREE.BackSide;
+    const caster = passCaster();
     const H = 30, L = PASS.L, cut = 2.5;
     // Full height inside; low at the open mouth, where the ground's walls take over.
     const tall = (s: number) => H * (way === 'out' ? smoothstep(-2, 14, s) : smoothstep(L + 2, L - 14, s));
     const [s0, s1] = way === 'out' ? [0, L - cut] : [cut, L];
-    const face = (cols: number, rows: number, at: (i: number, j: number, o: THREE.Vector3) => number) => {
+    const face = (cols: number, rows: number, at: (i: number, j: number, o: THREE.Vector3) => number, flip: boolean) => {
       const pos = new Float32Array(cols * rows * 3), col = new Float32Array(cols * rows * 3), kind = new Float32Array(cols * rows * 3);
       const o = new THREE.Vector3(), c = new THREE.Color();
       for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < cols; i++, k += 3) {
@@ -368,7 +387,8 @@ export class World {
       const index: number[] = [];
       for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
         const a = j * cols + i;
-        index.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
+        if (flip) index.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+        else index.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols);
       }
       const geo = new THREE.BufferGeometry();
       geo.setIndex(index);
@@ -378,6 +398,7 @@ export class World {
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = m.receiveShadow = true;
+      m.customDepthMaterial = caster;
       this.scene.add(m);
     };
     /** How far the rock stands out of the wall at (u along, v up): ledges, bulges, a few deep cracks. Never into the slot. */
@@ -394,7 +415,7 @@ export class World {
         const q = passPoint(way, s, lat);
         o.set(q.x, passFloor({ way, s, lat: 0 }) + v - 0.3, q.z);
         return b.n;
-      });
+      }, side > 0); // along s, then up: that fronts +x, away from the slot on the east side
     }
     // The shut end, across the slot.
     const end = way === 'out' ? L - cut : cut, dir = way === 'out' ? 1 : -1, w = PASS.half + 2, across = Math.ceil((2 * w) / 0.5) + 1;
@@ -404,7 +425,7 @@ export class World {
       const q = passPoint(way, s, lat);
       o.set(q.x, passFloor({ way, s: end, lat: 0 }) + v - 0.3, q.z);
       return b.n;
-    });
+    }, way === 'in'); // across, then up: that fronts +z, toward the slot only in the way on
   }
 
   private paintGround(): void { for (const _ of this.paintSteps()) { /* all at once */ } }
@@ -435,8 +456,9 @@ export class World {
   private buildShelter(): void {
     const sh = here.shelter, c = this.cavePos;
     if (sh.kind === 'cave') {
-      const cave = M.makeCave(this.rng);
-      this.place(cave, c.x, c.z - 1.2, 0.3, true);
+      const mx = c.x, mz = c.z - 1.2, base = heightAt(mx, mz) - 0.3;
+      const cave = M.makeCave(this.rng, (x, z) => heightAt(mx + x, mz + z) - base);
+      this.place(cave, mx, mz, 0.3, true);
       for (let i = -3; i <= 3; i++) this.addCollider({ x: i * 1.3, z: c.z - 2, r: 1.2 });
       return;
     }
@@ -760,6 +782,7 @@ export class World {
         const merged = mergeGeometries(list);
         let from = 0, ix = 0;
         const parts = list.map((g): Wild => { const n = g.attributes.position.count, nx = g.index!.count, [x, z] = g.userData.at as [number, number], { kind, mat: at, col } = g.userData; from += n; ix += nx; return { x, z, from: from - n, n, ix: ix - nx, nx, kind, mat: at, col }; });
+        merged.computeBoundingSphere(); // here, a tile at a time, not all at once on the land's first frame (nearWilds)
         this.wilds.push({ geo: merged, parts });
         list.forEach((g) => g.dispose());
         const m = new THREE.Mesh(merged, mt);

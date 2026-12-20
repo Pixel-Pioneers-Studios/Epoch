@@ -23,10 +23,11 @@ given has come with you.`,
     const names = { 2: 'hills', 3: 'rivers', 4: 'coast' };
     for (const e of [2, 3, 4]) {
       const before = await t.page((pt) => {
-        const G = pt.G; G.foes.clear(); G.endEpoch(); pt.step(2);
+        // As a player sees it: the ending is acted out, then the summary comes up over it, and only then can you go on.
+        const G = pt.G; G.foes.clear(); G.endEpoch(); pt.until(() => G.finale?.shown, 40); pt.step(1);
         return { mode: G.mode, taught: G.npcs.filter((n) => n.role).map((n) => n.role), edge: G.edge, trust: Math.round(G.trust) };
       });
-      await t.grab(`summary-${e}`, `The end of epoch ${e - 1}`);
+      await t.shot(`summary-${e}`, `The end of epoch ${e - 1}: the summary over its acted-out ending`);
       const leave = await t.page((pt) => {
         window.__old = pt.G; window.landState = '';
         pt.G.nextEpoch(); pt.step(1.5);

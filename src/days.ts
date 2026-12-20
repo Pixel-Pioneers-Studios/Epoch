@@ -159,7 +159,7 @@ export class Days {
       n.phase = 1;
       this.cry(n);
       g.sound.play('growl', { at: p.pos, vol: 1, carry: 18 });
-      g.ui.toast(`<b>A scream, down the slope.</b> Someone is backing away with a stick held out in front, and <b>a black wolf</b> is coming for them. <b>Click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside. A stick off the ground hits harder than a fist.`, 'now');
+      g.ui.toast(`<b>A scream, down the slope.</b> A black wolf has someone cornered. <b>Click</b> strike, <b>hold</b> heavy blow, <b>Space</b> spring aside.`, 'now');
       return;
     }
     if (this.hunt === 'attack') {
@@ -172,7 +172,7 @@ export class Days {
         g.packBiteT = 0.9;
         g.sound.play('snarl', { at: p.pos, vol: 1, carry: 10 });
       } else if (this.onYou && yd > 17) this.onYou = false;
-      // Nobody came. The rest of them do, at last, with stones.
+      // Nobody came. The rest of them do, at last, with sticks.
       if (this.bites && this.t > ALONE + 13 && !this.help.length) this.rescue(n.pos);
       if (this.help.some((h) => h.pos.distanceTo(p.pos) < 5)) { p.state = 'flee'; p.target = null; }
       return;
@@ -197,8 +197,14 @@ export class Days {
     return true;
   }
 
-  private driven(dead: boolean): void {
-    const g = this.g, n = this.victim!, yours = !this.help.length;
+  /** You died: if it was over the black wolf on the slope, the others came and drove it off without you. */
+  fell(): void {
+    if (this.hunt !== 'attack' || !this.victim) return;
+    this.driven(false, true);
+  }
+
+  private driven(dead: boolean, rescued = false): void {
+    const g = this.g, n = this.victim!, yours = !rescued && !this.help.length;
     g.done.add('hunted1');
     this.hunt = 'after';
     this.t = 0;
@@ -208,7 +214,7 @@ export class Days {
     n.phase = 2;
     if (dead) g.done.add('blackdead');
     if (!yours) {
-      g.ui.toast(`Two of them come running up the slope, shouting, with stones in their fists. The black wolf lets go and trots off into the trees. <b>${n.name}</b> is hurt, and they help them home. They saw you standing there.`, 'big');
+      g.ui.toast(`Two of them come running up the slope, shouting. The black wolf slinks off into the trees. They help <b>${n.name}</b> home. They saw you.`, 'big');
       g.trust = Math.max(0, g.trust - 5);
       this.home();
     }
@@ -276,6 +282,8 @@ export class Days {
   private maybeSnatch(): void {
     const g = this.g, p = this.wolf;
     if (g.everLit || g.fireLit || !g.isNight() || g.phase < 0.79 || g.phase > 0.9 || g.interior || g.busy || g.talking() || this.busy()) return;
+    // Only once they are your people, and while you are near enough to hear it: a story beat played to nobody is lost.
+    if (!g.met || g.ppos.distanceTo(g.world.cavePos) > 70) return;
     const night = this.nightOf();
     if (this.snatchNight === night || g.done.has('blackdead') || (g.done.has('snatched') && night % 2 === 0)) return;
     if ((p.state !== 'roam' && p.state !== 'stalk' && p.state !== 'recover') || p.beaten || p.wind > 0 || p.pos.distanceTo(g.ppos) < 4) return;
@@ -311,7 +319,9 @@ export class Days {
       n.pos.set(c.x, 0, c.z - 1);
       n.rig.root.visible = true;
       this.cry(n);
-      g.ui.toast(`<b>The black wolf has ${n.name}.</b> It is dragging them out of the cave by the arm. <b>Hit it.</b>`, 'now');
+      g.ui.toast(g.ppos.distanceTo(c) < 25
+        ? `<b>The black wolf has ${n.name}.</b> It is dragging them out of the cave by the arm. <b>Hit it.</b>`
+        : `<b>A scream from the cave.</b> The black wolf is dragging someone out into the dark.`, 'now');
       return;
     }
     if (this.t % 2.6 < dt) this.cry(n, 0.9);
@@ -333,7 +343,7 @@ export class Days {
       if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 12);
       g.met = g.seen = true;
       g.ui.toast(`It lets go. <b>${n.name}</b> crawls back toward the cave, and faces look out of the dark at you. <b>(+12 Trust)</b> It will come again. The only thing it has never walked into is a fire.`, 'big');
-    } else g.ui.toast(`They come out together, screaming, with stones, and the wolf lets go. <b>${n.name}</b> is alive. Tonight. <i>It has never walked into a fire.</i>`, 'big');
+    } else g.ui.toast(`They come out together, screaming, waving sticks, and the wolf lets go. <b>${n.name}</b> is alive. Tonight. <i>It has never walked into a fire.</i>`, 'big');
   }
 
   /** Two of them find the courage. */
@@ -592,17 +602,31 @@ export class Days {
     }
     // Half of them sit the rain out in the dry; the rest have things to do.
     if (w === 'mist' && !g.done.has('shade' + g.day) && this.mist > 0.8 && g.epoch === 1 && !g.interior && !this.busy() && this.wolf.state === 'off' && !g.done.has('blackdead') && g.ppos.length() > 24) {
-      g.done.add('shade' + g.day);
-      const a = g.pface + 0.5;
-      this.place(this.wolf, this.clear(g.ppos.x + Math.sin(a) * 17, g.ppos.z + Math.cos(a) * 17), 62);
-      this.shade = 9;
-      g.sound.play('growl', { at: this.wolf.pos, vol: 0.9, carry: 12 });
+      // It is watching you, and only you: never where the tribe would see it standing in their camp and carry on.
+      const lonely = (v: THREE.Vector3) => v.distanceTo(g.world.firePos) > 30 && g.npcs.every((n) => n.inside || !n.rig.root.visible || n.pos.distanceTo(v) > 28);
+      for (const turn of [0.5, -0.5, 1.2, -1.2]) {
+        const a = g.pface + turn, at = this.clear(g.ppos.x + Math.sin(a) * 17, g.ppos.z + Math.cos(a) * 17);
+        if (!lonely(at) || !this.inView(g.ppos, at)) continue;
+        g.done.add('shade' + g.day);
+        this.place(this.wolf, at, 62);
+        this.shade = 9;
+        g.sound.play('growl', { at: this.wolf.pos, vol: 0.9, carry: 12 });
+        break;
+      }
     }
     if (this.shade > 0) {
       const p = this.wolf;
       this.shade -= dt;
       if (this.shade <= 0 || p.pos.distanceTo(g.ppos) < 9 || p.state === 'flee' || p.state === 'dead') { this.shade = 0; if (p.state !== 'dead') { p.state = 'flee'; p.target = null; } }
     }
+  }
+  /** No hill between your eyes and its head: it is there to be seen. */
+  private inView(eye: THREE.Vector3, at: THREE.Vector3): boolean {
+    for (let k = 1; k < 12; k++) {
+      const f = k / 12, x = eye.x + (at.x - eye.x) * f, z = eye.z + (at.z - eye.z) * f;
+      if (heightAt(x, z) > eye.y + 1.6 + (at.y + 0.6 - eye.y - 1.6) * f) return false;
+    }
+    return true;
   }
   /** Seconds the black wolf goes on standing in the mist, watching you. */
   shade = 0;

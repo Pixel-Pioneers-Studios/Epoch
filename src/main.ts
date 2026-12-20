@@ -69,6 +69,7 @@ const playIntro = () => {
 };
 
 document.getElementById('retry')!.onclick = () => { game.skipExitSave = true; game.retry(); };
+document.getElementById('wake')!.onclick = () => game.revive();
 document.getElementById('again')!.onclick = () => location.reload();
 document.getElementById('next-epoch')!.onclick = () => game.nextEpoch();
 

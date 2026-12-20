@@ -149,6 +149,7 @@ const JUMP_V = 7.2;
 const SPEAR_SPEED = 30;
 const SPEAR_GRAVITY = 6;
 /** Where the time gate drops you in Epoch I. */
+const _lbl = new THREE.Vector3();
 const ARRIVAL = new THREE.Vector3(ARRIVAL_XZ.x, 0, ARRIVAL_XZ.z);
 export type EpochNo = 1 | 2 | 3 | 4;
 const ERAS: Record<EpochNo, { title: string; year: string; from: number; to: number }> = {
@@ -243,7 +244,7 @@ export interface Snapshot {
 const SNAP_STATS = ['trust', 'awe', 'envy', 'divergence', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge', 'ironheads', 'lootLost',
   'might', 'edge', 'house', 'well', 'refugees', 'letters', 'command'] as const;
 const SNAP_FLAGS = ['met', 'seen', 'contacted', 'meatDelivered', 'cooked', 'feasted', 'hunted', 'fireBuilt', 'fireLit', 'everLit',
-  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost', 'litNight'] as const;
+  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost', 'litNight', 'fireSat'] as const;
 
 interface CoachStep { cue: string; hint: string; ok: string; miss: string }
 interface SkillDef {
@@ -497,6 +498,8 @@ export class Npc {
   ask: string | null = null;
   /** Seconds left standing and staring at you. */
   gawk = 0;
+  /** What they last said to you (Game.line: not the same twice running). */
+  lastLine = '';
   /** Soldiers: courage left in this fight, and how they were taught (a lesson without a miss, a lesson, or the wrist link). */
   nerve = 100;
   drilled: 'clean' | 'hand' | 'link' | null = null;
@@ -720,6 +723,9 @@ export class Game {
   fireBuilt = false;
   fireLit = false;
   everLit = false;
+  /** You have lit the fire, or stood by it a few seconds while it burned: you wake there after dying (Game.revive). */
+  fireSat = false;
+  private fireSitT = 0;
   /** A night has already passed by the fire: the first one is worth saying something about, the rest are not. */
   litNight = false;
   fuel = 0;
@@ -979,7 +985,9 @@ export class Game {
       this.zoom = Math.min(1.7, Math.max(0.55, this.zoom * (1 + Math.sign(e.deltaY) * 0.08)));
     }, { passive: true, signal: this.bye.signal });
 
-    this.loop();
+    // A land built ahead is drawn first by warm(), once its game is set up: drawing it here as well was a second frame's pause.
+    if (built) this.raf = requestAnimationFrame(this.loop);
+    else this.loop();
   }
 
   /* ============================================================ going away */
@@ -1099,7 +1107,12 @@ export class Game {
     // Camera: a fixed shot from the side of the gate, easing into the over-the-shoulder view at the end.
     const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const base = P.root.position;
-    const cine = base.clone().addScaledVector(fwd, 7.5).addScaledVector(side, 4.5).setY(base.y + 0.6);
+    // From whichever side of the gate the hill falls away, and never under the grass: the slope rises toward one side,
+    // and a camera at the gate's height sat inside the hill for the whole shot.
+    const at = (s: number) => base.clone().addScaledVector(fwd, 7.5).addScaledVector(side, 4.5 * s);
+    const a = at(1), b = at(-1);
+    const cine = heightAt(a.x, a.z) <= heightAt(b.x, b.z) ? a : b;
+    cine.y = Math.max(base.y + 0.6, heightAt(cine.x, cine.z) + 1.5);
     const look = base.clone().addScaledVector(fwd, 2.4).setY(base.y - 0.6);
     const blend = smoothstep(4.2, 6, t);
     this.yaw = this.pface;
@@ -1115,9 +1128,9 @@ export class Game {
       this.camera.position.copy(cine);
       this.camera.lookAt(look);
     }
-    if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. The machine can only send you back. You will not age, and you will live through every year until 2879.', 'big');
+    if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age. You will live every year from here to 2879.', 'big');
     if (t > 5.6 && t - dt <= 5.6) {
-      this.ui.toast('A small tribe shelters in a cave in the valley over the ridge, to the north. <b>Your pack landed beside you.</b> <i>(The compass at the top marks where to go.)</i>');
+      this.ui.toast('A tribe shelters in a cave over the ridge. <b>Your pack</b> landed beside you.');
     }
     const skip = this.input.wasPressed('enter') || this.input.wasPressed('escape');
     if (t >= 6 || skip) {
@@ -1155,6 +1168,8 @@ export class Game {
     if (this.gone) return; // replaced by the next land's game
     if (this.suspended) { air.uGlow.value.setRGB(0, 0, 0); this.updateSound(dt); this.input.endFrame(); return; } // the intro has the screen
     this.syncPointerLock();
+    // Nothing of the HUD behind the title, or before you have landed (style.css).
+    document.body.classList.toggle('unlanded', this.mode === 'title' || (this.mode === 'play' && !!this.arrival));
     if (this.paused) { /* hold still; keep drawing */ }
     else if (this.mode === 'play') this.update(this.jolt.time(dt));
     else if (this.mode === 'skip') this.updateSkip(dt);
@@ -1179,7 +1194,8 @@ export class Game {
     this.shadowTick = !this.shadowTick;
     if (fresh || this.shadowTick || this.interior) this.sun.shadow.needsUpdate = true;
     const seen = this.talkCam.w > 0.5 ? this.partner()?.pos ?? this.ppos : this.ppos; // what must not be hidden by a tree
-    air.uYou.value.set(seen.x, seen.y + 1.2, seen.z, this.mode === 'play' && !this.interior && !this.arrival && !this.dead ? (this.talkCam.w > 0.5 ? 2 : 1) : 0);
+    // Lying dead, seen from above: you and whoever has come to you, so the wide clearing.
+    air.uYou.value.set(seen.x, seen.y + (this.dead ? 0.4 : 1.2), seen.z, this.mode === 'play' && !this.interior && !this.arrival ? (this.talkCam.w > 0.5 || this.dead ? 2 : 1) : 0);
     if (!this.interior) this.world.water.reflect(this.renderer, this.scene, this.camera, [this.sky.mesh, ...this.grass.groups]);
     this.post.render(this.scene, this.camera);
   }
@@ -1320,6 +1336,10 @@ export class Game {
     this.elapsed += dt;
     this.playTime += dt;
     this.tickAutosave(dt);
+    // A few seconds by the burning fire and that is where you wake if you die (wakeSpot).
+    if (this.mode === 'play' && !this.dead && !this.interior && this.fireLit && this.ppos.distanceTo(this.world.firePos) < 4.5) {
+      if ((this.fireSitT += dt) > 3) this.fireSat = true;
+    } else this.fireSitT = 0;
     // Esc stops a lesson first (handleKeys); with nothing to stop it opens the pause menu, as P always does.
     if (((this.input.wasPressed('escape') && !this.lesson) || this.input.wasPressed('p')) && this.wantsPause()) this.onPauseRequest?.();
     this.updateTime(dt);
@@ -1397,7 +1417,8 @@ export class Game {
   isNight(): boolean { return this.daylight() < 0.12; }
 
   private updateTime(dt: number): void {
-    this.phase += dt / DAY_LENGTH;
+    // The very first day runs at half speed: dark fell about two minutes after you landed, before you had met anyone.
+    this.phase += dt / DAY_LENGTH * (this.epoch === 1 && this.day === 1 ? 0.5 : 1);
     if (this.days.hunt === 'attack' || this.days.hunt === 'after') this.phase = Math.min(this.phase, 0.45); // nor does the sun go down on that
     if (this.siege?.alarm) this.phase = Math.min(this.phase, 0.86); // the night lasts as long as the raid does
     if (this.phase >= 1) {
@@ -1486,7 +1507,8 @@ export class Game {
     const wet = this.days.wet, thick = this.days.mist;
     if (wet > 0 || thick > 0) {
       // Rain: one grey lid over everything, and no sun. Mist: the same, but pale.
-      const k = Math.max(wet * 0.85, thick * 0.8), d = 0.06 + 0.94 * day, lum = wet > thick ? 0.5 : 0.95;
+      // Mist goes all the way: sky, haze and cloud one grey, or the far hills stand out against the sky behind them.
+      const k = Math.max(wet * 0.85, Math.min(1, thick / 0.8)), d = 0.06 + 0.94 * day, lum = wet > thick ? 0.5 : 0.95;
       _cold.setRGB(0.36, 0.42, 0.48).multiplyScalar(d * lum);
       for (const c of [skyU.uZenith.value, skyU.uHorizon.value, _haze]) c.lerp(_cold, k);
       skyU.uCloudLit.value.lerp(_cold, k);
@@ -1497,7 +1519,12 @@ export class Game {
       air.uGlow.value.multiplyScalar(1 - k);
       this.hemi.intensity += this.days.flash * 4;
     }
-    if (this.mode === 'play') { const [n, f] = this.clearFog, k = Math.max(thick, wet * 0.55); fog.near = lerp(n, 8, k * 0.9); fog.far = lerp(f, 75, k); }
+    if (this.mode === 'play') {
+      // Rain greys out the far hills; mist swallows the next stand of trees, so a wolf at twenty paces is a shape.
+      const [n, f] = this.clearFog, r = wet * 0.55, m = Math.min(1, thick / 0.8); // whole by the time it has properly come down
+      fog.near = Math.min(lerp(n, 8, r * 0.9), lerp(n, 4, m));
+      fog.far = Math.min(lerp(f, 75, r), lerp(f, 40, m));
+    }
     show(_haze);
     // Mist lies in the low ground through the night and burns off in the morning.
     air.uMist.value = Math.min(1.2, (0.05 + 0.3 * night + 0.6 * (1 - smoothstep(0.05, 0.3, s)) * day) * (1 - this.chill * 0.6) + thick * 0.7 + wet * 0.2);
@@ -1875,15 +1902,22 @@ export class Game {
 
   /* ============================================================ interactions */
 
+  /** How far round (radians, 0..π) you would have to turn to face `p`: the one you are looking at wins a tie on E. */
+  private offFacing(p: THREE.Vector3): number {
+    const a = Math.atan2(p.x - this.ppos.x, p.z - this.ppos.z) - this.yaw;
+    return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  }
+
   private findInteraction(): Interaction | null {
     if (this.interior) return this.interiorInteraction();
     let best: (() => Interaction) | null = null;
     let bd = Infinity;
     // While E is held, the action in progress wins so a passer-by can't interrupt it.
     const holding = this.input.down.has('e') && this.holdT > 0;
-    const cand = (d: number, max: number, make: () => Interaction, id?: string) => {
+    /** `rank`, when given, orders the ones in reach (lower first) without changing what is in reach. */
+    const cand = (d: number, max: number, make: () => Interaction, id?: string, rank = d) => {
       if (d >= max) return;
-      const score = holding && id === this.holdId ? -100 : d;
+      const score = holding && id === this.holdId ? -100 : rank;
       if (score < bd) { bd = score; best = make; }
     };
     this.world.pickups.forEach((p, i) => {
@@ -1891,7 +1925,7 @@ export class Game {
     });
     // Nobody stops to chat with raiders this close.
     if (!this.foes.near(this.ppos, 20)) this.npcs.forEach((n, i) => {
-      if (!n.inside && n.rig.root.visible && n.task !== 'startle' && n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee' && n.task !== 'battle' && n.task !== 'down' && n.task !== 'recover' && !(n.task === 'prey' && (n.phase !== 2 || n.lie > 0))) cand(n.pos.distanceTo(this.ppos) - 0.2, 2.4, () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }));
+      if (!n.inside && n.rig.root.visible && n.task !== 'startle' && n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee' && n.task !== 'battle' && n.task !== 'down' && n.task !== 'recover' && !(n.task === 'prey' && (n.phase !== 2 || n.lie > 0))) cand(n.pos.distanceTo(this.ppos) - 0.2 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))), 2.4 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))), () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }), 'n' + i, n.pos.distanceTo(this.ppos) - 0.2 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))) + 5 * Math.min(this.offFacing(n.pos), 0.5)); // who you look at beats a neighbour a step nearer
     });
     const L = this.lesson;
     if (L && L.stage === 'demo' && L.skill !== 'spear' && this.hasItems(SKILLS[L.skill].needs)) {
@@ -1957,7 +1991,10 @@ export class Game {
     const fd = this.world.firePos.distanceTo(this.ppos);
     if (fd < 2.6) {
       const fi = this.fireInteraction();
-      cand(this.epoch === 4 && fi.id === 'feast' && !this.feasted ? -0.5 : fd - 1.5, 2.6, () => fi, fi.id); // the fire outranks people standing beside it
+      // The fire outranks people standing beside it, but not when there is nothing you can do there yet (a greyed-out
+      // "Build a fire pit" in front of the person you walked up to talk to), and less so when you are facing away from it.
+      const away = 1 - Math.cos(this.offFacing(this.world.firePos));
+      cand(this.epoch === 4 && fi.id === 'feast' && !this.feasted ? -0.5 : fi.disabled ? fd + 1.5 : fd - 1.5 + away, fi.disabled ? 4.1 : 2.6, () => fi, fi.id);
     }
     return best ? (best as () => Interaction)() : null;
   }
@@ -2231,6 +2268,7 @@ export class Game {
     }
     const first = !this.everLit;
     this.everLit = true;
+    this.fireSat = true;
     if (first) this.sound.triumph();
     if (how === 'flint') {
       this.inv.flint--;
@@ -2356,6 +2394,19 @@ export class Game {
         u.x = n.pos.x; u.z = n.pos.z; u.t = 0;
       }
       if (u.left > 0) { u.left -= dt; const x = dx; dx = dx * 0.2 - dz * u.dir; dz = dz * 0.2 + x * u.dir; }
+      // Not into the picture between the camera and whoever you are talking to: along its edge and round, not through.
+      if (this.shotLane && n !== this.talkTo) {
+        const to = this.outOfShot(t.x, t.z);
+        if (to && n.task === 'wander') { n.target = null; return true; } // where they meant to stand is in the shot: they stop short
+        const o = this.outOfShot(n.pos.x + dx * 0.01, n.pos.z + dz * 0.01, 0.35);
+        if (o) {
+          // Heading in: only the part of the step that runs along the edge, and out if already over it.
+          const ox = o.x - n.pos.x, oz = o.z - n.pos.z, ol = Math.hypot(ox, oz) || 1;
+          const inward = -(dx * ox + dz * oz) / ol;
+          if (inward > 0) { dx += (ox / ol) * inward; dz += (oz / ol) * inward; }
+          if (this.outOfShot(n.pos.x, n.pos.z)) { dx += (ox / ol) * d; dz += (oz / ol) * d; }
+        }
+      }
       const s = Math.min(d, sp * dt);
       const l = Math.hypot(dx, dz) || 1;
       n.pos.x += (dx / l) * s;
@@ -2396,11 +2447,23 @@ export class Game {
     switch (n.task) {
       case 'wander':
         if (this.mode === 'play' && this.dialogueNpc !== n && this.wantsShelter(n)) { this.beginShelter(n); break; }
+        // Standing in the picture while you talk to someone else: a few steps aside.
+        if (this.shotLane && n !== this.talkTo && !n.target) {
+          const o = this.outOfShot(n.pos.x, n.pos.z);
+          if (o) { n.gawk = 0; n.wait = 0; n.target = o; }
+        }
         if (n.gawk > 0) {
           // Stopped dead to stare at the stranger.
           n.gawk -= dt;
           n.target = null;
           n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 5 * dt);
+          break;
+        }
+        // You walk up to them, looking at them: they stop and turn to you, instead of strolling off as you get there.
+        if (this.mode === 'play' && this.met && !this.dead && !this.shotLane && !this.foes.near(this.ppos, 25) && !this.siege?.alarm && n.pos.distanceTo(this.ppos) < 3.4 && this.offFacing(n.pos) < 0.6) {
+          n.target = null;
+          n.wait = Math.max(n.wait, 1.5);
+          n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 4 * dt);
           break;
         }
         if (n.role === 'firekeeper' && this.fireBuilt) {
@@ -2434,10 +2497,13 @@ export class Game {
         break;
       }
       case 'guard': {
-        // Standing between you and the cave, stone raised higher the closer you come.
+        // Standing between you and the cave, stick raised higher the closer you come.
         const d = n.pos.distanceTo(this.ppos);
         if (this.dialogueNpc !== n) n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 6 * dt);
-        fear = 0.35 + 0.55 * (1 - smoothstep(3, 16, d));
+        // Stick up and back, the free hand out to ward you off: braver at range, more afraid as you come close.
+        const close = 1 - smoothstep(3, 16, d);
+        guard = 0.75 - 0.25 * close;
+        fear = 0.1 + 0.4 * close;
         n.crouch = 0.2;
         if (this.met) {
           n.task = 'wander'; n.wait = 2; n.target = null;
@@ -2450,7 +2516,7 @@ export class Game {
       }
       case 'approach': {
         const d = n.pos.distanceTo(this.ppos);
-        if (!this.met && n.held === 'stick') fear = 0.3; // still holding the stone where you can see it
+        if (!this.met && n.held === 'stick') fear = 0.3; // still holding the stick where you can see it
         if (d > 2.7) {
           if (this.interior || d > 50 || (n.timer -= dt) <= 0) { this.giveUpApproach(n); break; }
           go(this.ppos, d > 10 ? n.speed * 1.5 : n.speed * (this.met ? 1 : 0.7), 2.4);
@@ -2762,7 +2828,7 @@ export class Game {
     const coat = this.dressed === 'coat';
     this.sound.play(coat && this.epoch === 1 ? 'shriek' : coat ? 'gasp' : 'call', { at: spotter.pos, vol: 1, carry: 16, rate: coat && this.epoch === 1 ? this.voice(spotter) ** 0.4 : this.voice(spotter) });
     if (coat && this.epoch === 1) {
-      // Panic: they scatter into the cave, and the two nearest stand their ground with stones.
+      // Panic: they scatter into the cave, and the two nearest stand their ground with sticks.
       const near = this.npcs.filter((o) => !o.inside && o.rig.root.visible && o.task !== 'hunt' && o.pos.distanceTo(this.ppos) < 55)
         .sort((a, b) => a.pos.distanceTo(this.ppos) - b.pos.distanceTo(this.ppos));
       const guards = [spotter, ...near.filter((o) => o !== spotter)].slice(0, 2);
@@ -2770,7 +2836,7 @@ export class Game {
       for (const o of near) if (o !== spotter) this.sound.play('gasp', { at: o.pos, vol: 0.7, carry: 12, delay: 0.3 + o.pos.distanceTo(spotter.pos) * 0.03, rate: this.voice(o) });
       for (const o of near) this.scareNpc(o, guards.includes(o) ? 'guard' : 'shelter', o.pos.distanceTo(spotter.pos) * 0.03);
       const who = guards.length > 1 ? `${guards[0].name} and ${guards[1].name} stay out front` : `${guards[0].name} stays out front`;
-      this.ui.toast(`<b>${spotter.name}</b> sees you and shrieks. The tribe scatters into the cave. ${who}, stones raised. Nothing in this valley shines like your coat.`, 'big');
+      this.ui.toast(`<b>${spotter.name}</b> sees you and shrieks. The tribe scatters into the cave. ${who}, sticks held out. Nothing in this valley shines like your coat.`, 'big');
       return;
     }
     for (const o of this.npcs) if (o !== spotter && o.task === 'wander' && o.pos.distanceTo(this.ppos) < 55) o.gawk = 5 + Math.random() * 6;
@@ -3065,12 +3131,30 @@ export class Game {
     M.setHeld(n.rig, k);
   }
 
+  /** Whether a tree stands between the camera and `n` (checked a few times a second): their name is not shown through it. */
+  private behindTree(n: Npc): boolean {
+    const c = (n as Npc & { hid?: { t: number; v: boolean } });
+    if (c.hid && this.elapsed - c.hid.t < 0.25) return c.hid.v;
+    const ax = this.camera.position.x, az = this.camera.position.z, bx = n.pos.x, bz = n.pos.z;
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    let v = false;
+    if (L2 > 4) for (const t of this.world.trees) {
+      const u = ((t.x - ax) * dx + (t.z - az) * dz) / L2;
+      if (u < 0.05 || u > 0.92) continue;
+      const qx = ax + dx * u - t.x, qz = az + dz * u - t.z;
+      if (qx * qx + qz * qz < 1.1 * 1.1) { v = true; break; }
+    }
+    c.hid = { t: this.elapsed, v };
+    return v;
+  }
+
   private updateLabel(n: Npc): void {
     const el = n.label;
     if (this.mode !== 'play' || this.talking() || !n.rig.root.visible || n.rig.root.parent !== this.outdoor) { el.style.display = 'none'; return; }
-    const p = n.pos.clone().setY(n.pos.y + 2.4).project(this.camera);
+    // Just over their own head, wherever it is: standing, crouched or kneeling.
+    const p = n.rig.helm.getWorldPosition(_lbl).setY(Math.max(_lbl.y, n.pos.y + 0.8) + 0.3).project(this.camera);
     const far = n.pos.distanceTo(this.ppos) > 22;
-    if (p.z > 1 || far) { el.style.display = 'none'; return; }
+    if (p.z > 1 || far || this.behindTree(n)) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.style.transform = `translate(-50%,-100%) translate(${((p.x + 1) / 2) * innerWidth}px,${((1 - p.y) / 2) * innerHeight}px)`;
     const icon = this.rival?.n === n && this.rival.stage !== 'flee' ? '😠 ' : n.task === 'guard' ? '❗ ' : n.task === 'approach' ? '💬 ' : n.task === 'watch' || n.task === 'practice' ? '👀 ' : ROLE_ICON[n.role] || (n.knowsFire && this.epoch === 1 ? '✦ ' : '');
@@ -3082,7 +3166,11 @@ export class Game {
 
   private line(n: Npc): string {
     const asc = this.path === 'ascendant';
-    const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+    // Never the same line twice running from the same person.
+    const pick = (a: string[]) => {
+      const fresh = a.length > 1 ? a.filter((x) => x !== n.lastLine) : a;
+      return (n.lastLine = fresh[Math.floor(Math.random() * fresh.length)]);
+    };
     if (n.task === 'watch') return pick([`${n.name} watches your hands closely, waiting.`, '"Show me. I watch."']);
     if (this.epoch === 4) return line4(this, n, pick);
     if (this.epoch === 3) return this.line3(n, pick);
@@ -3099,9 +3187,23 @@ export class Game {
         ? pick(['They touch the ground before you. "Sky-one gave us the hot light."', '"Fire-Giver… what do you ask of us?"'])
         : pick(['"Stranger makes the hot light! Show us. Show us!"', `${n.name} holds their hands toward the warmth and grins at you.`]);
     }
+    if (this.met && !asc) {
+      // They know you now, and there is no fire yet: each has their own worry, and every one of them points at what is missing.
+      const own: string[][] = [
+        ['"The black one walks round the cave at night. I hear it breathe."', '"Stones in a ring. Old ones made it. Nobody remembers why."'],
+        ['"Dry grass by the water, the long yellow kind. It cracks when you bend it."', '"You stood in front of the wolf. Nobody does that."'],
+        ['"The grey stones by the rocks to the west bite your fingers. Sharp. They spit when you hit them together."', '"Sticks under the trees. Always sticks. What do you want with them?"'],
+        ['"At night the little ones cry with cold. We lie close. It is not enough."', '"You look at the stone ring a lot. What do you see in it?"'],
+        ['"Once, lightning hit a tree on the hill. It was hot for days. Then it went out, and we were cold again."', '"Your hands are soft. You do not dig. What do you do?"'],
+        ['"The wolf does not fear us. It fears nothing. Maybe nothing."', '"You came from over the ridge. Is it warm there?"'],
+      ];
+      const i = this.npcs.indexOf(n);
+      return pick(own[((i % own.length) + own.length) % own.length]);
+    }
+    const coat = this.dressed === 'coat';
     return asc
       ? pick([`${n.name} trembles and will not meet your eyes.`, '"You walk with light in your skin. Are you of the sky?"'])
-      : pick([`${n.name} eyes your strange clothes. "Hrrm. Not from the valley."`, `${n.name} grips a rock and watches you carefully.`, '"You smell strange. Where is your tribe?"']);
+      : pick([coat ? `${n.name} eyes your strange clothes. "Hrrm. Not from the valley."` : `${n.name} looks you up and down. "Hrrm. Not from the valley."`, `${n.name} keeps very still and watches you.`, '"You smell strange. Where is your tribe?"']);
   }
 
   /** Epoch II: a village that has forgotten the first tribe, but not what it learned. */
@@ -3180,8 +3282,8 @@ export class Game {
     const owed = this.days.thanks(n);
     if (owed) { this.stage(owed.text); this.ui.openDialogue(n.name, owed.text, owed.opts); return; }
     const coat = this.dressed === 'coat';
-    // Whoever stood guard is still holding the stone.
-    const armed = coat || n.held === 'stick';
+    // Whoever stood guard is still holding the stick.
+    const armed = n.held === 'stick';
     const humble = (text: string, trust: number, awe: number) => () => {
       this.trust = Math.min(100, this.trust + trust);
       this.addAwe(awe);
@@ -3198,15 +3300,15 @@ export class Game {
     if (this.epoch === 1) {
       text = coat
         ? theyCame
-          ? `${n.name} edges toward you with a stone raised, ready to run, and stops an arm's length away. Their eyes go up and down your coat, which catches the light in a way nothing in this valley does. "What… are you?"`
-          : `${n.name} freezes. Their eyes go to your coat, which catches the light in a way nothing in this valley does. They grip a rock.`
+          ? `${n.name} edges toward you ${n.held === 'stick' ? 'with a stick held out' : 'with empty hands half raised'}, ready to run, and stops an arm's length away. Their eyes go up and down your coat, which catches the light in a way nothing in this valley does. "What… are you?"`
+          : `${n.name} freezes. Their eyes go to your coat, which catches the light in a way nothing in this valley does. ${n.held === 'stick' ? 'They grip their stick.' : 'They take a step back.'}`
         : theyCame
           ? `${n.name} walks right up to you and looks you over. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. "You. Which people? Why you walk alone?"`
-          : `${n.name} squints at you. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. They grip a rock.`;
-      const calm = armed ? `${n.name} lowers the rock, slowly.` : `${n.name}'s shoulders drop.`;
+          : `${n.name} squints at you. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. They go very still.`;
+      const calm = armed ? `${n.name} lowers the stick, slowly.` : `${n.name}'s shoulders drop.`;
       opts = [
         { label: 'Crouch down and show your empty hands <small>(they will see a stranger)</small>', fn: () => { this.openT = 3.2; humble(`${calm} Then they hand you a strip of dried meat and watch you eat it. <b>(+8 Trust)</b>`, 8, -3)(); } },
-        { label: 'Let the link on your wrist flare with light <small>(they will see something more)</small>', fn: flare(`Cyan light spills from your wrist. ${n.name} ${armed ? 'drops the rock and ' : ''}throws themselves flat on the ground. By nightfall, the whole tribe has heard. <b>(Awe +20)</b>`) },
+        { label: 'Let the link on your wrist flare with light <small>(they will see something more)</small>', fn: flare(`Cyan light spills from your wrist. ${n.name} ${armed ? 'drops the stick and ' : ''}throws themselves flat on the ground. By nightfall, the whole tribe has heard. <b>(Awe +20)</b>`) },
       ];
     } else if (this.path === 'ascendant') {
       text = `${n.name} sees you and goes pale. "${this.epoch === 2 ? 'The Fire-Giver' : 'The one from the old songs'}…" They drop to their knees, and the people behind them do the same.`;
@@ -4282,7 +4384,8 @@ export class Game {
     if (!living.length) { if (!auto) this.ui.toast('No deer in the meadow. Wait for the herd to return.'); return; }
     const deer = living.sort((a, b) => a.pos.distanceTo(this.world.camp) - b.pos.distanceTo(this.world.camp))[0];
     this.hunt = { deer, party, resolved: false, success: false, auto };
-    for (const n of party) { n.task = 'hunt'; n.target = null; }
+    // What the words say they carry: a spear if they were taught it, a sharpened stick if not.
+    for (const n of party) { n.task = 'hunt'; n.target = null; this.setNpcHeld(n, n.role === 'hunter' ? 'spear' : 'stick'); }
     const names = party.map((n) => n.name).join(' and ');
     const trained = party.some((n) => n.role === 'hunter');
     this.ui.toast(auto
@@ -4316,6 +4419,7 @@ export class Game {
   private hunterReturned(): void {
     const h = this.hunt;
     if (!h || h.party.some((n) => n.task === 'hunt')) return;
+    for (const n of h.party) this.setNpcHeld(n, this.roleItem(n.role));
     if (h.success && h.auto) {
       this.campHides++;
       const cook = this.fireLit || this.npcs.some((n) => n.knowsFire);
@@ -4389,12 +4493,22 @@ export class Game {
     document.addEventListener('click', onInput, on);
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement === canvas) return;
+      // The game let go itself (dying, a dialogue): the news can arrive after that has passed (waking up at once).
+      if (this.letting) { this.letting = false; return; }
       // Lost the lock while nothing asked for the cursor: the player pressed Esc (or left the window).
       if (this.canLock()) {
         this.userFreed = true;
         if (this.wantsPause()) this.onPauseRequest?.();
       }
     }, on);
+  }
+
+  /** Free the cursor on the game's own account (not the player's Esc): see the pointerlockchange handler. */
+  private letting = false;
+  private letGo(): void {
+    if (!document.pointerLockElement) return;
+    this.letting = true;
+    document.exitPointerLock?.();
   }
 
   private canLock(): boolean {
@@ -4412,7 +4526,7 @@ export class Game {
 
   /** Free the cursor while a dialogue or menu needs it; grab it back as soon as play resumes. */
   private syncPointerLock(): void {
-    if (document.pointerLockElement && (this.mode !== 'play' || this.talking() || this.dead || this.paused)) { document.exitPointerLock(); return; }
+    if (document.pointerLockElement && (this.mode !== 'play' || this.talking() || this.dead || this.paused)) { this.letGo(); return; }
     const act = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (!this.userFreed && (act?.isActive ?? false)) this.tryLock();
   }
@@ -5488,6 +5602,7 @@ export class Game {
     // You walked in through it, so it is open behind you (before the camera is placed: the rockfall would stop it short).
     // Once you are out, it comes down, and there is no way back.
     this.world.openPass('in');
+    this.grass.gently(); // no grass in a canyon: it can grow in over a few frames, not in the one that switches lands
     const q = passPoint('in', h.s, h.lat);
     this.ppos.set(q.x, heightAt(q.x, q.z), q.z);
     this.yaw = h.yaw; this.pitch = h.pitch; this.pface = h.pface; this.zoom = h.zoom;
@@ -5613,8 +5728,12 @@ export class Game {
     this.tryLock();
   }
 
-  /** Why you can't save right now, or null if you can. `force` skips the fade check (saving inside a transition). */
-  saveBlock(force = false): string | null {
+  /**
+   * Why you can't save right now, or null if you can. `force` skips the fade check (saving inside a transition).
+   * `leaving`: the page is closing. A conversation or a lesson is no reason to lose everything: save what is
+   * around it (neither is in a save; you come back to the world just before it).
+   */
+  saveBlock(force = false, leaving = false): string | null {
     if (this.mode === 'skip') return 'The years are passing. Save once you have arrived.';
     if (this.mode !== 'play') return 'There is nothing to save yet.';
     if (this.dead) return 'You cannot save after you have died.';
@@ -5623,8 +5742,8 @@ export class Game {
     if (this.siege?.alarm) return 'Not while they are at the wall.';
     if (this.foes.raid || this.foes.near(this.ppos, 25)) return 'Not in the middle of a fight.';
     if (this.siege?.city.burning()) return 'Not while the house of tablets is burning.';
-    if (this.lesson) return 'Finish or stop the lesson first.';
-    if (this.talking()) return 'Close the conversation first.';
+    if (this.lesson && !leaving) return 'Finish or stop the lesson first.';
+    if (this.talking() && !leaving) return 'Close the conversation first.';
     return null;
   }
 
@@ -5656,16 +5775,16 @@ export class Game {
   }
 
   /** Write a full save. Returns an error message, or null when it worked. */
-  saveTo(slot: SlotId, force = false): string | null {
-    const why = this.saveBlock(force);
+  saveTo(slot: SlotId, force = false, leaving = false): string | null {
+    const why = this.saveBlock(force, leaving);
     if (why) return why;
     return writeSlot(slot, this.snapshot()) ? null : 'The browser refused to store the save (storage full or private mode).';
   }
 
   /** Autosave now if it can, and say so. Called on a timer, at each new epoch and when the page closes. */
-  autosave(force = false, quiet = false): void {
+  autosave(force = false, quiet = false, leaving = false): void {
     if (!settings.autosave) return;
-    if (this.saveTo('auto', force)) return;
+    if (this.saveTo('auto', force, leaving)) return;
     this.autosaveT = 0;
     if (!quiet) this.ui.toast('<small>Autosaved</small>', 'save');
   }
@@ -5688,6 +5807,9 @@ export class Game {
     const rec = this as unknown as Record<string, number | boolean>;
     for (const k of SNAP_STATS) if (typeof s.stats[k] === 'number') rec[k] = s.stats[k];
     for (const k of SNAP_FLAGS) if (typeof s.flags[k] === 'boolean') rec[k] = s.flags[k];
+    // Saved between being spotted and speaking to anyone: the scare (the scatter, the guards) is not in a save, and
+    // without it they would hide in the cave for good. They have not seen you yet; it plays again as you come.
+    if (s.epoch === 1 && this.seen && !this.met) this.seen = this.contacted = false;
     this.playTime = s.playTime || 0;
     this.day = s.day;
     this.phase = s.phase;
@@ -5739,6 +5861,9 @@ export class Game {
     this.siege?.restore();
     if (s.pack) this.placePack(s.pack[0], s.pack[1]);
     this.settle();
+    // Saved before the black wolf's first hunt was over: it is not in a save, so it starts again from the top
+    // (you come over the ridge to it again), instead of never happening.
+    if (s.epoch === 1 && !this.done.has('hunted1') && !this.met) this.days.begin();
 
     // You.
     this.ppos.set(s.player.x, 0, s.player.z);
@@ -6162,7 +6287,7 @@ export class Game {
       if (o.done && !this.done.has(o.id)) {
         this.done.add(o.id);
         if (this.playTime - this.chimed > 1) { this.chimed = this.playTime; this.sound.play('chime', { bus: 'music', vol: 0.6 }); } // several at once ring once
-        if (o.id !== 'feast') this.ui.toast(`✓ ${o.text.split(/[:(]/)[0].trim()}`, 'ok');
+        // No toast as well: the mission panel lights up with it struck through, and saying it twice was noise.
       }
     }
     type Row = { text: string; state: 'done' | 'cur' | 'opt' };
@@ -6198,12 +6323,36 @@ export class Game {
       }
     }
     this.talkCam.update(this.camera, dt, shot, (x, z) => this.camBlocked(x, z), (x, z) => (this.interior ? 0 : heightAt(x, z)));
+    this.shotLane = n && shot && this.talkCam.w > 0.3
+      ? { ax: this.camera.position.x, az: this.camera.position.z, bx: n.pos.x, bz: n.pos.z, tan: Math.tan(((this.camera.fov / 2) * Math.PI) / 180) * this.camera.aspect }
+      : null;
+  }
+  /** On the ground: the talk camera, whoever you are talking to, and how wide the picture opens (tan of half the width). */
+  private shotLane: { ax: number; az: number; bx: number; bz: number; tan: number } | null = null;
+
+  /**
+   * In the talk picture in front of the speaker (or at the camera itself)? Null if not; else the nearest point just
+   * outside it. `pad` widens it. Behind or beside the speaker is the background, and anyone may be there.
+   */
+  private outOfShot(x: number, z: number, pad = 0): THREE.Vector3 | null {
+    const L = this.shotLane;
+    if (!L) return null;
+    const lx = L.bx - L.ax, lz = L.bz - L.az, len = Math.hypot(lx, lz) || 1, ux = lx / len, uz = lz / len;
+    const s = (x - L.ax) * ux + (z - L.az) * uz, side = (x - L.ax) * -uz + (z - L.az) * ux;
+    if (s < -0.7 || s > len - 0.1) return null;
+    // The frame and a body's width; but right in front of the speaker only a strip, so that beside them is still free.
+    const half = (s > len - 0.9 ? 0.6 : Math.max(0.7, Math.max(0, s) * L.tan * 0.9 + 0.3)) + pad;
+    if (Math.abs(side) >= half) return null;
+    const out = (half + 0.15) * (side >= 0 ? 1 : -1);
+    return new THREE.Vector3(L.ax + ux * s - uz * out, 0, L.az + uz * s + ux * out);
   }
 
   private updateHud(): void {
     this.updateCompass();
     const fight = this.inFight();
     this.ui.talk(this.talking());
+    // Until you have met the tribe in Epoch I: few keys, and no bars that mean nothing yet (ui.ts setClock, style.css).
+    document.body.classList.toggle('calm', this.epoch === 1 && !this.met);
     this.ui.focus(this.input.down.has('tab') || settings.hud === 'full', fight);
     document.body.classList.toggle('siege', !!this.siege?.alarm);
     document.getElementById('fight-help')!.classList.toggle('teach', !(this.done.has('did-heavy') && this.done.has('did-dodge')));
@@ -6643,6 +6792,15 @@ export class Game {
       p.walkT += dt * 12;
       p.moving = true;
       p.speed = 8.5;
+      // Never through you: past your side, or stopped against you (it was flying straight through the body).
+      if (!this.dead) {
+        const ox = p.pos.x - this.ppos.x, oz = p.pos.z - this.ppos.z, od = Math.hypot(ox, oz), R = 0.8;
+        if (od < R) {
+          // Straight on: slip to whichever side it was already leaning toward.
+          const side = od > 0.05 ? 1 : 0, sx = side ? ox / od : Math.cos(p.face), sz = side ? oz / od : -Math.sin(p.face);
+          p.pos.x = this.ppos.x + sx * R; p.pos.z = this.ppos.z + sz * R;
+        }
+      }
       // Teeth in you, it lets go and backs off. Missed, it flies past and lands sprawling: that is your opening.
       const bit = !safe && !p.missed && pd < (p.t <= 0 ? 1.8 : 1.3) && this.predBite(p, WOLF_BITE, 'Wolves dragged you down in the dark');
       if (pd < 1.3 && !bit) p.missed = true;
@@ -7179,27 +7337,144 @@ export class Game {
     this.crouching = false;
     this.cancelLesson(true);
     this.closeDialogue();
-    document.exitPointerLock?.();
+    this.letGo();
+    document.body.classList.add('dead');
+    this.mourn();
     const era = ERAS[this.epoch];
     this.later(() => {
+      if (!this.dead) return; // already up again
+      const wake = document.getElementById('wake')!;
+      wake.classList.toggle('hidden', !this.canWake());
+      wake.textContent = this.wakeSpot().fire ? 'Wake by the fire' : 'Wake up';
       document.getElementById('death-text')!.innerHTML = `${cause}, in ${era.year}.<br><br>You were immortal, not invulnerable. `
         + 'Without you, they go on the way history always went. '
         + `<b>In 2879, the last fortress falls.</b>`;
       this.ui.show('death');
       this.onDeathShown?.();
-    }, 2600);
+    }, this.mourners.length ? 4200 : 2600); // long enough to see them reach you
   }
 
   private deadT = 0;
+  /** Who came running when you fell: the first kneels by you, and is there beside you when you come to. */
+  private mourners: Npc[] = [];
+
+  /** Anyone of the tribe who sees you go down shouts and runs to you. */
+  private mourn(): void {
+    this.mourners = [];
+    if (!this.met || this.interior) return;
+    const free: Task[] = ['wander', 'tend', 'watch', 'feast', 'farm', 'errand', 'approach', 'guard', 'practice'];
+    const near = this.npcs
+      .filter((n) => !n.inside && n.rig.root.visible && n.lie <= 0 && free.includes(n.task) && !n.errand?.squat && n.pos.distanceTo(this.ppos) < 28)
+      .sort((a, b) => a.pos.distanceTo(this.ppos) - b.pos.distanceTo(this.ppos))
+      .slice(0, 2);
+    const taken: THREE.Vector3[] = [];
+    // You fall forward from your feet: the body lies along your facing, its middle about 0.85 m out.
+    const fx = Math.sin(this.pface), fz = Math.cos(this.pface);
+    const mid = new THREE.Vector3(this.ppos.x + fx * 0.85, this.ppos.y, this.ppos.z + fz * 0.85);
+    near.forEach((n, i) => {
+      // Beside the body, on their own side of it (or the other, if that is a tree or a rock): the first crouched
+      // at your side, the second standing back. Never on it.
+      const side0 = (n.pos.x - mid.x) * fz - (n.pos.z - mid.z) * fx >= 0 ? 1 : -1;
+      let to: THREE.Vector3 | null = null;
+      for (const side of [side0, -side0]) for (const along of i ? [0.3, -0.6, 1.0] : [0, 0.4, -0.4]) {
+        if (to) break;
+        const out = i ? 1.7 : 0.75;
+        const x = mid.x + fz * out * side + fx * along, z = mid.z - fx * out * side + fz * along;
+        if (this.world.isClear(x, z, 0.45) && taken.every((o) => Math.hypot(o.x - x, o.z - z) > 1)) to = new THREE.Vector3(x, 0, z);
+      }
+      to ??= new THREE.Vector3(mid.x + fz * (i ? 1.7 : 0.75) * side0, 0, mid.z - fx * (i ? 1.7 : 0.75) * side0);
+      taken.push(to);
+      n.task = 'errand';
+      n.target = null;
+      n.errand = { to, look: mid.clone(), t: 60, run: true, squat: i ? 0 : 1, fear: i ? 0.35 : 0.15 };
+      this.sound.play(i ? 'gasp' : 'call', { at: n.pos, vol: 1, carry: 28, delay: 0.3 + i * 0.5, rate: this.voice(n) });
+      this.mourners.push(n);
+    });
+    // They come shouting, sticks up: whatever was at you backs off before they get there.
+    if (near.length) this.later(() => {
+      for (const p of this.preds) if (p.state !== 'off' && p.state !== 'dead' && p.state !== 'flee' && p.pos.distanceTo(this.ppos) < 22) { p.state = 'flee'; p.target = null; }
+    }, 1200);
+  }
 
   private updateDeath(dt: number): void {
     this.deadT += dt;
-    const k = smoothstep(0, 0.8, this.deadT);
+    // The knees go first, then the body tips over onto the ground (not stiff as a plank from the ankles).
+    const knees = smoothstep(0, 0.35, this.deadT) * (1 - smoothstep(0.55, 1.1, this.deadT));
+    const k = smoothstep(0.2, 1.0, this.deadT);
     this.player.root.rotation.x = -k * Math.PI / 2 * 0.95;
-    this.player.root.position.y = this.ppos.y + k * 0.25;
-    M.animateHuman(this.player, 0, 0, dt, 0);
+    this.player.root.position.y = this.ppos.y + k * 0.25 - knees * M.CROUCH_DROP;
+    M.animateHuman(this.player, 0, 0, dt, 0, { crouch: knees });
     this.camera.position.lerp(this.ppos.clone().add(new THREE.Vector3(1.5, 5 + this.deadT * 0.6, 1.5)), Math.min(1, dt * 1.2));
     this.camera.lookAt(this.ppos);
+  }
+
+  /** Waking is for the wild: not in the middle of a raid or a siege, where it would be a way out of losing. */
+  canWake(): boolean { return !this.foes.raid && !this.siege?.alarm && !this.siege?.city.burning(); }
+
+  /**
+   * Where you come to after dying: the last fire you lit or stood by; without one, the tribe's home if they know you
+   * (they dragged you there); without that, where you fell.
+   */
+  private wakeSpot(): { pos: THREE.Vector3; face: number; fire: boolean; text: string } {
+    const f = this.world.firePos;
+    if ((this.fireSat || (this.epoch > 1 && this.fireLit)) && !this.interior) {
+      const a = Math.atan2(this.ppos.z - f.z, this.ppos.x - f.x);
+      const pos = this.ringSpot(f, a, 2.3);
+      return { pos, face: Math.atan2(f.x - pos.x, f.z - pos.z), fire: true,
+        text: this.met ? '<b>You wake by the fire, aching.</b> Somebody dragged you here.' : '<b>You wake by the fire, aching.</b>' };
+    }
+    if (this.met) {
+      // By night they are inside: you were left at the mouth of their shelter, facing out.
+      const night = this.isNight(), c = night ? this.world.cavePos.clone().setZ(this.world.cavePos.z + 3) : this.world.camp;
+      const pos = this.ringSpot(c, night ? Math.PI / 2 : Math.atan2(this.ppos.z - c.z, this.ppos.x - c.x), night ? 0.5 : 3);
+      const home = here.shelter.kind === 'cave' ? 'the cave' : `the ${here.shelter.name}`;
+      return { pos, face: night ? 0 : Math.atan2(c.x - pos.x, c.z - pos.z), fire: false,
+        text: night ? `<b>You wake at the mouth of ${home}.</b> Somebody dragged you here, and left you outside.` : '<b>You wake in their camp.</b> Somebody dragged you home.' };
+    }
+    return { pos: this.ppos.clone(), face: this.pface, fire: false, text: '<b>You come to on the grass.</b> Whatever it was has gone.' };
+  }
+
+  /** Death screen: get up again, on the spot, with nothing rewound (no reload). */
+  revive(): void {
+    if (!this.dead || !this.canWake()) return;
+    this.ui.hide('death');
+    // Behind a fade, like any other move from one place to another.
+    this.transition(() => {
+      const w = this.wakeSpot();
+      this.dead = false;
+      this.deadT = 0;
+      document.body.classList.remove('dead');
+      this.player.root.rotation.x = 0;
+      this.ppos.set(w.pos.x, heightAt(w.pos.x, w.pos.z), w.pos.z);
+      this.pface = this.yaw = w.face;
+      this.pvy = 0;
+      this.grounded = true;
+      this.hp = Math.max(this.hp, 50);
+      this.days.fell();
+      // Whatever killed you has had its fill: away, and a moment's grace before anything bites again.
+      for (const p of this.preds) {
+        if (p.state === 'off' || p.state === 'dead') continue;
+        if (p.state === 'stalk' || p.state === 'charge' || p.state === 'recover' || p.pos.distanceTo(this.ppos) < 35) { p.state = 'flee'; p.target = null; }
+      }
+      this.packBiteT = 4;
+      this.player.root.position.copy(this.ppos);
+      this.player.root.rotation.y = this.pface;
+      // Whoever knelt by you carried you here, and is still beside you as you come round; the other goes back.
+      this.mourners.forEach((n, i) => {
+        if (n.task !== 'errand' || !n.errand) return;
+        if (i === 0 && n.pos.distanceTo(w.pos) > 1.5) {
+          const a = w.face + Math.PI / 2, at = new THREE.Vector3(w.pos.x + Math.sin(a) * 0.9, 0, w.pos.z + Math.cos(a) * 0.9);
+          n.pos.set(at.x, heightAt(at.x, at.z), at.z);
+          n.rig.root.position.copy(n.pos);
+          n.face = Math.atan2(w.pos.x - at.x, w.pos.z - at.z);
+          n.errand = { to: n.pos.clone(), look: this.ppos.clone(), t: 3.5, squat: 1 };
+        } else if (i === 0) n.errand.t = 3.5;
+        else { n.errand = null; n.task = 'wander'; n.wait = 1; }
+      });
+      this.mourners = [];
+      this.ui.toast(w.text);
+      this.tryLock();
+    });
   }
 
   /** Death screen: back to the start of this epoch (Epoch I starts over from the gate). */

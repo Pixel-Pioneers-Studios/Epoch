@@ -5,7 +5,7 @@ import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
 import { Body, skinMaps } from './bodies';
 import { loadKit } from './citykit';
 import { air } from './air';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
 /** Materials shared across the whole game. Unloading an interior must never dispose these. */
@@ -1305,7 +1305,7 @@ const _ax = new THREE.Vector3(1, 0, 0), _az = new THREE.Vector3(0, 0, 1), _qa = 
  */
 export function makePredator(rng: () => number, kind: PredatorKind, black = false): PredatorRig {
   const wolf = kind === 'wolf';
-  const tint = wolf ? (black ? 0x6a625c : [0xffffff, 0xe4e2de, 0xf0e8dc][Math.floor(rng() * 3)]) : 0xffffff;
+  const tint = wolf ? (black ? 0x857c74 : [0xffffff, 0xe4e2de, 0xf0e8dc][Math.floor(rng() * 3)]) : 0xffffff;
   const inst = instance(wolf ? 'wolf' : 'sabrecat', { [kind]: tint }, {
     fl: 'frontUpper.L', fr: 'frontUpper.R', bl: 'backUpper.L', br: 'backUpper.R',
     flL: 'frontLower.L', frL: 'frontLower.R', blL: 'backLower.L', brL: 'backLower.R',
@@ -1752,14 +1752,65 @@ export function makeFire(rng: () => number): FireRig {
 
 /* ---------------------------------------------------------------- cave */
 
-export function makeCave(rng: () => number): THREE.Group {
+/**
+ * The cave in the hill: a ring of boulders round a mouth you can see into. Inside, rock walls and an earth floor take
+ * the daylight at the opening and go dark further in. `ground(x, z)`: the height of the land there, local to the cave,
+ * so the floor follows the hill as it climbs inside.
+ */
+export function makeCave(rng: () => number, ground: (x: number, z: number) => number = () => 0): THREE.Group {
   const g = new THREE.Group();
-  const mouth = new THREE.Mesh(
-    new THREE.SphereGeometry(2.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x0d0b0a }),
-  );
-  mouth.scale.z = 0.45;
-  g.add(mouth);
+  const R = 2.9, DEEP = 0.95; // the mouth's radius, its rim tucked in behind the ring of boulders; how far in, in radii
+  const lip = new THREE.Color(0x6c645a), floorLip = new THREE.Color(0x5b4c3d), dark = new THREE.Color(0x0a0908);
+  const fade = (z: number) => THREE.MathUtils.smoothstep(-z / (R * DEEP), 0.08, 0.85);
+  // Walls and roof: the back half of a dome, its faces turned inward, a little lumpy so it reads as rock.
+  const wall = new THREE.SphereGeometry(R, 28, 14, Math.PI, Math.PI, 0, Math.PI / 2).toNonIndexed();
+  const p = wall.getAttribute('position') as THREE.BufferAttribute, col: number[] = [];
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i) * DEEP;
+    const k = 1 + 0.07 * Math.sin(x * 2.3 + y * 1.7) * Math.cos(z * 2.9 - y * 1.1) + 0.04 * Math.sin(x * 5.1 - z * 4.3);
+    p.setXYZ(i, x * k, y * k, z * k);
+    c.copy(lip).lerp(dark, fade(z));
+    col.push(c.r, c.g, c.b);
+  }
+  for (let i = 0; i < p.count; i += 3) { // turn the faces inward
+    const ax = p.getX(i + 1), ay = p.getY(i + 1), az = p.getZ(i + 1);
+    p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2));
+    p.setXYZ(i + 2, ax, ay, az);
+    for (let j = 0; j < 3; j++) { const t = col[(i + 1) * 3 + j]; col[(i + 1) * 3 + j] = col[(i + 2) * 3 + j]; col[(i + 2) * 3 + j] = t; }
+  }
+  wall.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  wall.deleteAttribute('normal'); wall.deleteAttribute('uv');
+  const shell = mergeVertices(wall);
+  shell.computeVertexNormals();
+  const walls = new THREE.Mesh(shell, propMat(0xffffff));
+  walls.castShadow = walls.receiveShadow = true;
+  g.add(walls);
+  // The floor: trodden earth over the land, which climbs as the hill does.
+  const RINGS = 8, ARC = 20, fp: number[] = [], fc: number[] = [], idx: number[] = [];
+  for (let r = 0; r <= RINGS; r++) {
+    for (let a = 0; a <= ARC; a++) {
+      const rr = (r / RINGS) * R * 1.02, ang = Math.PI + (a / ARC) * Math.PI;
+      const x = Math.cos(ang) * rr, z = Math.sin(ang) * rr * DEEP;
+      fp.push(x, ground(x, z) + 0.03 + 0.2 * fade(z), z); // the land is drawn coarser than this: stay above it
+      c.copy(floorLip).lerp(dark, fade(z));
+      fc.push(c.r, c.g, c.b);
+      if (r < RINGS && a < ARC) {
+        const i0 = r * (ARC + 1) + a, i1 = i0 + ARC + 1;
+        idx.push(i0, i0 + 1, i1, i0 + 1, i1 + 1, i1);
+      }
+    }
+  }
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+  fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
+  fg.setIndex(idx);
+  fg.computeVertexNormals();
+  const floorMat = propMat(0xffffff).clone();
+  floorMat.polygonOffset = true; floorMat.polygonOffsetFactor = -2; floorMat.polygonOffsetUnits = -2;
+  const floor = new THREE.Mesh(fg, floorMat);
+  floor.receiveShadow = true;
+  g.add(floor);
   for (let i = 0; i <= 10; i++) {
     const a = -0.15 + (i / 10) * (Math.PI + 0.3);
     const r = makeRock(rng, 0.9 + rng() * 0.5, i % 2 ? 0x7a7268 : 0x857c70);
@@ -1771,11 +1822,51 @@ export function makeCave(rng: () => number): THREE.Group {
     r.position.set((rng() - 0.5) * 7, 3 + rng() * 1.5, -1.5 - rng() * 2);
     g.add(r);
   }
-  // hand-print cave painting by the entrance
-  const paint = new THREE.Mesh(new THREE.CircleGeometry(0.25, 5), new THREE.MeshBasicMaterial({ color: 0x9c3b22 }));
-  paint.position.set(-1.2, 1.4, 0.2);
-  g.add(paint);
+  // Hands pressed in red ochre on the boulders beside the way in, where the light still reaches.
+  g.updateMatrixWorld(true);
+  const rocks = g.children.filter((o) => o !== walls && o !== floor);
+  const ray = new THREE.Raycaster();
+  const ochre = new THREE.MeshLambertMaterial({ color: 0x8a2f1a, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  // In clusters, a little over life size (a print spreads), so from a few paces they read as hands and not as blood.
+  const hands: [number, number, number, number][] = [
+    [-2.15, 1.5, 0.16, 1.3], [-1.95, 1.12, -0.35, 1.15], [-2.3, 1.2, 0.5, 1.2], [-2.0, 1.75, -0.1, 1.05], [-2.4, 1.62, 0.3, 0.95],
+    [2.2, 1.35, -0.2, 1.25], [2.05, 1.0, 0.25, 1.1], [2.35, 1.6, -0.45, 1.0],
+  ];
+  for (const [x, y, turn, size] of hands) {
+    // From in front of the mouth toward the rock beside it, outward and a little in.
+    ray.set(new THREE.Vector3(x * 0.55, y, 2.4), new THREE.Vector3(x * 0.45, 0, -2.6).normalize());
+    const hit = ray.intersectObjects(rocks, true)[0];
+    if (!hit?.face) continue;
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    const hand = new THREE.Mesh(handPrint(), ochre);
+    hand.position.copy(hit.point).addScaledVector(n, 0.01);
+    hand.lookAt(hit.point.clone().add(n));
+    hand.rotateZ(turn + (x > 0 ? 0.3 : 0));
+    hand.scale.set(x > 0 ? -size : size, size, 1); // a right hand on that side
+    g.add(hand);
+  }
   return g;
+}
+
+let handGeo: THREE.BufferGeometry | null = null;
+/** A left hand, palm and spread fingers, about 19 cm tall, lying flat on xy facing +z. */
+function handPrint(): THREE.BufferGeometry {
+  if (handGeo) return handGeo;
+  const blob = (cx: number, cy: number, rx: number, ry: number, rot: number) => {
+    const s = new THREE.Shape();
+    s.absellipse(cx, cy, rx, ry, 0, Math.PI * 2, false, rot);
+    return s;
+  };
+  const parts = [
+    blob(0, -0.035, 0.048, 0.055, 0), // palm
+    blob(-0.058, -0.012, 0.014, 0.038, 0.85), // thumb
+    blob(-0.032, 0.05, 0.011, 0.034, 0.18),
+    blob(-0.008, 0.062, 0.011, 0.04, 0.04),
+    blob(0.017, 0.058, 0.011, 0.037, -0.08),
+    blob(0.039, 0.04, 0.01, 0.029, -0.25),
+  ];
+  handGeo = mergeGeometries(parts.map((s) => new THREE.ShapeGeometry(s, 10)));
+  return handGeo;
 }
 
 /* ---------------------------------------------------------------- settlement */
