@@ -1,5 +1,8 @@
 /** What is on screen and in the ears during the first minute, read from the page. */
 const hud = () => {
+  // Fades run on real time, and a minute of game time passes here in an instant: judge where they end, not their first frame.
+  getComputedStyle(document.body).opacity;
+  for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
   const vis = (id) => { const e = document.getElementById(id); return !!e && +getComputedStyle(e).opacity > 0.05 && e.offsetParent !== null; };
   const txt = (id) => (document.getElementById(id)?.innerText ?? '').replace(/\s+/g, ' ').trim();
   return { objectives: vis('objectives') ? txt('objectives') : '', help: vis('help') ? txt('help') : '', stats: txt('stats') || txt('bars') };
