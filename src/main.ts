@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { num } from './lang';
-import { Game } from './game';
+import { Game, RETRY_RECORD } from './game';
 import { World } from './world';
 import { loadCharacters } from './models';
 import { Menu } from './menu';
@@ -244,6 +244,9 @@ if (pending) menu.load(pending);
 // Back from a death: straight to the start of the same epoch.
 const retry = sessionStorage.getItem('epoch.retry');
 sessionStorage.removeItem('epoch.retry');
+// What Sovereign had learned before you died in Epoch I (Game.retry); only ever read once, straight after that death.
+const keptRecord = sessionStorage.getItem(RETRY_RECORD);
+sessionStorage.removeItem(RETRY_RECORD);
 if (!pending && retry === 'continue' && save) {
   hideTitle();
   fromStart(!!(trip && arrived));
@@ -254,6 +257,9 @@ if (!pending && retry === 'continue' && save) {
 } else if (!pending && retry) {
   hideTitle();
   game.start();
+  if (retry === 'start' && keptRecord) {
+    try { game.setRecord(JSON.parse(keptRecord)); } catch { /* damaged: he starts over with nothing */ }
+  }
 }
 
 // ?epoch=2 and up (optionally &path=ascendant) skips straight there with a typical earlier run. In development that

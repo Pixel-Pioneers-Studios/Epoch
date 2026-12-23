@@ -235,6 +235,8 @@ export interface Built {
 /** Placed by an epoch's own setup, which looks them up with Game.recall. */
 const BY_SETUP: Built['k'][] = ['store', 'kiln', 'breach', 'bloomery', 'tablets', 'well'];
 export const SAVE_KEY = 'epoch.save';
+/** Sovereign's record across a death in Epoch I, which has no checkpoint (Game.retry, main.ts). */
+export const RETRY_RECORD = 'epoch.retry.sovereign';
 /** How many times the 2879 lighter can be used, ever. */
 const LIGHTER_MAX = 5;
 
@@ -752,7 +754,7 @@ export class Game {
   /** Lights left in the 2879 plasma lighter. It never recharges. */
   lighterCharge = LIGHTER_MAX;
   /** Sovereign's record: which tricks have saved you, what he counters, what drove him off, what he spoiled. Kept in every save. */
-  sovereign = new Sovereign();
+  sovereign = new Sovereign(undefined, () => this.keepRecord());
   /** Carried (true) or left in the pack (false). The pack stays in Epoch I's valley, and the lighter with it. */
   lighterOn = true;
   rival: Rival | null = null;
@@ -1130,7 +1132,7 @@ export class Game {
     this.path = path;
     this.awe = awe;
     this.trust = 10;
-    this.sovereign = new Sovereign(); // a new game; a save sets its own record after this
+    this.setRecord(); // a new game; a save sets its own record after this
     this.mode = 'play';
     this.tryLock(); // start() runs inside a click, so the grab is allowed
     this.ui.show('hud');
@@ -6426,6 +6428,24 @@ export class Game {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode: no saves */ }
   }
 
+  /** Sovereign's record from a save (nothing, for a new game), written into the checkpoint whenever it changes. */
+  setRecord(raw?: unknown): void { this.sovereign = new Sovereign(raw, () => this.keepRecord()); }
+
+  /**
+   * Sovereign's record has changed: put it in this epoch's checkpoint too, so that dying and going on from the
+   * checkpoint does not make him forget what he learned since the epoch began. Only the record changes there; the rest
+   * stays as the epoch began. Epoch I has no checkpoint (a death starts it over from the gate): `retry` carries it.
+   */
+  private keepRecord(): void {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      const s = raw ? (JSON.parse(raw) as SaveData) : null;
+      if (!s || s.epoch !== this.epoch || (s.place ?? 'valley') !== here.id) return;
+      s.sovereign = this.sovereign.save();
+      localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+    } catch { /* private mode, or a damaged checkpoint: it keeps what it had */ }
+  }
+
   /* ---------------------------------------------------------- settings, pause, full saves */
 
   applySettings(s: Settings): void {
@@ -6564,7 +6584,7 @@ export class Game {
     this.hp = s.player.hp;
     this.bitten = s.bitten ?? -1;
     this.doctor.torn = s.torn ?? [];
-    this.sovereign = new Sovereign(s.base.sovereign);
+    this.setRecord(s.base.sovereign);
 
     // The fire pit.
     this.fire.logs.visible = this.fireBuilt;
@@ -6742,7 +6762,7 @@ export class Game {
       this.might = save.might ?? this.might;
       this.edge = save.edge ?? 0;
       this.playTime = save.playTime ?? this.playTime;
-      this.sovereign = new Sovereign(save.sovereign);
+      this.setRecord(save.sovereign);
       this.save();
     }
   }
@@ -8516,6 +8536,8 @@ export class Game {
   /** Death screen: back to the start of this epoch (Epoch I starts over from the gate). */
   retry(): void {
     sessionStorage.setItem('epoch.retry', this.epoch >= 2 ? 'continue' : 'start');
+    // Epoch I has no checkpoint: what Sovereign learned before you died goes with you back to the gate (main.ts).
+    if (this.epoch === 1) sessionStorage.setItem(RETRY_RECORD, JSON.stringify(this.sovereign.save()));
     location.reload();
   }
 
