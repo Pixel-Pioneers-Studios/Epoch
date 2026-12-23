@@ -17,8 +17,9 @@ from only what you actually taught.
 | II · The First Harvest | c. 10,000 BCE | The Golden Hills | sowing, harvest, bread, pottery |
 | III · Marks in Clay | c. 3,500 BCE | Between the Rivers | writing, copper, the wheel |
 | IV · The Sea Raiders | c. 1177 BCE | The Bright Coast | iron, the shield wall, an alphabet |
+| V · The Plague Inside the Walls | 430 BCE | The White City | a physician, a fever ward, clean water |
 
-Many more are planned, through plague, fire, war and the first thinking machine, back to the gate in 2879.
+Many more are planned, through fire, war and the first thinking machine, back to the gate in 2879.
 
 - **Teach by hand or by force.** Show someone how, then coach them through it. Or push a skill straight into their
   head through the link in your wrist, which is quick but leaves them in awe of you, envious, and dependent.
@@ -26,6 +27,8 @@ Many more are planned, through plague, fire, war and the first thinking machine,
   (the Ascendant). Win enough fights and they may make you their War General.
 - **You are immortal, not invulnerable.** Raiders come for the fire and the grain, and people who envy you come with
   a stone. Fight, run, or talk them down.
+- **The animals work too.** Dogs bark at a wolf before you can see it, goats walk ahead of you when you herd them, and
+  oxen pull the cart between the fields and the store.
 - **History drifts.** The more you change, the less your memory of the future can be trusted.
 
 ## Controls
@@ -36,8 +39,10 @@ Many more are planned, through plague, fire, war and the first thinking machine,
 | Shift | Sprint |
 | Space | Jump; in a fight, spring aside |
 | Q | Crouch |
-| Click | Throw or strike (hold for a heavy blow) |
-| R or right click | Guard |
+| Click | Strike (hold for a heavy blow) |
+| Right click | Hold to aim a spear or a flint, let go to throw |
+| R | Guard; just as a blow lands, turn it aside |
+| X | Change between spear and club |
 | E | Interact |
 | F | Use 2879 tech (they will see it) |
 | C | Craft |
@@ -46,6 +51,7 @@ Many more are planned, through plague, fire, war and the first thinking machine,
 | 1 to 9 | Answer in a conversation |
 | Tab | Show every bar, goal and thing you carry |
 | Esc or P | Pause |
+| T | Turn off the tutorial hints |
 | F5 / F9 | Quicksave / quickload |
 
 ## Changes

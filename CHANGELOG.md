@@ -2,6 +2,92 @@
 
 What changed in Epoch, newest first.
 
+## 2026-12-22
+
+### Added
+- **The game in Spanish.** Choose the language at the top of Settings, on the title page or in the middle of a game. If your browser
+  is in Spanish, the game starts in Spanish by itself.
+- **Epoch V: The Plague Inside the Walls.** 430 BCE, a white city by the sea. The enemy burns the farms outside, everybody is
+  packed in behind the wall, and then a ship brings the sickness in. Teach a physician, build a fever ward, bring the sick to it, and find
+  out which of three wells is making people ill.
+- **A crossing by ship.** At the end of Epoch IV you walk out along the pier, go aboard, and sail into the fog. The new age is
+  on the other side of it.
+- **A city that wants somebody to blame.** Stand up on the voting hill and talk the crowd round. If they vote against you, they will
+  hear you again the next day.
+- **Behind the walls, or out to fight.** The guard asks what the city should do about the army outside. Go out with them at first light and
+  break the siege, or stay in and take in more people than there is room for.
+- **The years to 48 BCE.** The city loses its war and has to pull down its own wall. Then an empire arrives, with a road, ships and
+  warehouses. The library and the aqueduct are only built if you taught for them.
+- **A burnt olive tree.** Somebody inside the walls would like to know if it is quite dead.
+- **Dogs that warn you.** From the second epoch on, people keep dogs. When a wolf comes near, the dog is up, stiff-legged and barking
+  toward it, while the wolf is still a long way off.
+- **Goats you can herd.** Walk behind them and they go ahead of you, keeping together. Some days one strays: the herder
+  counts on their fingers and comes up short, and thanks you if you bring it back. At dusk they go home and lie down.
+- **Oxen that pull the cart.** From the third epoch on, once there is a cart, a driver brings a pair in, lays the yoke on them and
+  walks them out to the fields and back to the store with the sacks. At night they are unyoked and lie down.
+- **Hitting an animal is noticed.** It cries out, goats and dogs run, and somebody shouts at you. If you are living as one
+  of them, it costs you Trust.
+
+### Changed
+- **The first wolf waits until you have had time for your pack.** Nobody screams while you are still reading it. Once
+  somebody does, the pack stays shut until it is over.
+
+### Fixed
+- While you talk to someone, people bound for the far side of the picture go round behind you. Before, some reached the edge of
+  the shot and stepped back and forth on the spot until the talk ended.
+- **The pause where the canyon opens onto the coast is shorter.** About a third of it went on getting the new land's lighting
+  ready, and that now happens on the walk through.
+  It is shorter again: the coast is now also drawn once, out of sight, while you walk, so the switch doesn't have to.
+- **Urgent messages come one after another, in order**, instead of pushing each other off the screen.
+- Killed by wolves in daylight, you are no longer told it happened in the dark. If it was the black wolf, the game says so.
+- You are no longer told to look around, or that you need a spear, in the middle of a fight.
+- In the fourth epoch, the one who envies you is seen with the priests, instead of turning a sharp stone over in their
+  hands as if it were still the Stone Age.
+- Somebody sick you had sent to the fever ward could stop in a tight corner and stand there for good. They now find their way out.
+- A last message from the land you left no longer comes up in the one you arrive in.
+- Messages at the top of the screen keep clear of your goals on smaller screens.
+- The ending's title no longer pushes your results off the bottom of the screen.
+- A dog that barks, or a goat that cries out, while walking no longer jerks its legs.
+
+## 2026-12-21
+
+### Added
+- **The game teaches you its controls as you need them.** One at a time: look, walk and run on the slope, strike and spring
+  aside at the first wolf, guard once you hold something to guard with, crouch and throw at the first deer. The first few
+  blows you are being taught to avoid come slowly. Each hint goes once you have done it. T turns them off; Settings has
+  them too.
+- **Send feedback**, in the pause menu and when you die. It opens a form on GitHub with where you were already filled in.
+
+## 2026-12-20
+
+### Added
+- **The spear is a weapon now, and throwing is its own button.** Click thrusts, hold for a heavy thrust, and a click never throws
+  your spear away. Hold the right button to draw back, and dots show where it will fly, further the longer you hold. Let go
+  to throw, or click to think better of it. With no spear you throw a flint.
+- **Spear or club.** Two sticks make a club (C), and X changes between them. The spear reaches further but is slower to come
+  back, and too close only its shaft hits. The club is quick and short.
+- **You hold the spear in both hands in a fight**, and in one when you are walking.
+- **Turn a blow aside.** Raise your guard (R) just as it lands: no harm done, time slows, and they are left wide open.
+- **Spears stick in what they hit.** They fall out of the living and stay in the dead. A mark shows where yours is, and walking
+  over it picks it up.
+- Your body turns onto whoever a blow is for. A point going in sounds different from a club, and so do wood and stone.
+- **The first spear, the first meat and the first feast each get their moment.** Make your first spear and the craft menu
+  gets out of the way, a few notes play, and one or two of the tribe walk over to look at the point. Cook the first
+  meat and those nearby come to the fire. At the first feast you eat too, instead of standing there holding a spear.
+- **Music waits for people.** Alone in the first land there is only wind and birds. The flute comes in when you first
+  meet someone.
+
+### Changed
+- Right click used to raise your guard. That is R now, except with the sword and shield, where right click still guards in a fight.
+
+### Fixed
+- **Wolves circle you properly.** One whose place in the ring was behind you tried to cut straight through and trod on the spot.
+- **E talks to the person you are looking at**, not the sticks lying beside them.
+- **You cannot walk through people.** You are stopped at arm's length and slip round them, and they give way if they
+  walk into you. Being inside someone also used to hide the prompt to talk to them.
+- **The raider with the torch no longer goes home early.** If the line had broken and the looters left with their grain,
+  he turned back with them as if he had been beaten. Now he goes on to the house of tablets.
+
 ## 2026-12-19
 
 ### Added
