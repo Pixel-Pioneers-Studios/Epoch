@@ -73,7 +73,10 @@ export function readRecord(raw: unknown): SovereignRecord {
 
 export class Sovereign {
   rec: SovereignRecord;
-  constructor(raw?: unknown) { this.rec = readRecord(raw); }
+  /** Called after every change to the record; the game writes it into the epoch's checkpoint (Game.keepRecord). */
+  onChange: (() => void) | null;
+  constructor(raw?: unknown, onChange: (() => void) | null = null) { this.rec = readRecord(raw); this.onChange = onChange; }
+  private changed(): void { this.onChange?.(); }
 
   /** A copy to put in a save. */
   save(): SovereignRecord { return readRecord(JSON.parse(JSON.stringify(this.rec))); }
@@ -89,6 +92,7 @@ export class Sovereign {
       r.learning = null;
       this.learnNext(r.encounters);
     }
+    this.changed();
   }
 
   /** A trick has just saved you. */
@@ -96,6 +100,7 @@ export class Sovereign {
     this.rec.saves[by]++;
     this.rec.last = by;
     this.learnNext(this.rec.encounters + 1);
+    this.changed();
   }
 
   /** If he is learning nothing, take up the most-used trick that has saved you often enough and is not yet countered. */
@@ -123,18 +128,20 @@ export class Sovereign {
   driveOff(m: DriveOff): boolean {
     if (this.usedOn(m)) return false;
     this.rec.used.push(m);
+    this.changed();
     return true;
   }
 
   /* ---------------------------------------------------------- sabotage */
 
   /** He has spoiled `t` in `epoch`. */
-  hit(t: Target, epoch: number): void { this.rec.hits.push({ t, epoch, fixed: false }); }
+  hit(t: Target, epoch: number): void { this.rec.hits.push({ t, epoch, fixed: false }); this.changed(); }
   /** You put `t` right: the oldest open hit on it. False if nothing of that name was open. */
   fix(t: Target): boolean {
     const h = this.rec.hits.find((x) => x.t === t && !x.fixed);
     if (!h) return false;
     h.fixed = true;
+    this.changed();
     return true;
   }
   /** Hits still waiting to be put right. */
