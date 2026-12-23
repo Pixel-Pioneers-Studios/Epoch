@@ -381,9 +381,11 @@ export class Beasts {
         const room = (q: number) => g.world.isClear(v.pos.x + c * (q * 1.25 - side), v.pos.z - sn * (q * 1.25 - side), 0.2);
         if (on > HITCH + 0.9 && !room(k) && room(-k)) k = -k; // still in front of their noses: across to the open side
         if (room(k)) { const m = k * Math.min(1.2 - Math.abs(side), dt * 2.4); v.pos.x += c * m; v.pos.z -= sn * m; }
-        // A wall there: along it instead, ahead of the oxen or back past the cart, not pinned between.
-        else { const m = (on > HITCH - 0.3 ? 1 : -1) * dt * 2.4; const o = k * Math.min(1.2 - Math.abs(side), dt * 2.4);
-          v.pos.x += sn * m + c * o; v.pos.z += c * m - sn * o; g.world.resolve(v.pos, 0.25); if (on > HITCH - 0.3) t.wait = 0.5; }
+        // A wall there: along it instead, ahead of the oxen or back past the cart, not pinned between. The driver always
+        // goes ahead, to the oxen's heads where they lead from, and the pair waits for them: shoved back past the cart in a
+        // lane, they would trail it the rest of the way with nobody at the yoke.
+        else { const ahead = on > HITCH - 0.3 || v === this.driver, m = (ahead ? 1 : -1) * dt * 2.4, o = k * Math.min(1.2 - Math.abs(side), dt * 2.4);
+          v.pos.x += sn * m + c * o; v.pos.z += c * m - sn * o; g.world.resolve(v.pos, 0.25); if (ahead) t.wait = 0.5; }
         continue;
       }
       // The pair closing on whoever stands between them at the yoke: out by the front.
@@ -768,10 +770,12 @@ export class Beasts {
   private toField(next: (s: TeamState) => void): void {
     const g = this.g, t = this.team, all = g.fieldSpots(), store = g.store!.door;
     // A different field each trip, the ones with the shortest way there first: a palisade can make a near field a long walk.
-    const walk = (f: THREE.Vector3) => { const to = this.beside(f, store, 3.6); return this.walk(store.x, store.z, to.x, to.z, 2); };
-    const by = [...all].sort((a, b) => flat(a, store) - flat(b, store)).slice(0, 9).map((f) => ({ f, d: walk(f) })).sort((a, b) => a.d - b.d);
-    // One right by the store door needs no cart: those sacks are carried over.
-    const off = by.filter((o) => o.d > 10), all_ = off.length ? off : by, day = all_.filter((o) => o.d <= DAY_WALK);
+    const walk = (f: THREE.Vector3, size: 1 | 2) => { const to = this.beside(f, store, 3.6); return this.walk(store.x, store.z, to.x, to.z, size); };
+    const by = [...all].sort((a, b) => flat(a, store) - flat(b, store)).slice(0, 9).map((f) => ({ f, d: walk(f, 2), foot: walk(f, 1) })).sort((a, b) => a.d - b.d);
+    // One right by the store door needs no cart: those sacks are carried over. Measured on foot: a gap too narrow for the
+    // pair makes their way long, but not a man's with a sack (and the team would squeeze round to it for a minute, then
+    // be home in three seconds).
+    const off = by.filter((o) => o.foot > 10), all_ = off.length ? off : by, day = all_.filter((o) => o.d <= DAY_WALK);
     t.far = !day.length; // every field is a long way out: the nearest, and they see it through even if it gets late
     const near = (t.far ? all_.slice(0, 1) : day.slice(0, 5)).map((o) => o.f);
     t.field = near[t.trips % near.length];

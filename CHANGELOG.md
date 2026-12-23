@@ -8,6 +8,9 @@ What changed in Epoch, newest first.
 - People sent somewhere through the city streets (to the burning house of tablets, or to fetch water for the sick) no longer
   stop dead at some street corners and stand there. The scribe now always runs to the burning house of tablets, as the
   message says.
+- The ox driver no longer ends up stuck behind the cart in narrow lanes, trailing the team with nobody at the oxen's
+  heads. The oxen wait while they squeeze past to the front.
+- The ox cart no longer makes a long trip round to a field right next to the store. Those sacks are carried over by hand.
 
 ## 2026-12-22
 
