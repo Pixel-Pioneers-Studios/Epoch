@@ -2883,6 +2883,12 @@
  "%n makes something up. It involves a swan.": [
   "game.ts"
  ],
+ "a copper axe": [
+  "game.ts"
+ ],
+ "an iron sword": [
+  "game.ts"
+ ],
  "<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age. You will live every year from here to 2879.": [
   "game.ts"
  ],
@@ -4867,9 +4873,6 @@
   "game.ts"
  ],
  "{0} struck you down with {1}": [
-  "game.ts"
- ],
- "a copper blade": [
   "game.ts"
  ],
  "{0} drops the {1} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.": [

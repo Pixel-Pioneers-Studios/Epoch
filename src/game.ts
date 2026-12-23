@@ -639,6 +639,14 @@ interface Dropped { obj: THREE.Object3D; pos: THREE.Vector3; what: MissileName; 
 /** Someone who has decided you are too powerful to live. */
 /** `wind` counts up through a wind-up to the swing, then from -0.7 back to 0 while they recover; `swung` marks that recovery. */
 interface Rival { n: Npc; stage: 'brood' | 'stalk' | 'flee'; t: number; hp: number; wind: number; swung?: boolean }
+/** The rival's weapon in each age: what they hold, what the words call it (`a`), and what they drop or lower (`the`). */
+const RIVAL_WEAPON: Record<number, { kind: M.ItemKind; a: string; the: string }> = {
+  1: { kind: 'rock', a: 'a stone', the: 'stone' },
+  2: { kind: 'club', a: 'a club', the: 'club' },
+  3: { kind: 'copperaxe', a: 'a copper axe', the: 'copper axe' },
+  4: { kind: 'sword', a: 'an iron sword', the: 'iron sword' },
+  5: { kind: 'sword', a: 'an iron sword', the: 'iron sword' },
+};
 
 const TRIBE: [string, number, number, number, boolean][] = [
   ['Ka', 0xb07a52, 0x6e4a2e, 0x2a1e16, true],
@@ -718,6 +726,10 @@ export class Game {
   private heft = 0;
   private dodge: Dodge | null = null;
   private dodgeCd = 0;
+  /** Where you were when you last got anywhere, how long you have pushed since, and the way being squeezed out by, if you were shut in. */
+  private readonly pinAt = new THREE.Vector3();
+  private pinT = 0;
+  private squeeze: { at: THREE.Vector3; to: THREE.Vector3 } | null = null;
   readonly jolt = new Jolt();
   readonly tutor = new Tutor();
   /** How hard you are breathing after a long sprint: only how you look, there is no stamina to run out of. */
@@ -1813,7 +1825,7 @@ export class Game {
     slide(this.ppos, this.shove, dt);
     if (moving && !dg && !this.interior) this.roundPeople(dt);
     if (this.interior) clampInterior(this.interior, this.ppos, 0.45);
-    else if (!this.crossing?.keep(this.ppos) && !this.jetty?.keep(this.ppos)) { this.world.resolve(this.ppos, 0.45); this.siege?.solid(this.ppos, 0.45); }
+    else if (!this.crossing?.keep(this.ppos) && !this.jetty?.keep(this.ppos) && !this.squeezeOut(dt, moving)) this.solid(this.ppos);
     const ground = this.interior ? 0 : this.crossing?.ground(this.ppos) ?? this.jetty?.ground(this.ppos) ?? heightAt(this.ppos.x, this.ppos.z);
     if (this.grounded && this.input.wasPressed(' ') && !wading && !this.inFight()) {
       this.pvy = JUMP_V;
@@ -1844,6 +1856,58 @@ export class Game {
       hit: Math.max(0, 1 - this.hurtT / 0.35), lookAt: this.running ? null : this.yourEyes(),
     });
     this.shorten(oneP, dt);
+  }
+
+  /** Put `p` outside whatever solid thing it is in, at your width. */
+  private solid(p: THREE.Vector3): void { this.world.resolve(p, 0.45); this.siege?.solid(p, 0.45); }
+
+  /** Can somebody of your width walk 2.5 m from `p`, whichever way they push? */
+  private wayOut(p: THREE.Vector3): boolean {
+    const q = new THREE.Vector3();
+    for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8;
+      q.copy(p);
+      for (let i = 0; i < 40; i++) {
+        q.x += Math.sin(a) * 0.12; q.z += Math.cos(a) * 0.12;
+        this.solid(q);
+        if (Math.hypot(q.x - p.x, q.z - p.z) >= 2.5) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Rocks, trees and stalls can stand so close together that a dodge or a shove puts you among them with no gap wide enough to
+   * leave by. After a moment of pushing and getting nowhere, and only if there really is no way out, you squeeze through the shortest one.
+   * True while you do: then nothing else stops you.
+   */
+  private squeezeOut(dt: number, moving: boolean): boolean {
+    const p = this.ppos, s = this.squeeze;
+    if (s) {
+      const dx = s.to.x - s.at.x, dz = s.to.z - s.at.z, d = Math.hypot(dx, dz), step = Math.min(d, dt * 2.4);
+      if (d < 0.02 || Math.hypot(p.x - s.at.x, p.z - s.at.z) > 1.5) { this.squeeze = null; return false; } // through, or put somewhere else meanwhile
+      s.at.x += (dx / d) * step; s.at.z += (dz / d) * step;
+      p.x = s.at.x; p.z = s.at.z;
+      return true;
+    }
+    if (Math.hypot(p.x - this.pinAt.x, p.z - this.pinAt.z) > 2.5) { this.pinAt.copy(p); this.pinT = 0; }
+    if (!moving || (this.pinT += dt) < 0.6) return false;
+    this.pinT = 0;
+    this.solid(p);
+    if (this.wayOut(p)) return false;
+    const q = new THREE.Vector3();
+    for (let r = 0.5; r <= 4; r += 0.25) for (let k = 0; k < 16; k++) {
+      const a = (k * Math.PI) / 8, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+      q.set(x, 0, z); this.solid(q);
+      if (Math.hypot(q.x - x, q.z - z) > 0.02 || !this.wayOut(q)) continue;
+      // Between things, never through the town wall.
+      let wall = false;
+      for (let i = 0; i <= r && !wall; i += 0.2) { const wx = p.x + Math.sin(a) * i, wz = p.z + Math.cos(a) * i; q.set(wx, 0, wz); this.siege?.solid(q, 0.3); wall = Math.hypot(q.x - wx, q.z - wz) > 0.01; }
+      if (wall) continue;
+      this.squeeze = { at: p.clone(), to: new THREE.Vector3(x, 0, z) };
+      return true;
+    }
+    return false;
   }
 
   /** You cannot walk through anybody: you are stopped at arm's length and slip round whichever side you are nearer. */
@@ -5139,11 +5203,15 @@ export class Game {
       if (c.war >= WAR.won) p.push('shields');
       return p.slice(-6);
     }
+    if (this.epoch >= 3) { // a town's own story: no tents, hide cloaks or cave hands on a brick wall. What Epoch III learned is history by IV.
+      const p: Painting[] = ['fields', this.path === 'ascendant' ? 'god' : 'pots', 'fire'];
+      if (this.epoch > 3 || this.wrote) p.push('tablets');
+      if (this.epoch > 3 || this.smelted) p.push('copper');
+      return p;
+    }
     const p: Painting[] = ['hands'];
     if (this.epoch === 2 && this.harvested) p.push('fields');
     if (this.epoch === 2 && this.pots) p.push('pots');
-    if (this.epoch === 3 && this.wrote) p.push('tablets');
-    if (this.epoch === 3 && this.smelted) p.push('copper');
     if (this.everLit) p.push('fire');
     if (this.meatDelivered || this.npcs.some((n) => n.role === 'hunter')) p.push('hunt');
     if (this.path === 'ascendant') p.push('god');
@@ -6663,6 +6731,7 @@ export class Game {
     this.addAwe(-this.awe * 0.15);
     this.envy *= 0.3;
     this.might *= 0.85;
+    if (this.rival) this.setNpcHeld(this.rival.n, this.roleItem(this.rival.n.role));
     this.rival = null;
     this.rivalCd = 120;
     this.hp = 100;
@@ -7141,6 +7210,7 @@ export class Game {
     const mid = (p: THREE.Vector3, up: number) => p.clone().setY(p.y + up);
     for (const d of this.deer) if (d.alive) yield { at: mid(d.pos, 0.9), r: 0.85 * d.rig.root.scale.x };
     for (const q of this.preds) if (q.state !== 'off' && q.state !== 'dead') yield { at: mid(q.pos, q.kind === 'cat' ? 0.8 : 0.6), r: q.kind === 'cat' ? 0.8 : 0.6 };
+    for (const a of this.beasts.all()) if (a.rig.root.visible) yield { at: mid(a.pos, a.kind === 'ox' ? 0.9 : 0.3), r: a.kind === 'ox' ? 0.7 : 0.6 }; // the same reach as beasts.thrown
     for (const f of this.foes.live()) yield { at: mid(f.pos, 1), r: 0.55 };
     if (this.siege?.alarm) for (const o of this.siege.raiders) if (o.state !== 'down' && o.state !== 'ship') yield { at: mid(o.pos, 1), r: 0.55 };
     if (this.rival?.stage === 'stalk') yield { at: mid(this.rival.n.pos, 1), r: 0.6 };
@@ -7275,6 +7345,7 @@ export class Game {
         this.bounce(s);
         continue;
       }
+      if (yours && this.beasts.thrown(pass)) { over(); this.bounce(s); continue; }
       const g = heightAt(s.pos.x, s.pos.z);
       if (s.pos.y < g + (m.sticks ? 0.3 : 0.08) || s.pos.distanceTo(this.ppos) > 150) {
         over();
@@ -8033,6 +8104,7 @@ export class Game {
       const n = pool.find((o) => o.role === 'none') ?? pool[0];
       if (!n) return;
       this.rival = { n, stage: 'brood', t: 25 + Math.random() * 15, hp: 100, wind: 0 };
+      if (this.epoch === 1) this.setNpcHeld(n, RIVAL_WEAPON[1].kind);
       this.ui.toast(this.epoch >= 3
         ? `<b>${n.name}</b> has been seen with the priests, who do not like a god that walks around without them. ${n.name} watches you across the square and does not look away.`
         : this.epoch === 2
@@ -8046,7 +8118,7 @@ export class Game {
       r.stage = 'stalk';
       n.task = 'assail';
       n.target = null;
-      this.setNpcHeld(n, this.epoch === 1 ? 'stick' : 'copper');
+      this.setNpcHeld(n, RIVAL_WEAPON[this.epoch].kind);
       if (this.dialogueNpc === n) this.closeDialogue();
       this.ui.toast(`<b>${n.name} is coming for you.</b> Fight back (click, or hold for a heavy blow), spring aside (Space), turn a blow (R, just as it lands), run (Shift), or face them and try to talk them down (E).`, 'now');
     } else if (r.stage === 'flee') {
@@ -8072,7 +8144,7 @@ export class Game {
       r.stage = 'brood';
       r.t = 60;
       n.task = 'wander';
-      this.setNpcHeld(n, this.roleItem(n.role));
+      this.setNpcHeld(n, this.broodHold(n));
       this.envy = Math.max(0, this.envy - 10);
       this.ui.toast(`You have lost ${n.name}. For now.`);
       return;
@@ -8086,8 +8158,13 @@ export class Game {
     r.wind = -0.7;
     r.swung = true;
     if (d < 2.1) {
-      this.hurt(this.epoch === 1 ? 22 : 28, `${n.name} struck you down with ${this.epoch === 1 ? 'a stone' : 'a copper blade'}`, n.pos);
+      this.hurt(this.epoch === 1 ? 22 : 28, `${n.name} struck you down with ${RIVAL_WEAPON[this.epoch].a}`, n.pos);
     }
+  }
+
+  /** What a rival holds while brooding: the stone in Epoch I, otherwise their trade. */
+  private broodHold(n: Npc): M.ItemKind | null {
+    return this.epoch === 1 ? RIVAL_WEAPON[1].kind : this.roleItem(n.role);
   }
 
   private strikeRival(dmg: number, heavy = false): void {
@@ -8113,7 +8190,7 @@ export class Game {
     this.addAwe(4);
     this.addMight(6);
     if (this.path === 'wanderer') this.trust = Math.max(0, this.trust - 4);
-    this.ui.toast(`${n.name} drops the ${this.epoch === 1 ? 'stone' : 'blade'} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.`, 'big');
+    this.ui.toast(`${n.name} drops the ${RIVAL_WEAPON[this.epoch].the} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.`, 'big');
   }
 
   private talkDown(): void {
@@ -8132,7 +8209,7 @@ export class Game {
       this.rivalCd = 180;
       this.addMight(-6);
       if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 6);
-      this.ui.toast(`You open your hands and speak low. ${n.name} lowers the ${this.epoch === 1 ? 'stone' : 'blade'}. "${this.epoch === 1 ? 'Sky-one eats. Sky-one never dies. We are afraid.' : 'They say you will rule us forever.'}" They walk away, shaking. <b>(Envy −35)</b>`, 'big');
+      this.ui.toast(`You open your hands and speak low. ${n.name} lowers the ${RIVAL_WEAPON[this.epoch].the}. "${this.epoch === 1 ? 'Sky-one eats. Sky-one never dies. We are afraid.' : 'They say you will rule us forever.'}" They walk away, shaking. <b>(Envy −35)</b>`, 'big');
     } else {
       r.wind = 0.3;
       this.ui.toast(`${n.name} is not listening.`);

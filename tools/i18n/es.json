@@ -1757,9 +1757,8 @@
  "<b>{0} is coming for you.</b> Fight back (click, or hold for a heavy blow), spring aside (Space), turn a blow (R, just as it lands), run (Shift), or face them and try to talk them down (E).": "<b>{0} viene a por ti.</b> Defiéndete (clic, o mantén pulsado para un golpe fuerte), salta a un lado (Espacio), desvía un golpe (R, justo al llegar), corre (Mayús), o ponte delante e intenta calmar la situación (E).",
  "You have lost {0}. For now.": "{0} te ha perdido la pista. Por ahora.",
  "{0} struck you down with {1}": "{0} te mató con {1}",
- "a copper blade": "una hoja de cobre",
- "{0} drops the {1} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.": "{0} suelta {1?stone=la piedra|piedra=la piedra|=la hoja} y huye. Los demás lo han visto todo. Recordarán que no pudieron matarte, y que tú no mataste.",
- "You open your hands and speak low. {0} lowers the {1}. \"{2}\" They walk away, shaking. <b>(Envy −35)</b>": "Abres las manos y hablas en voz baja. {0} baja {1?stone=la piedra|piedra=la piedra|=la hoja}. \"{2}\" Se aleja temblando. <b>(−35 de Envidia)</b>",
+ "{0} drops the {1} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.": "{0} suelta {1?stone=la piedra|club=el garrote|copper axe=el hacha de cobre|iron sword=la espada de hierro|=la hoja} y huye. Los demás lo han visto todo. Recordarán que no pudieron matarte, y que tú no mataste.",
+ "You open your hands and speak low. {0} lowers the {1}. \"{2}\" They walk away, shaking. <b>(Envy −35)</b>": "Abres las manos y hablas en voz baja. {0} baja {1?stone=la piedra|club=el garrote|copper axe=el hacha de cobre|iron sword=la espada de hierro|=la hoja}. \"{2}\" Se aleja temblando. <b>(−35 de Envidia)</b>",
  "Sky-one eats. Sky-one never dies. We are afraid.": "El ser del cielo come. El ser del cielo nunca muere. Tenemos miedo.",
  "They say you will rule us forever.": "Dicen que nos gobernarás para siempre.",
  "{0} is not listening.": "{0} no te escucha.",
@@ -1801,5 +1800,7 @@
  "Your flint": "Tu sílex",
  "Your spear": "Tu lanza",
  "Stone ring": "Círculo de piedras",
- "The page starts again, and you carry on where you were": "La página vuelve a empezar y sigues donde estabas"
+ "The page starts again, and you carry on where you were": "La página vuelve a empezar y sigues donde estabas",
+ "a copper axe": "un hacha de cobre",
+ "an iron sword": "una espada de hierro"
 }

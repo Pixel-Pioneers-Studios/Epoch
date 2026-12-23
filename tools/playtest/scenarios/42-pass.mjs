@@ -32,13 +32,17 @@ Where there is no canyon, ordinary mountainside, no crack, no stub of a tunnel. 
       const walk = await t.page((pt, p) => {
         const G = pt.G;
         pt.walkTo([p.mouth[0], 0, p.mouth[1]], { reach: 1.5, max: 30 });
-        pt.walkTo([p.far[0], 0, p.far[1]], { reach: 1, max: 25 });
+        pt.walkTo([p.far[0], 0, p.far[1]], { reach: 1, max: 25, blocked: true });
         const q = G.inWayOn() ?? G.inWayIn();
         pt.step(14); // the save doctor looks every 6 s
-        return { s: q ? +q.s.toFixed(1) : null, ills: G.doctor.diagnose().map((i) => i.id) };
+        const ills = G.doctor.diagnose().map((i) => i.id), stop = G.ppos.clone(), yaw = G.yaw;
+        const back = pt.walkTo([p.mouth[0], 0, p.mouth[1]], { reach: 1.5, max: 30 }); // and out again
+        pt.teleport(stop.x, stop.z, yaw); pt.step(0.5); // for the picture
+        return { s: q ? +q.s.toFixed(1) : null, ills, back };
       }, { mouth: at(way, mouth), far: at(way, mouth + into * 40) });
       t.note(walk);
       t.check(`the rockfall stops you in the way ${way}`, walk.s !== null && (way === 'out' ? walk.s < 14 : walk.s > L - 14), walk);
+      t.check(`and you can walk back out of the way ${way}`, walk.back >= 0, walk);
       t.check(`in the way ${way}, the save doctor finds nothing wrong`, !walk.ills.length, walk);
       await t.shot(`${way}-rocks`, `Stopped at the rockfall in the way ${way === 'out' ? 'on' : 'in'}, game camera`);
     }

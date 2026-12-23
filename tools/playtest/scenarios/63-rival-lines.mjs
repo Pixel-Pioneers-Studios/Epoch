@@ -49,7 +49,7 @@ in Epoch I. Then they come at you with a stone (Epoch I) or a blade, and drop it
         pt.step(0.6);
         return { stage: r.stage, held: r.n.held, line: pt.toasts.slice(from).map((x) => x.text) };
       });
-      t.check(`Epoch ${epoch}: they come for you, armed for the age`, come.stage === 'stalk' && come.held === (epoch === 1 ? 'stick' : 'copper'), come);
+      t.check(`Epoch ${epoch}: they come for you, armed for the age`, come.stage === 'stalk' && come.held === { 1: 'rock', 2: 'club', 3: 'copperaxe', 4: 'sword' }[epoch], come);
       await t.shot(`stalk-${epoch}`, `Epoch ${epoch}: the rival coming at you`, { focus: `npc:${made.name}`, dist: 4, height: 1.6, angle: 0.8 });
 
       const beaten = await t.page((pt) => {
@@ -58,7 +58,7 @@ in Epoch I. Then they come at you with a stone (Epoch I) or a blade, and drop it
         pt.step(1);
         return pt.toasts.slice(from).map((x) => x.text);
       });
-      t.check(`Epoch ${epoch}: beaten, they drop the right weapon`, beaten.some((l) => l.includes(epoch === 1 ? 'drops the stone' : 'drops the blade')), beaten);
+      t.check(`Epoch ${epoch}: beaten, they drop the right weapon`, beaten.some((l) => l.includes({ 1: 'drops the stone', 2: 'drops the club', 3: 'drops the copper axe', 4: 'drops the iron sword' }[epoch])), beaten);
     }
   },
 };

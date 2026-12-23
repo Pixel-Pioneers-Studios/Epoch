@@ -390,9 +390,9 @@ export class Playtest {
   /**
    * Walk to a point or subject the way a player does: turn the view toward it and hold W (and Shift to run).
    * Stops within `reach`. Returns seconds taken, or -1 if it did not get there in `max` seconds; flags 'stuck' if it
-   * makes no headway for 4 s.
+   * makes no headway for 4 s, unless something is meant to stop it there (`blocked`).
    */
-  walkTo(f: Focus, o: { reach?: number; run?: boolean; max?: number } = {}): number {
+  walkTo(f: Focus, o: { reach?: number; run?: boolean; max?: number; blocked?: boolean } = {}): number {
     const G = this.G, inp = G.input;
     const reach = o.reach ?? 1.6, max = o.max ?? 60;
     const t0 = this.t;
@@ -408,7 +408,7 @@ export class Playtest {
       if (d < reach) { res = +(this.t - t0).toFixed(1); break; }
       G.yaw = Math.atan2(dx, dz);
       if (d < best - 0.3) { best = d; bestT = this.t; }
-      if (this.t - bestT > 4) { this.issue('stuck', 'player', `walking to ${JSON.stringify(f)}: no headway for 4 s at (${G.ppos.x.toFixed(1)}, ${G.ppos.z.toFixed(1)}), ${d.toFixed(1)} m short`); break; }
+      if (this.t - bestT > 4) { if (!o.blocked) this.issue('stuck', 'player', `walking to ${JSON.stringify(f)}: no headway for 4 s at (${G.ppos.x.toFixed(1)}, ${G.ppos.z.toFixed(1)}), ${d.toFixed(1)} m short`); break; }
       if (G.talking()) break; // someone started talking to you
       this.tick();
     }

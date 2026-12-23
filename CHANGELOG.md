@@ -33,6 +33,18 @@ What changed in Epoch, newest first.
   somebody does, the pack stays shut until it is over.
 
 ### Fixed
+- A spear or stone you throw no longer passes straight through dogs, goats and oxen. It hits them and drops, and somebody will have something to
+  say about it.
+- Whoever comes to kill you out of envy now carries a weapon of their own age: a stone, a club, a copper axe or an iron sword. Before, they
+  came at you with a lump of copper.
+- The ox team goes home at dusk. With an empty cart it turns round, and it no longer sets out late in the day. (In a walled city whose
+  fields are all far away, it can still be out late.)
+- You can't get stuck for good between houses, trees and carts any more. If you keep pushing and there's no way out, you squeeze through the
+  narrowest gap after about half a second. The town wall still holds.
+- When animals stand close together, your blow lands on the nearest one. It used to land on whichever the game had listed first.
+- The oxen get to the yoke sooner in the morning. They no longer rest behind a house with a long walk round, and the cart isn't
+  parked with its yoke inside a wall.
+- Houses from the third epoch on have paintings of their own time on the wall: grain, pots, clay tablets and the kiln, not tents and a deer hunt.
 - While you talk to someone, people bound for the far side of the picture go round behind you. Before, some reached the edge of
   the shot and stepped back and forth on the spot until the talk ended.
 - **The pause where the canyon opens onto the coast is shorter.** About a third of it went on getting the new land's lighting

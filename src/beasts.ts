@@ -18,6 +18,10 @@ import type { Game, Npc, Villager } from './game';
 const TAU = Math.PI * 2;
 /** They go home at this point in the day (night falls at 0.7). */
 const HOME = 0.6;
+/** After this the team sets out on no new trip: there and back would run into the night. */
+const LAST_TRIP = 0.45;
+/** A field further than this (metres on foot from the store) is no day's work: there, loading and back must fit between morning and dusk. */
+const DAY_WALK = 45;
 /** How far off a dog knows of trouble. */
 const NOSE = 45;
 const HITCH = 3;
@@ -69,7 +73,7 @@ export class Beasts {
     wagon: null as ReturnType<typeof M.makeWagon> | null, pos: new THREE.Vector3(), face: 0, tip: 1, sp: 0, state: 'loose' as TeamState,
     /** Yoking: the driver has come for them; how long they have been at the yoke with it; and nobody has been told yet. */
     led: false, lay: 0, news: false,
-    t: 0, goal: new THREE.Vector3(), field: null as THREE.Vector3 | null, was: new THREE.Vector3(), wasT: 0, tight: false, hold: 0, lead: 0, hand: 1, wait: 0, waited: 0, stuck: 0, ghost: 0, creak: 0, trips: 0, rest: [new THREE.Vector3(), new THREE.Vector3()],
+    t: 0, goal: new THREE.Vector3(), field: null as THREE.Vector3 | null, was: new THREE.Vector3(), wasT: 0, tight: false, far: false, hold: 0, lead: 0, hand: 1, wait: 0, waited: 0, stuck: 0, ghost: 0, creak: 0, trips: 0, rest: [new THREE.Vector3(), new THREE.Vector3()],
   };
 
   constructor(private g: Game) {}
@@ -110,7 +114,9 @@ export class Beasts {
     let best = from, top = -1;
     for (let i = 0; i < 16; i++) {
       const a = from + (i / 16) * TAU, sn = Math.sin(a), c = Math.cos(a);
-      const n = [[HITCH, 0], [HITCH + 2.6, -1.9], [HITCH + 2.6, 1.9]].filter(([f, s]) => this.g.world.isClear(p.x + sn * f + c * s, p.z + c * f - sn * s, 0.9)).length;
+      const free = (f: number, s: number) => this.g.world.isClear(p.x + sn * f + c * s, p.z + c * f - sn * s, 0.9);
+      // The yoke itself before all: with that against a wall nobody can get to it to lay it.
+      const n = (free(HITCH, 0) ? 3 : 0) + (free(HITCH + 2.6, -1.9) ? 1 : 0) + (free(HITCH + 2.6, 1.9) ? 1 : 0);
       if (n > top) { top = n; best = a; }
     }
     return best;
@@ -141,8 +147,13 @@ export class Beasts {
     }
     for (let i = 0; i < (e === 2 ? 2 : 3); i++) this.dogs.push(this.add(new Dog('dog', M.makeBeast(rng, 'dog'), new THREE.Vector3(g.world.firePos.x + 3 + i, 0, g.world.firePos.z + 4))));
     if (e < 3) return;
-    const t = this.team, by = this.open(g.store?.pos ?? g.world.firePos, 7, 16, 2.6);
-    t.pos.copy(by); t.face = this.clearWay(by, rng() * TAU); t.state = 'loose'; t.t = 0; t.tip = 1; t.sp = 0; t.trips = 0;
+    const t = this.team, turned = rng() * TAU;
+    for (let i = 0; i < 8; i++) {
+      t.pos.copy(this.open(g.store?.pos ?? g.world.firePos, 7, 16 + i * 2, 2.6)); t.face = this.clearWay(t.pos, turned);
+      const at = this.yokePlace(0, _d);
+      if (g.world.isClear(at.x, at.z, 0.9)) break;
+    }
+    t.state = 'loose'; t.t = 0; t.tip = 1; t.sp = 0; t.trips = 0;
     [-1, 1].forEach((s, i) => this.loosePlace(s, t.rest[i]));
     for (const s of [-1, 1]) {
       const ox = new Animal('ox', M.makeBeast(rng, 'ox'), t.rest[s < 0 ? 0 : 1].clone());
@@ -187,24 +198,45 @@ export class Beasts {
   struck(reach: (p: THREE.Vector3) => boolean): boolean {
     const g = this.g, danger = this.dangers();
     if (this.nearest(g.ppos, danger, 25)) return false; // in a fight a dog keeps out of the way of your arm
-    const a = this.all().find((o) => (o.kind === 'ox' ? [0, 0.7, -0.5] : [0]).some((k) => reach(_d.set(o.pos.x + Math.sin(o.face) * k, o.pos.y, o.pos.z + Math.cos(o.face) * k))));
+    const a = this.all().filter((o) => (o.kind === 'ox' ? [0, 0.7, -0.5] : [0]).some((k) => reach(_d.set(o.pos.x + Math.sin(o.face) * k, o.pos.y, o.pos.z + Math.cos(o.face) * k))))
+      .sort((p, q) => flat(p.pos, g.ppos) - flat(q.pos, g.ppos))[0]; // the nearest, as with any blow
     if (!a) return false;
+    this.blow(a);
+    return true;
+  }
+
+  /** A spear or rock of yours flies through one of them (`pass`: distance from the flight to a point). It is a blow, and the missile falls there. */
+  thrown(pass: (q: THREE.Vector3) => number): boolean {
+    if (this.g.interior) return false;
+    const a = this.all().find((o) => {
+      if (!o.rig.root.visible) return false;
+      // Low down: a spear comes in at about the height it sticks in the ground, and a flight step is half a metre, so a small body needs a wide reach.
+      const h = o.kind === 'ox' ? 0.9 : 0.3, r = o.kind === 'ox' ? 0.7 : 0.6;
+      return (o.kind === 'ox' ? [0, 0.7, -0.5] : [0]).some((k) => pass(_d.set(o.pos.x + Math.sin(o.face) * k, o.pos.y + h, o.pos.z + Math.cos(o.face) * k)) < r);
+    });
+    if (!a) return false;
+    this.blow(a);
+    return true;
+  }
+
+  /** What a blow does to one of them: it cries out and flinches, and somebody minds. */
+  private blow(a: Animal): void {
+    const g = this.g;
     a.hurt = 0.7; a.lie = Math.min(a.lie, 0.3);
     g.sound.play('hit', { at: a.pos, carry: 7, vol: 0.8 });
     if (a.kind === 'ox') g.sound.play('low', { at: a.pos, vol: 1, carry: 14, delay: 0.1, rate: 1.15 });
     else g.sound.play(a.kind === 'dog' ? 'yelp' : 'bleat', { at: a.pos, vol: 0.9, carry: 12, delay: 0.06, rate: a.kind === 'dog' ? 1.25 : 1.2 });
     if (a.kind === 'goat') for (const o of this.goats) { if (flat(o.pos, a.pos) < 7) o.bolt = Math.max(o.bolt, o === a ? 2.5 : 1.2); }
     else if (a.kind === 'dog') { a.bolt = 3; a.target = null; }
-    if (this.scoldT > 0) return true;
+    if (this.scoldT > 0) return;
     this.scoldT = 12;
     const who = a.kind === 'ox' ? this.driver : a.kind === 'dog' ? (a as Dog).owner : this.herder ?? g.npcs.filter((n) => !n.inside && n.rig.root.visible).sort((p, q) => flat(p.pos, a.pos) - flat(q.pos, a.pos))[0];
-    if (!who || !who.rig.root.visible || flat(who.pos, a.pos) > 30) return true;
+    if (!who || !who.rig.root.visible || flat(who.pos, a.pos) > 30) return;
     if (!('task' in who)) this.sign = { who, act: 'orate', look: g.ppos, t: 3 };
     else if (who.task === 'wander' && who !== g.dialogueNpc) { who.errand = { to: who.pos.clone(), look: g.ppos, t: 3, act: 'orate' }; who.task = 'errand'; }
     const name = 'name' in who ? who.name : a.kind === 'ox' ? 'The driver' : 'The herder';
     if (g.path === 'wanderer') g.trust = Math.max(0, g.trust - 3);
     g.ui.toast(`${name} shouts at you, both arms out. <b>Nobody here hits the animals.</b>${g.path === 'wanderer' ? ' <b>Trust -3</b>' : ''}`);
-    return true;
   }
 
   /** Everything that would hurt somebody, wherever it is. */
@@ -553,11 +585,24 @@ export class Beasts {
     out.set(t.pos.x + sn * f + c * s * 1.9, 0, t.pos.z + c * f - sn * s * 1.9);
     // Not on the storehouse steps, nor against a wall, nor on top of each other.
     const free = (x: number, z: number) => this.g.world.isClear(x, z, 1.3) && (s < 0 || Math.hypot(x - t.rest[0].x, z - t.rest[0].z) > 2.4) && Math.hypot(x - t.pos.x, z - t.pos.z) > 3.4;
-    for (let i = 0; i < 90; i++) {
-      const a = t.face + i * 2.4, q = Math.sqrt(i) * 0.9, x = out.x + Math.sin(a) * q, z = out.z + Math.cos(a) * q;
-      if (free(x, z)) return out.set(x, 0, z);
+    // Nor just behind a house: every morning they would be led the long way round it. (If nowhere is a short walk, the first free place.)
+    const yoke = this.yokePlace(s, new THREE.Vector3()), at = out.clone();
+    let first = true, asked = 0;
+    for (let i = 0; i < 90 && asked < 15; i++) {
+      const a = t.face + i * 2.4, q = Math.sqrt(i) * 0.9, x = at.x + Math.sin(a) * q, z = at.z + Math.cos(a) * q;
+      if (!free(x, z)) continue;
+      if (first) { first = false; out.set(x, 0, z); }
+      asked++;
+      if (this.walk(x, z, yoke.x, yoke.z, 1) < Math.hypot(x - yoke.x, z - yoke.z) + 5) return out.set(x, 0, z);
     }
     return out;
+  }
+  /** Metres on foot from a to b for somebody that wide; no way there counts as 60 more. */
+  private walk(ax: number, az: number, bx: number, bz: number, size: 1 | 2): number {
+    const { way, short } = this.g.world.nav.path(ax, az, bx, bz, size);
+    let d = short ? 60 : 0, x = ax, z = az;
+    for (let i = 0; i < way.length; i += 2) { d += Math.hypot(way[i] - x, way[i + 1] - z); x = way[i]; z = way[i + 1]; }
+    return d;
   }
   /** And where it stands in it. */
   private yokePlace(s: number, out: THREE.Vector3): THREE.Vector3 {
@@ -597,18 +642,26 @@ export class Beasts {
         break;
       }
       case 'load': case 'unload':
+        if (t.state === 'load' && !t.far && t.t < 9 && !this.day()) { this.toStore(next); break; } // dusk before the sacks are on: they can wait
         if (w && t.t > 9) w.load.visible = t.state === 'load';
-        if (t.t > 12) { if (t.state === 'load') this.toStore(next); else if (work) this.toField(next); else next('loose'); }
+        if (t.t > 12) { if (t.state === 'load') this.toStore(next); else if (!work) next('loose'); else if (g.phase < LAST_TRIP) this.toField(next); }
         break;
       default: {
         const front = this.yokePlace(0, new THREE.Vector3()), left = flat(front, t.goal);
         // Done for the day, or trouble: stop where they are only if it is trouble; otherwise finish the trip first.
         if (this.alarm() || !this.driver) break;
-        if (left < 1.6 || (t.t > 100 && left < 8)) { if (t.state === 'toStore') t.trips++; next(t.state === 'toField' ? 'load' : 'unload'); break; }
+        // Dusk, and nothing on the cart yet: home with it empty.
+        if (t.state === 'toField' && !t.far && !this.day()) { this.toStore(next); break; }
+        const there = () => {
+          if (t.state === 'toField') return next('load');
+          if (w && !w.load.visible) return next('loose'); // came home empty
+          t.trips++; next('unload');
+        };
+        if (left < 1.6 || (t.t > 100 && left < 8)) { there(); break; }
         let on = g.world.nav.steer(t, front, t.goal, _s, t.tight ? 1 : 2);
         // No way as wide as the pair: squeeze through where one ox fits.
         if (!on && left >= 7 && !t.tight) { t.tight = true; g.world.nav.forget(t); on = g.world.nav.steer(t, front, t.goal, _s, 1); }
-        if (!on && left < 7) { if (t.state === 'toStore') t.trips++; next(t.state === 'toField' ? 'load' : 'unload'); break; }
+        if (!on && left < 7) { there(); break; }
         const a = Math.atan2(_s.x - front.x, _s.z - front.z), ahead = g.mode === 'play' && !g.interior
           && flat(g.ppos, front) < 3.4 && Math.cos(Math.atan2(g.ppos.x - front.x, g.ppos.z - front.z) - t.face) > 0.6;
         const x = front.x, z = front.z, h = turn(t.face, a, 1), off = Math.atan2(Math.sin(h - t.face), Math.cos(h - t.face));
@@ -715,15 +768,12 @@ export class Beasts {
   private toField(next: (s: TeamState) => void): void {
     const g = this.g, t = this.team, all = g.fieldSpots(), store = g.store!.door;
     // A different field each trip, the ones with the shortest way there first: a palisade can make a near field a long walk.
-    const walk = (f: THREE.Vector3) => {
-      const to = this.beside(f, store, 3.6), { way, short } = g.world.nav.path(store.x, store.z, to.x, to.z, 2);
-      let d = short ? 60 : 0, x = store.x, z = store.z;
-      for (let i = 0; i < way.length; i += 2) { d += Math.hypot(way[i] - x, way[i + 1] - z); x = way[i]; z = way[i + 1]; }
-      return d;
-    };
+    const walk = (f: THREE.Vector3) => { const to = this.beside(f, store, 3.6); return this.walk(store.x, store.z, to.x, to.z, 2); };
     const by = [...all].sort((a, b) => flat(a, store) - flat(b, store)).slice(0, 9).map((f) => ({ f, d: walk(f) })).sort((a, b) => a.d - b.d);
     // One right by the store door needs no cart: those sacks are carried over.
-    const off = by.filter((o) => o.d > 10), near = (off.length ? off : by).slice(0, 5).map((o) => o.f);
+    const off = by.filter((o) => o.d > 10), all_ = off.length ? off : by, day = all_.filter((o) => o.d <= DAY_WALK);
+    t.far = !day.length; // every field is a long way out: the nearest, and they see it through even if it gets late
+    const near = (t.far ? all_.slice(0, 1) : day.slice(0, 5)).map((o) => o.f);
     t.field = near[t.trips % near.length];
     t.goal.copy(this.beside(t.field, store, 3.6));
     next('toField');

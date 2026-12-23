@@ -59,7 +59,9 @@ ox makes it cry out and somebody shout at you.`,
       for (const kind of ['goats', 'dogs', 'oxen']) {
         const h = b.herder.pos, a = [...b[kind]].sort((p, q) => (kind === 'goats' ? Math.hypot(p.pos.x - h.x, p.pos.z - h.z) - Math.hypot(q.pos.x - h.x, q.pos.z - h.z) : 0))[0]; b.scoldT = 0; b.sign = null; const from = pt.toasts.length;
         const near = b.nearest(a.pos, b.dangers(), 25);
-        const p = a.pos.clone(), dir = a.face + 1.57; pt.teleport(p.x + Math.sin(dir) * 1.1, p.z + Math.cos(dir) * 1.1); G.yaw = G.pface = Math.atan2(a.pos.x - G.ppos.x, a.pos.z - G.ppos.z);
+        // From its open side: beside a yoked pair or in a flock, the other side can be on top of the next animal, and then that one is hit.
+        const room = (d) => Math.min(99, ...[...b.goats, ...b.dogs, ...b.oxen].filter((o) => o !== a).map((o) => Math.hypot(o.pos.x - a.pos.x - Math.sin(d) * 1.1, o.pos.z - a.pos.z - Math.cos(d) * 1.1)));
+        const p = a.pos.clone(), dir = [1.57, -1.57].map((k) => a.face + k).sort((x, y) => room(y) - room(x))[0]; pt.teleport(p.x + Math.sin(dir) * 1.1, p.z + Math.cos(dir) * 1.1); G.yaw = G.pface = Math.atan2(a.pos.x - G.ppos.x, a.pos.z - G.ppos.z);
         const got = b.struck((q) => G.inFront(q, 2)); pt.step(0.1); const hurt = a.hurt > 0; pt.step(1.6);
         out[kind] = { got, near: !!near, hurt, moved: +Math.hypot(a.pos.x - p.x, a.pos.z - p.z).toFixed(1), said: pt.toasts.slice(from).some((x) => JSON.stringify(x).includes('Nobody here hits')) };
       }

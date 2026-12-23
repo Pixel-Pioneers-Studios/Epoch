@@ -31,6 +31,8 @@ The prompts and the goals call it "${name}", never anything else.`,
     t.check(`by the door, the prompt says to enter the ${name}`, door.prompt === `Enter the ${name}`, door);
     await t.shot('door', 'At the door, game camera');
     const inside = await t.page((pt) => { const G = pt.G; G.enter('cave'); pt.step(2); return { kind: G.interior?.kind, spots: G.interior?.spots.map((s) => s.id) }; });
+    const art = await t.page((pt) => ({ epoch: pt.G.epoch, shown: pt.G.paintings() }));
+    t.check('what is painted on the wall belongs to the age', art.shown.length >= (art.epoch > 1 ? 3 : 1) && (art.epoch < 3 || !art.shown.some((k) => ['hands', 'hunt', 'cloaks'].includes(k)) && (art.epoch > 4 || !art.shown.includes('huts'))), art);
     t.check('inside, there is a way out, furs to rest on and paintings', ['exit', 'rest', 'paintings'].every((s) => inside.spots?.includes(s)), inside);
     await t.shot('inside', `Inside the ${name}, game camera`);
     if (name === 'cave') {
