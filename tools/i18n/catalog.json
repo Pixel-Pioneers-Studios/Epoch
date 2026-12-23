@@ -3148,7 +3148,8 @@
   "game.ts"
  ],
  "Strike flint to rekindle": [
-  "game.ts"
+  "game.ts",
+  "sovereign2.ts"
  ],
  "Strike flint into the grass": [
   "game.ts"
@@ -5378,6 +5379,69 @@
  ],
  "\"The still man out past the fire. He has no fire. He has no tribe. He looks only at you.\"": [
   "sovereign1.ts"
+ ],
+ "You gather up the brands. Their ends are still red inside the black. <b>Carry them back to the hearth before they die.</b>": [
+  "sovereign2.ts"
+ ],
+ "You gather up the meat, and the strips along the way back. Grass and grit on them, but it will brush off. <b>Hang them up again.</b>": [
+  "sovereign2.ts"
+ ],
+ "You scrape his lines out of the ash, lay the brands back in the hearth and blow on them. A flame stands up. <b>It is the same fire.</b>": [
+  "sovereign2.ts"
+ ],
+ "You lash the two halves of the pole together across the fork and hang the strips again. <b>The knot will hold. The cut will always show.</b>": [
+  "sovereign2.ts"
+ ],
+ "{0} holds their hands to it. \"Our fire. Not a new one. He did not kill it, then.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} runs a hand down a strip. \"All of it back. Next time somebody sleeps by the rack.\"": [
+  "sovereign2.ts"
+ ],
+ "Lay the brands back in the hearth": [
+  "sovereign2.ts"
+ ],
+ "nobody will let a new fire into the hearth he raked: bring the old one back": [
+  "sovereign2.ts"
+ ],
+ "Gather up the brands": [
+  "sovereign2.ts"
+ ],
+ "Gather up the meat": [
+  "sovereign2.ts"
+ ],
+ "Lash the pole and hang the meat again": [
+  "sovereign2.ts"
+ ],
+ "<b>The fire is out, and its wood is gone.</b> The ash in the hearth is raked flat and combed in grooves as straight and as even as a ruled line, and from it a furrow of ash runs out over the grass, straight as a stretched cord, with prints beside it: square heels, chevron tread. <b>The fire went that way.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The rack is down.</b> The pole lies under it in two pieces, cut through in the middle. The cut is flat as still water and pale: one stroke, with nothing that a flint can do. The meat is gone, and out across the grass lies one strip, then another, then another, <b>each the same four paces from the last.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The fire's brands, laid out in a row.</b> Four of them, a hand apart, their burnt ends in a line you could rule. They have scorched the grass under them, and that mark ends in an edge as straight as the rest. <b>They are still alight inside.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The rest of the meat, in a heap.</b> Not eaten, not even bitten. Whoever did this did not want it. <b>They wanted you to come and get it.</b>": [
+  "sovereign2.ts"
+ ],
+ "{0} comes to you, ashen. \"{1}. The fire is dead. Somebody pulled it out of the hearth and combed the ash in lines. Lines! Nobody will light it again in there. Not after his hands.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} comes to you. \"The meat rack. The pole is cut in two, clean as water. And the meat is dragged off over the grass, a strip, four steps, a strip. Like counting.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} crouches at the raked hearth and will not touch the ash. \"Not wind. Not rain. Somebody combed it. Somebody who wanted us to see.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} crouches by the cut pole and puts a thumb on the flat of it. \"No flint cuts like that. No tooth. Smooth like water.\"": [
+  "sovereign2.ts"
+ ],
+ "\"Somebody sleeps by the fire now, every day. Since the lines in the ash.\"": [
+  "sovereign2.ts"
+ ],
+ "\"The rack pole is tied where it was cut. Nobody's knife is that flat. Nobody's.\"": [
+  "sovereign2.ts"
  ],
  "\"You have no mud on feet. Where cave?\"": [
   "tribelines.ts"

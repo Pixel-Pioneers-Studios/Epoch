@@ -12,6 +12,10 @@ What changed in Epoch, newest first.
 - The game starts a little faster: one 3 MB model (the stranger's) is no longer fetched until he first appears.
 
 ### Added
+- Epoch II: somebody spoils what you guard least, never the same thing twice running. One day the meat rack is down, its
+  pole cut through with one flat cut and the strips dragged off over the grass, each exactly four paces from the last.
+  Another, the fire is out, the ash raked in dead-straight lines and its brands dragged off and laid in a row. The village
+  finds it and tells you; follow the trail, bring back what was taken and put it right.
 - Epoch I: once the tribe has a fire, something is out there. One night a ring of cold light like your gate flickers on the
   far slope. On the mornings after, the tribe finds a burnt ring, boot prints that came to the edge of the firelight, and a
   deer killed with one straight cut and left uneaten, and comes to tell you. Then at dusk a still figure stands on the ridge

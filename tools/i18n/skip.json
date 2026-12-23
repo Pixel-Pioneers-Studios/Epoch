@@ -20,5 +20,12 @@
  "sov1:{0}",
  "sov1:found:{0}",
  "sov1:told:{0}",
- "models not loaded yet"
+ "models not loaded yet",
+ "sov2:{0}@{1},{2}",
+ "sov2:carry:{0}",
+ "end:{0}",
+ "sov2:seen:{0}",
+ "sov2:told:{0}",
+ "sov2:end:{0}",
+ "sov2:{0}"
 ]
