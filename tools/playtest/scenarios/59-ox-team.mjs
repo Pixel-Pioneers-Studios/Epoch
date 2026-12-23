@@ -37,7 +37,8 @@ and goes again, wheels turning and the driver beside them; at night they are out
         pt.step(0.1); { const dx = T.pos.x - p.x, dz = T.pos.z - p.z, sn = Math.sin(T.face), c = Math.cos(T.face); went += dx * sn + dz * c; side += Math.abs(dx * c - dz * sn); } p.copy(T.pos); if (T.ghost > 0) ghost += 0.1;
         if (T.state !== was) { was = T.state; mark(); }
         if (T.sp > 0.9) beside.push(Math.min(...b.oxen.map((o) => Math.hypot(o.pos.x - b.driver.pos.x, o.pos.z - b.driver.pos.z))));
-        if (T.state === 'toStore' && T.t > 5 && !window.__paused) { window.__paused = true; break; }
+        /* a cart that starts by a field is still waiting for the driver and turning round 5 s into the way home: on until it has rolled a while */
+        if (T.state === 'toStore' && T.t > 5 && (beside.length >= 20 || T.t > 20) && !window.__paused) { window.__paused = true; break; }
       }
       beside.sort((a, c) => a - c);
       return { log, s: +s.toFixed(0), went: +went.toFixed(1), side: +side.toFixed(1), ghost: +ghost.toFixed(1), wheel: +(T.wagon.wheels[0].rotation.x - w0).toFixed(1), beside: beside.length ? +beside[Math.floor(beside.length * 0.9)].toFixed(1) : null, state: T.state };

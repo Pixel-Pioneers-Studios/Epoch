@@ -38,9 +38,9 @@ export class Nav {
   extra: ((x: number, z: number, body: number) => boolean) | null = null;
   /**
    * Something big that stands still for a while and then moves on (the ox team and its cart): shut on the people's map,
-   * except for whoever works at it (`free`), who has to get in close.
+   * except for whoever works at it (`free`), who has to get in close: `shut` is told so, and leaves them what they may pass.
    */
-  standing: { shut: (x: number, z: number, body: number) => boolean; free: (who: object) => boolean } | null = null;
+  standing: { shut: (x: number, z: number, body: number, free: boolean) => boolean; free: (who: object) => boolean } | null = null;
   /** Who `steer` is finding the way for right now. */
   private who: object | null = null;
 
@@ -86,7 +86,7 @@ export class Nav {
 
   private shut(c: number, size: Size): boolean {
     return this.maps[size][c] === 1 || (!!this.extra && this.extra(this.x(c), this.z(c), BODY[size]))
-      || (size === 0 && !!this.standing && !(this.who && this.standing.free(this.who)) && this.standing.shut(this.x(c), this.z(c), BODY[0]));
+      || (size === 0 && !!this.standing && this.standing.shut(this.x(c), this.z(c), BODY[0], !!this.who && this.standing.free(this.who)));
   }
 
   /** Whether there is room to stand at (x, z). */
