@@ -9,3 +9,5 @@ playtest-out
 !README.md
 !art/makehuman/README.md
 !CHANGELOG.md
+
+.DS_Store
