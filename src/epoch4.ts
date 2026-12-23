@@ -141,6 +141,8 @@ export interface Raider {
   torch: boolean;
   /** Sent to burn the house of tablets, not to fight or steal. */
   arson: boolean;
+  /** For the one with the torch: the closest he has come to the house of tablets, seconds since he last got closer, and seconds since anyone struck him. */
+  near: number; nearT: number; struck: number;
   /** `flinch`, eased in over a few frames for the pose. */
   recoil: number;
   /** What is left of a blow that knocked them back, and seconds before they can do anything about it. */
@@ -572,7 +574,7 @@ export class Siege {
     const r: Raider = {
       rig, pos: new THREE.Vector3(), face: 0, walkT: Math.random() * 9, hp: 90 * hard().hp, state: 'ship', ship, t: -i * 0.45, cool: Math.random(), swing: 0, landed: false,
       flinch: 0, guard: 0, gait: 0, moving: false, slip: arson, sack: 0, foe: null, think: Math.random() * 0.4, from: new THREE.Vector3(), to: new THREE.Vector3(),
-      side: 0, sideDir: 1, last: new THREE.Vector3(), lastT: 0, torch, arson, recoil: 0, shove: new THREE.Vector3(), stun: 0,
+      side: 0, sideDir: 1, last: new THREE.Vector3(), lastT: 0, torch, arson, near: Infinity, nearT: 0, struck: 1e9, recoil: 0, shove: new THREE.Vector3(), stun: 0,
     };
     rig.root.userData.seat = i;
     return r;
@@ -782,6 +784,18 @@ export class Siege {
     slide(r.pos, r.shove, dt);
     let guard = 0, act = 0, pitch = 0, lift = 0;
     const ship = this.ships[r.ship];
+    r.struck += dt;
+    if (r.arson && r.state !== 'ship' && r.state !== 'hop' && r.state !== 'down' && r.state !== 'loot') {
+      // A raid lasts the night and the night lasts the raid, so a torch that never gets there would hold the town in the dark for good:
+      // when he has come no closer for 25 s (penned in, or held off by somebody who will not finish him), he gives it up and runs.
+      const d = r.pos.distanceTo(this.city.site!.front);
+      if (d < r.near - 0.5) { r.near = d; r.nearT = 0; }
+      else if ((r.nearT += dt) > 25) {
+        r.arson = false; r.torch = false; r.sack = 0; M.setHeld(r.rig, 'bronzesword');
+        this.setState(r, 'flee');
+        g.ui.toast('The one with the torch throws it down in the street and runs for the ships. <b>The house of tablets is safe.</b>');
+      }
+    }
     switch (r.state) {
       case 'ship': {
         // Standing between the benches, two by two, until the keel touches.
@@ -839,6 +853,9 @@ export class Siege {
         if (!f || !this.foeUp(f)) { this.setState(r, 'run'); break; }
         const p = this.foePos(f), d = p.distanceTo(r.pos);
         if ((r.stun -= dt) > 0) break; // reeling
+        // The torch is not for fighting: he only cuts at whoever stands in his way, and once nobody has struck him for a while he shoves past.
+        // Without this he stood and traded blows with anybody who did not fight back, and never went on to the house.
+        if (r.arson && r.swing === 0 && r.t > 2.5 && r.struck > 2.5) { this.setState(r, 'run'); r.think = 3; break; }
         if (d > (this.field ? 16 : 9)) { this.setState(r, 'run'); break; }
         if (r.swing > 0) {
           r.swing += dt;
@@ -1049,6 +1066,7 @@ export class Siege {
     if (!blocked) g.sound.play(r.hp > dmg ? 'gasp' : 'hurt', { at: r.pos, carry: 7, vol: 0.7, delay: 0.05, rate: 0.8 });
     r.hp -= dmg;
     r.flinch = blocked ? 0.3 : 1;
+    r.struck = 0;
     // Your blows knock a swing aside; a spear point only stops one that has hardly begun.
     if (!blocked && (by === 'you' || r.swing < SWING_T * 0.3)) {
       r.swing = 0; r.cool = Math.max(r.cool, 0.45);

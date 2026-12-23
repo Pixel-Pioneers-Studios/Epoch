@@ -33,6 +33,9 @@ What changed in Epoch, newest first.
   somebody does, the pack stays shut until it is over.
 
 ### Fixed
+- In Epoch IV's raid, the man with the torch no longer stands and trades blows with you for good if you block his way and do not
+  fight back, which kept the raid, and the night, from ever ending. He cuts at you, then shoves past. If he can get no closer to the
+  house of tablets for 25 seconds, he throws the torch down and runs for his ship.
 - A spear or stone you throw no longer passes straight through dogs, goats and oxen. It hits them and drops, and somebody will have something to
   say about it.
 - Whoever comes to kill you out of envy now carries a weapon of their own age: a stone, a club, a copper axe or an iron sword. Before, they
