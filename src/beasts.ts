@@ -653,7 +653,9 @@ export class Beasts {
     const t = this.team, f = HITCH + 2.6, sn = Math.sin(t.face), c = Math.cos(t.face);
     out.set(t.pos.x + sn * f + c * s * 1.9, 0, t.pos.z + c * f - sn * s * 1.9);
     // Not on the storehouse steps, nor against a wall, nor on top of each other.
-    const free = (x: number, z: number) => this.g.world.isClear(x, z, 1.3) && (s < 0 || Math.hypot(x - t.rest[0].x, z - t.rest[0].z) > 2.4) && Math.hypot(x - t.pos.x, z - t.pos.z) > 3.4;
+    // And with room at its head for the driver who comes for it, on its own side (`headRoom`); else they go round for it.
+    const free = (x: number, z: number) => this.g.world.isClear(x, z, 1.3) && (s < 0 || Math.hypot(x - t.rest[0].x, z - t.rest[0].z) > 2.4) && Math.hypot(x - t.pos.x, z - t.pos.z) > 3.4
+      && this.headRoom(s, _d.set(x, 0, z), t.face + s * 0.7);
     // Nor just behind a house: every morning they would be led the long way round it. When the pole points at a wall (the
     // store door, where the day's last load came off), ahead is that house, so the search goes on round beside and behind
     // the cart; if nowhere is a short walk, the shortest walk found.
@@ -710,7 +712,8 @@ export class Beasts {
           t.led = true;
           if (t.news && !g.interior) { t.news = false; g.ui.toast('They bring the two oxen up from the grass and lay a yoke across their necks. <b>From now on the cart goes to the fields, and nobody carries sacks on their back.</b>'); }
         }
-        if (in_ && (flat(v.pos, this.yokePlace(0, _d)) < 2.4 || t.t > 60)) t.lay += dt;
+        // Their place at the near ox's head can be pressed against a wall; then as near to it as there is room will do.
+        if (in_ && (flat(v.pos, this.yokePlace(0, _d)) < 2.4 || (!!v.work && flat(v.pos, v.work.to) < 1.2) || t.t > 60)) t.lay += dt;
         if (t.lay > 3 && t.tip < 0.03) this.toField(next);
         break;
       }
@@ -815,6 +818,9 @@ export class Beasts {
     const f = busy ? -1.7 : lead ? HITCH + 2 : HITCH + 0.6 + (roll ? 1 : 0), side = busy || lead ? 0 : 1.55 * t.hand;
     if (t.state === 'loose' && !work) { v.work = undefined; return; }
     if (t.state === 'yoking') {
+      // Their side is the one with room at the ox's head once it is in the yoke: by a hut wall the other ox is gone to, or
+      // they stood a minute pressed against the wall a metre short of it (Epoch III, about one first yoking in ten).
+      if (t.lay === 0 && !this.headRoom(t.hand) && this.headRoom(-t.hand)) t.hand = -t.hand;
       // Out to the near ox, along at its head, and then the yoke goes on.
       const h = t.hand, o = this.oxen[h > 0 ? 1 : 0], at = this.yokePlace(h, new THREE.Vector3()), there = flat(o.pos, at) < 0.6, face = there ? t.face : o.face;
       const by = new THREE.Vector3(o.pos.x + Math.sin(face) * 0.8 + Math.cos(face) * 1.05 * h, 0, o.pos.z + Math.cos(face) * 0.8 - Math.sin(face) * 1.05 * h);
@@ -823,6 +829,16 @@ export class Beasts {
     }
     const to = new THREE.Vector3(t.pos.x + sn * f + c * side, 0, t.pos.z + c * f - sn * side), d = flat(v.pos, to);
     v.work = { to, sp: Math.min(3, Math.max(0.9, d * 1.15)), look: busy ? t.pos : new THREE.Vector3(to.x + sn, 0, to.z + c), act: busy ? 'gather' : undefined };
+  }
+
+  /**
+   * Room for the driver at the head of the ox on side `h`: walls, the fire and the fence, not the team. By default the ox
+   * stands in the yoke; or it stands at `at`, facing `face`.
+   */
+  private headRoom(h: number, at?: THREE.Vector3, face = this.team.face): boolean {
+    const nav = this.g.world.nav, a = at ?? this.yokePlace(h, _d), sn = Math.sin(face), c = Math.cos(face), was = nav.standing;
+    nav.standing = null;
+    try { return this.g.world.open(a.x + sn * 0.8 + c * 1.05 * h, a.z + c * 0.8 - sn * 1.05 * h); } finally { nav.standing = was; }
   }
 
   /** Into the yoke or out of it: a straight line, the last step sideways, as cattle are pushed. */
