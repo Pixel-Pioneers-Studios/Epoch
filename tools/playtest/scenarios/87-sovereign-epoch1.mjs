@@ -65,10 +65,17 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
         pt.step(4);
         const watched = S.props.has(k);
         // Turned away: it is.
-        // (It also waits while one of the tribe stands right by the spot: give them time to walk on.)
-        G.yaw += Math.PI; pt.step(3); pt.until(() => S.props.has(k), 40);
+        // (It also waits while one of the tribe stands right by the spot: give them time to walk on. And one of them may come
+        // up and talk to you, which turns you to face them, and the prints lie behind them to the west: so the place is in
+        // view for as long as the talk is open. Leave the talk, as a player would, and turn away again.)
+        G.yaw += Math.PI; pt.step(3);
+        let talks = 0;
+        for (let i = 0; i < 40 && !S.props.has(k); i++) {
+          if (G.talking()) { talks++; pt.say('escape'); pt.step(0.6); G.pface = G.yaw = Math.atan2(G.ppos.x - at.x, G.ppos.z - at.z); }
+          pt.step(1);
+        }
         const by = G.npcs.filter((n) => !n.inside && n.pos.distanceTo(at) < 8).map((n) => `${n.name} ${n.task} ${n.pos.distanceTo(at).toFixed(1)}`);
-        return { watched, laid: S.props.has(k), day: S.dayOf(k), by, phase: +G.phase.toFixed(2), you: +Math.hypot(at.x - G.ppos.x, at.z - G.ppos.z).toFixed(1), others: ['ring', 'prints', 'kill'].filter((o) => S.props.has(o)) };
+        return { watched, laid: S.props.has(k), day: S.dayOf(k), by, talks, phase: +G.phase.toFixed(2), you: +Math.hypot(at.x - G.ppos.x, at.z - G.ppos.z).toFixed(1), others: ['ring', 'prints', 'kill'].filter((o) => S.props.has(o)) };
       }, [day, k]);
       t.note({ k, ...laid });
       t.check(`the ${k} is laid on day ${day}, and not while you are looking at the place`, !laid.watched && laid.laid && laid.day === day, laid);
