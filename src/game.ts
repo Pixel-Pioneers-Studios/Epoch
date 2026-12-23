@@ -4607,20 +4607,32 @@ export class Game {
     return Math.hypot(x - (s.door.x + out.x * 3), z - (s.door.z + out.z * 3)) < 4.3 + r;
   }
 
-  /** Carts left standing in the yard (a town grown before it was kept clear) are wheeled round to the side of the store. */
+  /**
+   * Carts left standing in the yard (a town grown before it was kept clear, or an old save) are wheeled round to the side of
+   * the store. Called when the team's wagon is made and once a save is rebuilt; a second call finds nothing to move.
+   * Where they go follows from where they stood, so the same save always comes back the same, and the layout is corrected so
+   * the next save records the new place.
+   */
   clearCartYard(): void {
     const base = this.store?.pos;
     if (!base) return;
     for (const c of this.carts) {
-      if (!c.visible || !this.inCartYard(c.position.x, c.position.z)) continue;
-      for (let i = 0; i < 60; i++) {
-        const a = Math.random() * TAU, r = 5 + Math.random() * 4, x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r;
+      const ox = c.position.x, oz = c.position.z;
+      if (!c.visible || !this.inCartYard(ox, oz)) continue;
+      const rng = rngAt(ox, oz);
+      let moved = false;
+      // Nearest first, then further out: in the white city the ground right round the store is mostly built on.
+      for (let i = 0; i < 120 && !moved; i++) {
+        const a = rng() * TAU, r = 5 + i * 0.12 + rng() * 2, x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r;
         if (!this.world.isClear(x, z, 1.2) || this.inCartYard(x, z)) continue;
-        this.world.unblock(c.position.x, c.position.z);
+        this.world.unblock(ox, oz);
         c.position.set(x, heightAt(x, z), z);
         this.world.block(x, z, 1.0);
-        break;
+        const b = this.layout.find((o) => o.k === 'cart' && o.x === ox && o.z === oz);
+        if (b) { b.x = x; b.z = z; }
+        moved = true;
       }
+      if (!moved) console.warn(`[epoch] no room beside the store for the cart in its yard at (${ox.toFixed(1)}, ${oz.toFixed(1)})`);
     }
   }
 
@@ -6736,6 +6748,8 @@ export class Game {
       this.rebuild(epoch);
       this.settle();
       this.saved = null;
+      // A save made before the store's yard was kept clear can have carts in it, walling the ox team in.
+      this.clearCartYard();
     }
     if (save) {
       this.path = save.path;
