@@ -30,21 +30,26 @@ and goes again, wheels turning and the driver beside them; at night they are out
     await look('yoked-side', 'The yoke on their necks', { focus: 'ox:0', dist: 5.5, height: 2, angle: 1.3, aim: 0.9 });
     await look('yoked-front', 'The pair from the front', { focus: 'ox:0', dist: 6, height: 2.2, angle: 0.3, aim: 0.9 });
     const trip = await t.page((pt) => {
-      const G = pt.G, { T, b } = window.__team, log = [], n0 = T.trips /* a cart already standing by a field has done one by now */, w0 = T.wagon.wheels[0].rotation.x; let s = 0, was = T.state, beside = [], ghost = 0, went = 0, side = 0, p = T.pos.clone(); /* the wheels turn with the ground covered along the cart, not with its swinging sideways as it is turned */
+      const G = pt.G, { T, b } = window.__team, log = [], n0 = T.trips /* a cart already standing by a field has done one by now */, w0 = T.wagon.wheels[0].rotation.x; let s = 0, was = T.state, beside = [], lane = [], ghost = 0, went = 0, side = 0, p = T.pos.clone(); /* the wheels turn with the ground covered along the cart, not with its swinging sideways as it is turned */
       const mark = () => log.push({ to: T.state, s: +s.toFixed(0), left: +Math.hypot(T.goal.x - T.pos.x, T.goal.z - T.pos.z).toFixed(1), load: T.wagon.load.visible });
       for (; s < 150 && T.trips < n0 + 1; s += 0.1) {
         if (G.phase > 0.5) pt.setPhase(0.2);
         pt.step(0.1); { const dx = T.pos.x - p.x, dz = T.pos.z - p.z, sn = Math.sin(T.face), c = Math.cos(T.face); went += dx * sn + dz * c; side += Math.abs(dx * c - dz * sn); } p.copy(T.pos); if (T.ghost > 0) ghost += 0.1;
         if (T.state !== was) { was = T.state; mark(); }
+        if (T.lead > 0 && T.sp > 0.3) lane.push(Math.min(...b.oxen.map((o) => Math.hypot(o.pos.x - b.driver.pos.x, o.pos.z - b.driver.pos.z))));
         if (T.sp > 0.9) beside.push(Math.min(...b.oxen.map((o) => Math.hypot(o.pos.x - b.driver.pos.x, o.pos.z - b.driver.pos.z))));
         /* a cart that starts by a field is still waiting for the driver and turning round 5 s into the way home: on until it has rolled a while */
         if (T.state === 'toStore' && T.t > 5 && (beside.length >= 20 || T.t > 20) && !window.__paused) { window.__paused = true; break; }
       }
-      beside.sort((a, c) => a - c);
-      return { log, s: +s.toFixed(0), went: +went.toFixed(1), side: +side.toFixed(1), ghost: +ghost.toFixed(1), wheel: +(T.wagon.wheels[0].rotation.x - w0).toFixed(1), beside: beside.length ? +beside[Math.floor(beside.length * 0.9)].toFixed(1) : null, state: T.state };
+      beside.sort((a, c) => a - c); lane.sort((a, c) => a - c);
+      return { lane: lane.length, laneFar: lane.length ? +lane.at(-1).toFixed(1) : null, log, s: +s.toFixed(0), went: +went.toFixed(1), side: +side.toFixed(1), ghost: +ghost.toFixed(1), wheel: +(T.wagon.wheels[0].rotation.x - w0).toFixed(1), beside: beside.length ? +beside[Math.floor(beside.length * 0.9)].toFixed(1) : null, state: T.state };
     });
     t.check('it reaches a field and loads there', trip.state === 'toStore' && trip.log.some((l) => l.to === 'load'), trip);
     t.check('the wheels turn as far as the ground goes by', Math.abs(trip.wheel * 0.48 - trip.went) < Math.max(0.3, Math.abs(trip.went) * 0.2), trip);
+    // Narrow lanes (the driver is leading from in front, `T.lead` > 0): they must stay up at the oxen's heads. Before 7ec9cdf a
+    // wall pushed them back past the cart and they trailed 4 m behind. Measured to the nearer ox (observed worst 2.2 m).
+    // No lane samples at all means the trip never met one, so the check says so rather than passing empty.
+    t.check('in narrow lanes the driver stays at the oxen\'s heads', trip.lane >= 20 && trip.laneFar < 3.2, { lane: trip.lane, laneFar: trip.laneFar, note: trip.lane < 20 ? 'the trip met no narrow lane' : undefined });
     t.check('the driver walks beside them', trip.beside !== null && trip.beside < 3, trip);
     await t.film('hauling', 'The loaded cart on its way', { focus: 'ox:0', frames: 8, every: 0.25, cols: 4, angle: await clear('ox:0', 1.4, 7), dist: 7, height: 2.6 });
     await look('hauling-back', 'The load from behind', { focus: 'ox:0', dist: 9.5, height: 3, angle: 2.7 });
@@ -82,15 +87,18 @@ and goes again, wheels turning and the driver beside them; at night they are out
     // Morning after morning, from the driver going out to the oxen to the cart rolling. Grazing places behind the store, or
     // a driver sent round the whole team, made some mornings a minute.
     const mornings = await t.page((pt) => {
-      const G = pt.G, { T, b } = window.__team, waits = [];
+      const G = pt.G, { T, b } = window.__team, waits = [], starts = [];
       for (let m = 0; m < 3; m++) {
         pt.setPhase(0.5); pt.until(() => T.state === 'loose', 300); pt.setPhase(0.62); pt.until(() => b.oxen.every((o) => o.lie > 0.9), 60); pt.step(5);
+        const start = T.state; // the morning only counts if the team was loose at dawn
         pt.setPhase(0.065); let s = 0, y = null;
         for (; s < 120; s += 0.1) { pt.step(0.1); if (y === null && T.state === 'yoking') y = s; if (T.state === 'toField' && T.sp > 0.3) break; }
-        waits.push(+(s - (y ?? 0)).toFixed(1));
+        waits.push(y === null ? null : +(s - y).toFixed(1)); starts.push(start);
       }
-      return { waits };
+      return { waits, starts };
     });
-    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w < 30), mornings);
+    // A morning whose team was never loose (no 'yoking' state seen) used to be timed from zero and could read as a long yoking.
+    t.check('every morning starts with the oxen loose and sees the yoking', mornings.starts.every((x) => x === 'loose') && mornings.waits.every((w) => w !== null), { ...mornings, note: mornings.waits.some((w) => w === null) ? 'oxen never loose this morning (no yoking seen)' : undefined });
+    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w !== null && w < 30), mornings);
   },
 };
