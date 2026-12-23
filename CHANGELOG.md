@@ -5,6 +5,7 @@ What changed in Epoch, newest first.
 ## 2026-12-23
 
 ### Changed
+- The ox team no longer stands at the yoke for up to a minute some mornings: the oxen graze on the near side of the store, and the driver walks along the cart to them instead of round the building.
 - The game starts a little faster: one 3 MB model (the stranger's) is no longer fetched until he first appears.
 
 ### Added

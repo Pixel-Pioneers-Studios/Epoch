@@ -78,5 +78,18 @@ and goes again, wheels turning and the driver beside them; at night they are out
     t.check('on open ground, not on somebody\'s steps', night.room.every(Boolean), night);
     await t.page((pt) => pt.setPhase(0.62));
     await look('oxen-night', 'Out of the yoke: the pole on the ground', { focus: 'ox:0', dist: 9, height: 3, angle: 1.8 });
+    // Morning after morning, from the driver going out to the oxen to the cart rolling. Grazing places behind the store, or
+    // a driver sent round the whole team, made some mornings a minute.
+    const mornings = await t.page((pt) => {
+      const G = pt.G, { T, b } = window.__team, waits = [];
+      for (let m = 0; m < 3; m++) {
+        pt.setPhase(0.5); pt.until(() => T.state === 'loose', 300); pt.setPhase(0.62); pt.until(() => b.oxen.every((o) => o.lie > 0.9), 60); pt.step(5);
+        pt.setPhase(0.065); let s = 0, y = null;
+        for (; s < 120; s += 0.1) { pt.step(0.1); if (y === null && T.state === 'yoking') y = s; if (T.state === 'toField' && T.sp > 0.3) break; }
+        waits.push(+(s - (y ?? 0)).toFixed(1));
+      }
+      return { waits };
+    });
+    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w < 30), mornings);
   },
 };
