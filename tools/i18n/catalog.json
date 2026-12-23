@@ -913,6 +913,9 @@
  "The first keel grinds onto the beach. Feathered helmets come over the side, running.": [
   "epoch4.ts"
  ],
+ "The one with the torch throws it down in the street and runs for the ships. <b>The house of tablets is safe.</b>": [
+  "epoch4.ts"
+ ],
  "One of them has run straight past the fighting with a torch. He is not looking for grain. <b>He is making for the house of tablets.</b>": [
   "epoch4.ts"
  ],
@@ -5202,6 +5205,9 @@
  "All saves deleted.": [
   "menu.ts"
  ],
+ "models not loaded yet": [
+  "models.ts"
+ ],
  "The Valley": [
   "place.ts"
  ],
@@ -5324,6 +5330,57 @@
  ],
  "Day {0} · {1} · played {2} · saved {3}": [
   "saves.ts"
+ ],
+ "Far out on the slope, a ring of cold light opens in the dark. It stutters, opens again, and is gone. <b>It looked like your gate.</b>": [
+  "sovereign1.ts"
+ ],
+ "{0} stands and points out into the dark where it was. \"A sky-hole. Like the one you came out of. Who comes through it?\"": [
+  "sovereign1.ts"
+ ],
+ "<b>A burnt ring.</b> A circle of black in the grass, twice as wide as you are tall, its edge as clean as if it had been cut. No ash, no charred sticks: the grass is melted to the root. <b>This is where his gate opened.</b>": [
+  "sovereign1.ts"
+ ],
+ "<b>Prints.</b> They come up out of the dark to the edge of the firelight, stand a while, and go back the way they came. Square heels, a tread of little chevrons, every stride the same length to a finger's width. <b>Nobody here wears anything on their feet.</b>": [
+  "sovereign1.ts"
+ ],
+ "<b>A deer, killed and not eaten.</b> Its throat is opened in one dead-straight cut, and nothing has touched it since: not the wolves, not the crows. <b>Whoever killed it did not want the meat.</b>": [
+  "sovereign1.ts"
+ ],
+ "{0} comes over to you. \"{1}. Out on the slope, the grass is burnt in a ring. Round like the moon. No fire does that. It is where the sky-hole was.\"": [
+  "sovereign1.ts"
+ ],
+ "{0} comes over to you. \"Feet came in the night, to the edge of the fire light, and went back. Not feet. No toes. Every step the same, the same, the same.\"": [
+  "sovereign1.ts"
+ ],
+ "{0} comes over to you. \"A deer lies out there with its neck open in one straight line. Nobody ate it. Not wolf, not bird. Who kills and does not eat?\"": [
+  "sovereign1.ts"
+ ],
+ "{0} crouches at the edge of the black ring and does not touch it. \"Hot sky did this. Not our fire.\"": [
+  "sovereign1.ts"
+ ],
+ "{0} crouches over the prints and lays a hand beside one. \"Not foot. Not paw. It stood here. It watched us sleep.\"": [
+  "sovereign1.ts"
+ ],
+ "{0} crouches by the deer and will not touch it. \"One cut. Straight. No tooth does this. Leave it. Nobody eats this.\"": [
+  "sovereign1.ts"
+ ],
+ "Up on the ridge, against the last of the light, somebody is standing. Not moving. Looking down at the fire. <b>The birds have stopped.</b>": [
+  "sovereign1.ts"
+ ],
+ "{0} has seen him too, and says it low: \"He stands like a dead tree. Nobody stands so long. Where is his fire?\"": [
+  "sovereign1.ts"
+ ],
+ "Nobody. The grass where he stood is not even pressed flat, and no tracks go away from it. <b>The birds are still not singing.</b>": [
+  "sovereign1.ts"
+ ],
+ "\"The black ring on the slope. The grass does not grow back. The deer walk round it.\"": [
+  "sovereign1.ts"
+ ],
+ "\"The deer with the straight cut is still there. The wolves will not go near it. Wolves eat everything.\"": [
+  "sovereign1.ts"
+ ],
+ "\"The still man on the ridge. He has no fire. He has no tribe. He looks only at you.\"": [
+  "sovereign1.ts"
  ],
  "\"You have no mud on feet. Where cave?\"": [
   "tribelines.ts"

@@ -41,6 +41,7 @@ import * as Sea from './crossing';
 import { Post } from './post';
 import { TalkCam, Shot } from './talk';
 import { TRIBE_LINES } from './tribelines';
+import { Signs1 } from './sovereign1';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
@@ -875,6 +876,8 @@ export class Game {
   edge = 0;
   readonly foes = new Foes(this);
   readonly finds = new Finds(this);
+  /** Sovereign's signs in Epoch I: the gate's flicker, his traces, the figure on the ridge (sovereign1.ts). */
+  readonly signs1 = new Signs1(this);
   readonly favors = new Favors(this);
   readonly doctor = new Doctor(this);
   readonly beasts = new Beasts(this);
@@ -1614,6 +1617,7 @@ export class Game {
     this.favors.update();
     this.doctor.update(dt);
     this.foes.update(dt);
+    this.signs1.update(dt);
     this.sovereignForm.update(dt);
     this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
     this.updateMeeting(dt);
@@ -3363,6 +3367,7 @@ export class Game {
     if (this.days.hunt === 'over' && this.done.has('hunted1') && !this.everLit && !this.done.has('blackdead')) now.push('"The black one is not like the others. It is not hungry. It comes anyway."');
     if (this.done.has('edge')) now.push('"The black one looked at the fire and went away. I think about its face. I laugh."');
     if (this.days.wet > 0.5) now.push('"Sky water. Good for grass. Bad for bones."');
+    now.push(...this.signs1.lines());
     if (this.days.herd.length) now.push(`"The big ones walk to the water. My mother's mother saw them. You do not stand in front."`);
     const always = [
       `"${you}, where is your tribe? Why you walk alone?"`,

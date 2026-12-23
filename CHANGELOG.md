@@ -8,6 +8,10 @@ What changed in Epoch, newest first.
 - The game starts a little faster: one 3 MB model (the stranger's) is no longer fetched until he first appears.
 
 ### Added
+- Epoch I: once the tribe has a fire, something is out there. One night a ring of cold light like your gate flickers on the
+  far slope. On the mornings after, the tribe finds a burnt ring, boot prints that came to the edge of the firelight, and a
+  deer killed with one straight cut and left uneaten, and comes to tell you. Then at dusk a still figure stands on the ridge
+  watching the fire while the birds fall silent. Go towards him and he is gone.
 - At dawn you can see people's breath in the cold air, a small cloud every few seconds.
 - Birds will not stay near a certain stranger: they leave the ground and trees around him and fall silent, and the song
   comes back a few seconds after he has gone. Dogs that see him square up, head low, and bark at him from a few metres off,

@@ -22,6 +22,9 @@ export class SovereignForm {
   private shiftLen = 0;
   private quietAt = new THREE.Vector3();
   private quietT = 0;
+  /** Where the birds go quiet instead of the QUIET_R round him, while he is here and for QUIET_AFTER after: from him down to
+   * the camp he is watching (sovereign1.ts, on the ridge). Cleared once the quiet has lifted. */
+  quietOver: { at: THREE.Vector3; r: number } | null = null;
 
   /** `people`: everybody he might stand among; he dresses as most of them do (a cloak or mantle over the rest, or not). */
   constructor(private parent: THREE.Object3D, private people: () => M.HumanRig[] = () => []) {}
@@ -73,7 +76,7 @@ export class SovereignForm {
 
   /** Where the birds have gone quiet, while he is here and for QUIET_AFTER seconds after. */
   get quiet(): { at: THREE.Vector3; r: number } | null {
-    return this.quietT > 0 ? { at: this.quietAt, r: QUIET_R } : null;
+    return this.quietT > 0 ? this.quietOver ?? { at: this.quietAt, r: QUIET_R } : null;
   }
 
   /** Where he stands, if he is out in the world to be seen. */
@@ -84,7 +87,7 @@ export class SovereignForm {
 
   update(dt: number): void {
     const at = this.at;
-    if (at) { this.quietAt.copy(at); this.quietT = QUIET_AFTER; } else this.quietT = Math.max(0, this.quietT - dt);
+    if (at) { this.quietAt.copy(at); this.quietT = QUIET_AFTER; } else if ((this.quietT = Math.max(0, this.quietT - dt)) === 0) this.quietOver = null;
     if (this.shiftT < 0) return;
     this.shiftT += dt;
     const k = this.shiftT / this.shiftLen;

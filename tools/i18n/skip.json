@@ -16,5 +16,8 @@
  "translate(-50%,-100%) translate({0}px,{1}px)",
  "rotate({0}rad)",
  "{0}: no body to dress",
- "Language / Idioma"
+ "Language / Idioma",
+ "sov1:{0}",
+ "sov1:found:{0}",
+ "sov1:told:{0}"
 ]
