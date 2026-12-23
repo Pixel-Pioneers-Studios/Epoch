@@ -21,11 +21,13 @@ export const TRACES: readonly Trace[] = ['ring', 'prints', 'kill'];
 /** Days between his sightings on the ridge; the scout comes every RAID_EVERY. */
 export const SIGHT_EVERY = 4;
 /** The dusk he stands through: from when he is put there until he goes (phase of the day). */
-export const DUSK_FROM = 0.6, DUSK_PLACE_BY = 0.66, DUSK_TO = 0.76;
+// Late dusk, once the sky has begun to darken (Game.daylight falls from 0.616 to night at 0.68): early on, in full light,
+// he was a man in the trees, not a dark shape against the evening. He can still be made out until DUSK_SEEN.
+export const DUSK_FROM = 0.635, DUSK_PLACE_BY = 0.655, DUSK_SEEN = 0.69, DUSK_TO = 0.8;
 /** Nearer than this and he goes the first moment you cannot see him; nearer than GONE_R, he is gone. */
 export const NEAR_R = 45, GONE_R = 26;
 
-interface Spots { fire: THREE.Vector3; gate: THREE.Vector3; ridge: THREE.Vector3; kill: THREE.Vector3; killFace: number; prints: { at: THREE.Vector3; yaw: number }[] }
+interface Spots { fire: THREE.Vector3; gate: THREE.Vector3; ridge: THREE.Vector3; ridgeBack: 'sky' | 'ground' | 'trees'; kill: THREE.Vector3; killFace: number; prints: { at: THREE.Vector3; yaw: number }[] }
 
 const TAU = Math.PI * 2;
 const v3 = (x: number, z: number) => new THREE.Vector3(x, heightAt(x, z), z);
@@ -117,6 +119,8 @@ export class Signs1 {
   /** True while the last flicker's light is up: for a scenario. */
   get flickering(): boolean { return !!this.flick; }
   get standing(): boolean { return !!this.sight; }
+  /** The day you last saw him on the ridge: that night belongs to him, not to the fire (Game.onNightfall). */
+  seenDay = -1;
 
   constructor(private g: Game) {}
 
@@ -174,13 +178,25 @@ export class Signs1 {
       if (p.y - far * 0.02 > best) { best = p.y - far * 0.02; gate = p; }
     }
     // The ridge: a rise just out past where he lets you come (NEAR_R), in sight of the fire. Near, so that from the fire he
-    // is plainly a man standing (at 96 m he was a speck); towards the evening sun (west), so that he stands dark against the
-    // last of the light; with no tree close behind him to swallow his shape, and on a crest rather than below one. Seen from
+    // is plainly a man standing (at 96 m he was a speck); with sky, or at least open grass, behind him and no tree to
+    // swallow his shape (the first camp's land has no open sky line in reach: there he stands on the open slope); towards
+    // the evening sun (west) where the land allows; on a crest rather than below one. Seen from
     // where the player's camera is (a little behind and above you), through gaps wider than a tree's crown.
     const cam = eye.clone().setY(fire.y + 3);
     const west = new THREE.Vector2(-0.8, 0.45).normalize(); // the sun at dusk (Game.updateSky)
+    // What stands behind him, seen from the camp: follow the line from the eye through his chest on past him. Open sky
+    // is best; then bare ground far off, pale in the evening haze; never a tree's dark crown, or he is lost in it.
+    const behind = (x: number, z: number, ux: number, uz: number, far: number, y: number): { kind: 'sky' | 'ground' | 'trees'; d: number } => {
+      const chest = y + 1.3, slope = (chest - cam.y) / far;
+      for (let d = 3; d < 420; d += 3) {
+        const qx = x + ux * d, qz = z + uz * d, line = chest + slope * d, ground = heightAt(qx, qz);
+        if (line - ground < 14 && w.anyWithin(qx, qz, 2.5)) return { kind: 'trees', d };
+        if (ground > line) return { kind: w.anyWithin(qx, qz, 8) ? 'trees' : 'ground', d };
+      }
+      return { kind: 'sky', d: 420 };
+    };
     const pick = (rings: number[]) => {
-      let at: THREE.Vector3 | null = null, top = -1e9;
+      let at: THREE.Vector3 | null = null, top = -1e9, back: Spots['ridgeBack'] = 'trees';
       for (let i = 0; i < 192; i++) for (const far of rings) {
         const a = (i / 192) * TAU, ux = Math.cos(a), uz = Math.sin(a), x = fire.x + ux * far, z = fire.z + uz * far;
         if (!ok(x, z, 1.5)) continue;
@@ -188,20 +204,15 @@ export class Signs1 {
         if (!seen(p, 1.0, cam, 2.2)) continue;
         let round = 0;
         for (let k = 0; k < 8; k++) round += heightAt(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9);
-        const knees = (p.y + 0.5 - cam.y) / far;
-        let trees = 0, hill = 0;
-        for (let d = 3; d < 300; d += 3) {
-          const qx = x + ux * d, qz = z + uz * d;
-          if (Math.hypot(qx, qz) > WORLD_R - 2) break;
-          if (d < 45 && w.anyWithin(qx, qz, 1.5) && (heightAt(qx, qz) + 12 - cam.y) / (far + d) > knees) trees++;
-          else if ((heightAt(qx, qz) - cam.y) / (far + d) > knees) hill += d < 45 ? 0.3 : 0.05;
-        }
-        const sc = (p.y - round / 8) * 2 - trees * 4 - hill + Math.max(0, ux * west.x + uz * west.y) * 4 - far * 0.35;
-        if (sc > top) { top = sc; at = p; }
+        const b = behind(x, z, ux, uz, far, p.y);
+        const bs = b.kind === 'sky' ? 12 : b.kind === 'ground' ? 3 + Math.min(b.d, 240) / 40 : b.d < 40 ? -10 : -5;
+        const sc = (p.y - round / 8) * 2 + bs + Math.max(0, ux * west.x + uz * west.y) * 4 - far * 0.35;
+        if (sc > top) { top = sc; at = p; back = b.kind; }
       }
-      return at;
+      return at && { at, back };
     };
-    const ridge = pick([52, 56, 60, 64, 68, 72, 76, 80, 85, 90, 95]) ?? pick([100, 110, 125, 140]) ?? fire.clone().add(new THREE.Vector3(0, 0, 60));
+    const best2 = pick([52, 56, 60, 64, 68, 72, 76, 80, 85, 90, 95]) ?? pick([100, 110, 125, 140]);
+    const ridge = best2?.at ?? fire.clone().add(new THREE.Vector3(0, 0, 60)), ridgeBack = best2?.back ?? 'trees';
     // The prints: from the gate's side, up to the edge of the firelight and back, a little apart.
     const dir = new THREE.Vector3(gate.x - fire.x, 0, gate.z - fire.z).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
     const prints: Spots['prints'] = [];
@@ -227,7 +238,7 @@ export class Signs1 {
       if (s > best) { best = s; kill = v3(x, z); }
     }
     this.world = w;
-    return (this.spots = { fire, gate, ridge, kill, killFace: Math.atan2(fire.x - kill.x, fire.z - kill.z) + 1.3, prints });
+    return (this.spots = { fire, gate, ridge, ridgeBack, kill, killFace: Math.atan2(fire.x - kill.x, fire.z - kill.z) + 1.3, prints });
   }
 
   /* ------------------------------------------------------------ props */
@@ -451,10 +462,11 @@ export class Signs1 {
     // Down at the camp the birds leave and stop singing, too: the quiet reaches from him to the fire he is watching.
     g.sovereignForm.quietOver ??= { at: s.ridge.clone().lerp(s.fire, 0.5), r: s.ridge.distanceTo(s.fire) / 2 + 40 };
     const d = Math.hypot(at.x - g.ppos.x, at.z - g.ppos.z);
-    const look = this.inView(at, 175) && !g.isNight();
+    const look = this.inView(at, 175) && g.phase < DUSK_SEEN;
     if (look && !S.seen) {
       S.seen = true;
-      g.ui.toast('Out past the firelight, dark against the last of the light, somebody is standing. Not moving. Looking at the fire. <b>The birds have stopped.</b>', 'big');
+      this.seenDay = g.day;
+      g.ui.toast('Out past the firelight, on the open slope, somebody is standing in the last of the light. Not moving. Looking at the fire. <b>The birds have stopped.</b>', 'big');
       const who = g.npcs.filter((n) => this.free(n) && n.task !== 'errand' && n.pos.distanceTo(s.fire) < 40).slice(0, 5);
       who.forEach((n) => { n.task = 'errand'; n.target = null; n.errand = { to: n.pos.clone(), look: at.clone(), t: 25, fear: 0.4 }; });
       const a = who[0];

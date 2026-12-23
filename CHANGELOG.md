@@ -5,6 +5,7 @@ What changed in Epoch, newest first.
 ## 2026-12-23
 
 ### Changed
+- Epoch I: the still figure now stands late in the dusk, as the sky darkens, out on the open slope with grass behind him instead of among the pines. The tribe's "for the first time, the dark holds no terror" line no longer comes on the night you saw him; it waits for a night without him.
 - Epoch I: the still figure at dusk now stands some 50 m out from the fire, dark against the evening light, where you can see he is a man and not a speck. The gate's flicker now shows from the camp instead of behind a pine, and the uneaten deer has its dark stain under the throat.
 - When a hut wall stands beside the yoke, the cart driver yokes the oxen from the open side instead of standing a minute against the wall, and the oxen no longer graze where the driver can't get to their heads.
 - The ox team no longer stands at the yoke for up to a minute some mornings: the oxen graze on the near side of the store, and the driver walks along the cart to them instead of round the building.

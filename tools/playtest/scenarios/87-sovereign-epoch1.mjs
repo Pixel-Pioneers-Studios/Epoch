@@ -4,7 +4,7 @@ export default {
 stutters and closes; the people by the fire stand and stare at it, and one says so. Each morning after, one trace, never laid
 where you are looking: a burnt ring where the gate was, boot prints that come to the edge of the firelight and go back, a deer
 killed with one straight cut and not eaten. Someone of the tribe finds each, crouches over it and comes to tell you; walking up
-to one tells you what it is. At dusk on day 5 (no raid that day) a still figure stands some 50-90 m out, dark against the evening light, facing the fire, the birds
+to one tells you what it is. At dusk on day 5 (no raid that day) a still figure stands some 50-90 m out on open ground (sky or open grass behind him, never trees), in the last light of late dusk, facing the fire, the birds
 leave the camp and stop singing, and he stands through dusk without a twitch. Run at him and he is gone well before you get there.`,
   async run(t) {
     await t.page(async (pt) => {
@@ -119,7 +119,7 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
     const plan = await t.page((pt) => pt.G.signs1.plan());
     t.note(plan);
     t.check('he stands on the ridge no oftener than every fourth day, and never on a raid day (even days)', plan.nextSight === 5 && plan.nextSight % 2 === 1, plan);
-    await t.page(async (pt) => {
+    const eye = await t.page(async (pt) => {
       const G = pt.G, S = G.signs1, s = S.where();
       for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
       for (const n of G.npcs) if (n.task === 'errand' || n.task === 'approach') { n.task = 'wander'; n.errand = null; n.ask = null; }
@@ -129,7 +129,8 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       G.fuel = 100; G.fireLit = true;
       pt.setPhase(0.5); pt.step(2);
       const early = S.standing;
-      pt.setPhase(0.605);
+      G.litNight = false; // so the first fire-night toast would be due tonight, if he did not take the night
+      pt.setPhase(0.64);
       pt.until(() => S.standing, 6);
       for (let i = 0; i < 20 && !G.sovereignForm.at; i++) await new Promise((r) => setTimeout(r, 100));
       pt.step(0.5);
@@ -148,8 +149,14 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       const foot = at0 ? at0.clone().project(G.camera) : null, head = at0 ? at0.clone().setY(at0.y + 1.8).project(G.camera) : null;
       const tall = foot ? +((head.y - foot.y) / 2).toFixed(3) : 0, onScreen = !!foot && Math.abs(foot.x) < 0.9 && Math.abs(head.y) < 0.9;
       G._sight = { early, placed, camp, birds0, at0, rig, pose0, staring, tall, onScreen };
+      // Where your view is from in play (the camera just behind and above your head), to take the picture from there.
+      const c = G.camera.position;
+      return { ridge: s.ridge.toArray(), back: s.ridgeBack, d: Math.hypot(s.ridge.x - c.x, s.ridge.z - c.z), dy: c.y - s.ridge.y, angle: Math.atan2(c.x - s.ridge.x, c.z - s.ridge.z) - (G.yaw + Math.PI) };
     });
-    await t.shot('ridge-dusk', 'From behind you at the fire, at dusk: a still figure on the ridge against the sky', { focus: 'player', angle: Math.PI, dist: 3.5, height: 2.0, aim: 3 });
+    t.note(eye);
+    // From where your view is at the fire (the game's own camera), looking straight at him.
+    await t.shot('ridge-dusk', 'From where you stand at the fire, late dusk: a still figure out on the open slope, nothing but grass or sky behind him', { focus: eye.ridge, angle: eye.angle, dist: eye.d, height: eye.dy, aim: 1.0 });
+    await t.shot('ridge-dusk-wide', 'Over your shoulder at the fire: the camp, and him far out on the slope; no names floating in the air', { focus: 'player', angle: Math.PI + 0.25, dist: 3.5, height: 2.0, aim: 1.6 });
     await t.shot('ridge-close', 'Him on the ridge at dusk, facing the camp, too clean', { focus: 'sovereign', dist: 5, height: 1.9, angle: 0.4, aim: 1.2 });
     const sight = await t.page((pt) => {
       const G = pt.G, S = G.signs1, s = S.where();
@@ -162,7 +169,8 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
         early, placed, dist: Math.round(s.ridge.distanceTo(s.fire)), birds0, songAt, qlog: qlog.join(','), t0: pt.heard[h0 - 1]?.t, birdsAfter: G.birds.near(camp, 30), song,
         moved: at0 && G.sovereignForm.at ? +at0.distanceTo(G.sovereignForm.at).toFixed(3) : -1, still: JSON.stringify(pose0) === JSON.stringify(pose1),
         staring, tall, onScreen,
-        toast: pt.toasts.slice(-3).map((x) => x.text), standing: S.standing, phase: +G.phase.toFixed(3),
+        toast: pt.toasts.slice(-3).map((x) => x.text), standing: S.standing, phase: +G.phase.toFixed(3), night: G.isNight(),
+        fireNight: pt.toasts.slice(-6).map((x) => x.text).filter((x) => /holds no terror|banks up the fire|tells a story|fire cracks/.test(x)),
       };
     });
     t.note(sight);
@@ -173,13 +181,15 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
     t.check('you see him and are told; the tribe turn and stare', sight.toast.some((x) => /somebody is standing/.test(x)) && sight.staring >= 2, sight);
     t.check('he does not move at all', sight.moved === 0 && sight.still && sight.standing, sight);
     t.check('the birds at the camp leave and stop singing', sight.birdsAfter === 0 && sight.song === 0, sight);
+    t.check('behind him from the camp is sky or open grass, not the dark of trees', eye.back !== 'trees', eye);
+    t.check('night falls while he stands, and the fire-night toast ("the dark holds no terror") waits for a night without him', sight.night && sight.fireNight.length === 0, sight);
 
     const chase = await t.page((pt) => {
       const G = pt.G, S = G.signs1, s = S.where();
       let near = 1e9, goneAt = -1;
       const I = G.input;
       const stood = S.standing;
-      pt.setPhase(0.64); // still dusk as you set off (the wait for the birds ran the clock on)
+      pt.setPhase(0.65); // still dusk as you set off (the wait for the birds ran the clock on)
       I.down.add('w'); I.down.add('shift');
       for (let i = 0; i < 60 * 45; i++) {
         G.yaw = Math.atan2(s.ridge.x - G.ppos.x, s.ridge.z - G.ppos.z);

@@ -523,7 +523,14 @@ export class Playtest {
   /** Draw the current frame (from the game's own camera, or framed with `o`). The runner screenshots the page after. */
   draw(o?: ShotOpts): void {
     const G = this.G;
-    if (o) this.frameCamera(o);
+    if (o) {
+      this.frameCamera(o);
+      // The names over people's heads were placed for the game's camera: place them again for this one, or they float in the sky.
+      for (const n of G.npcs) {
+        G.updateLabel(n);
+        if (n.pos.distanceTo(G.camera.position) > 25) n.label.style.display = 'none'; // as near as they show to you in play
+      }
+    }
     G.world.statics.update(0, G.camera.position);
     M.updateLods(G.camera.position);
     G.draw(true);
