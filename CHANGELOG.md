@@ -5,6 +5,7 @@ What changed in Epoch, newest first.
 ## 2026-12-23
 
 ### Changed
+- Epoch I: the dead deer's blood pool under its throat is larger, so it shows round the neck instead of hiding under it.
 - Sovereign no longer forgets what he learned when you die and go on: the tricks he has seen, the moves that drove him off and what he spoiled are all kept, and in Epoch II a meat rack or fire he spoiled before you died is still spoiled when you go on.
 - Loading an older Epoch V save no longer leaves carts parked in front of the store door, where they could wall the ox team in: they are wheeled round to the side of the store.
 - Epoch I: the still figure now stands late in the dusk, as the sky darkens, out on the open slope with grass behind him instead of among the pines. The tribe's "for the first time, the dark holds no terror" line no longer comes on the night you saw him; it waits for a night without him.

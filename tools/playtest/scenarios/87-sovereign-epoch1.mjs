@@ -79,12 +79,26 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       }, [day, k]);
       t.note({ k, ...laid });
       t.check(`the ${k} is laid on day ${day}, and not while you are looking at the place`, !laid.watched && laid.laid && laid.day === day, laid);
-      const told = await t.page((pt, k) => {
+      // One of the tribe goes out; for the ring, stop the clock while they crouch over it so the picture can show them.
+      const out = await t.page((pt, k) => {
         const G = pt.G, S = G.signs1;
         // You go back to the fire; one of the tribe finds it.
         pt.teleport(S.where().fire.x + 2, S.where().fire.z + 5);
         let finder = null, squat = false;
         const n0 = pt.toasts.length;
+        for (let i = 0; i < 160 && !G.done.has(`sov1:told:${k}`); i++) {
+          pt.step(0.5);
+          const n = G.npcs.find((n) => n.task === 'errand' && n.errand?.squat && n.errand.look === S.at(k));
+          if (n) { finder ??= n.name; squat ||= n.pos.distanceTo(S.at(k)) < 3.5; }
+          if (k === 'ring' && squat) break;
+        }
+        window.__fs = { finder, squat, n0 };
+        return { finder, squat };
+      }, k);
+      if (k === 'ring') await t.shot('ring-found', 'The burnt ring on the far slope, somebody of the tribe come out to it, looking at it', { focus: await t.page((pt) => pt.G.signs1.at('ring').toArray()), dist: 7, height: 3.2, angle: 0.6 });
+      const told = await t.page((pt, k) => {
+        const G = pt.G, S = G.signs1;
+        let { finder, squat, n0 } = window.__fs;
         for (let i = 0; i < 160 && !G.done.has(`sov1:told:${k}`); i++) {
           pt.step(0.5);
           const n = G.npcs.find((n) => n.task === 'errand' && n.errand?.squat && n.errand.look === S.at(k));
@@ -99,7 +113,6 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       }, k);
       t.note(told);
       t.check(`somebody of the tribe goes out, crouches over the ${k}, and comes to tell you`, told.told && told.squat && (tell.test(told.ask ?? '') || told.murmur.some((x) => tell.test(x))), told);
-      if (k === 'ring') await t.shot('ring-found', 'The burnt ring on the far slope, people of the tribe looking at it', { focus: await t.page((pt) => pt.G.signs1.at('ring').toArray()), dist: 8, height: 4, angle: 0.6 });
       const found = await t.page((pt, k) => {
         const G = pt.G, S = G.signs1;
         for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
@@ -112,7 +125,7 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       }, k);
       t.check(`walking up to the ${k} you see what it is`, found.found && found.toast.some((x) => see.test(x)), found);
       if (k === 'prints') await t.shot('prints', 'Boot prints, square heels and chevron tread, coming up to the camp and going back', { focus: await t.page((pt) => pt.G.signs1.at('prints').toArray()), dist: 3.2, height: 2.6, angle: 0.5 });
-      if (k === 'kill') await t.shot('kill', 'A deer lying on its side, a dark stain under its neck, untouched', { focus: 'player', dist: 4.5, height: 2.4, angle: 2.6, aim: 0 });
+      if (k === 'kill') await t.shot('kill', 'A deer lying on its side, a dark stain under its neck, untouched', { focus: await t.page((pt) => { const h = pt.G.signs1.props.get('kill').getObjectByName('head'); const v = h.getWorldPosition(h.position.clone()); return [v.x, v.y, v.z]; }), dist: 2.2, height: 1.6, angle: 2.4, aim: 0 });
     }
 
     /* ------------------------------------------------ on the ridge */
