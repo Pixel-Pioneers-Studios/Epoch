@@ -5,6 +5,7 @@ What changed in Epoch, newest first.
 ## 2026-12-23
 
 ### Changed
+- When a hut wall stands beside the yoke, the cart driver yokes the oxen from the open side instead of standing a minute against the wall, and the oxen no longer graze where the driver can't get to their heads.
 - The ox team no longer stands at the yoke for up to a minute some mornings: the oxen graze on the near side of the store, and the driver walks along the cart to them instead of round the building.
 - In the white city the cart driver no longer walks into the side of the standing cart on the way out to the oxen and stands there half a minute before the yoke goes on.
 - The game starts a little faster: one 3 MB model (the stranger's) is no longer fetched until he first appears.
