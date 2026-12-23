@@ -34,9 +34,10 @@ front of it (the scribe on their knees if you let it burn), a black roofless rui
     const c = await t.page((pt) => {
       const G = pt.G, s = G.siege.city.site;
       const crew = G.npcs.filter((n) => n.task === 'errand');
-      return { n: crew.length, d: crew.map((n) => +(n.pos.distanceTo(s.pos) - s.r).toFixed(1)), prompt: pt.prompt(), goal: document.getElementById('objectives').innerText, block: G.saveBlock(), scribe: G.has('scribe') };
+      return { n: crew.length, d: crew.map((n) => +(n.pos.distanceTo(s.pos) - s.r).toFixed(1)), there: crew.filter((n) => n.pos.distanceTo(s.pos) - s.r < 6).map((n) => n.role), prompt: pt.prompt(), goal: document.getElementById('objectives').innerText, block: G.saveBlock(), scribe: G.has('scribe') };
     });
     t.check('people come running and stand back from it', c.d.filter((d) => d < 6).length >= 3 && c.d.every((d) => d > 0.3), c);
+    t.check('the scribe is in the crowd, as the toast says', !c.scribe || c.there.includes('scribe'), c.there);
     t.check('you are offered the choice, and the goal says so', /put the fire out/i.test(c.prompt) && /burning/.test(c.goal), c);
     t.check('no saving in the middle of it', /burning/.test(c.block ?? ''), c.block);
 

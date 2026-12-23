@@ -181,10 +181,10 @@ export class City4 {
   /* ------------------------------------------------------------ people doing things */
 
   /** Send the `n` nearest people with nothing better to do to stand around `at`. */
-  call(at: THREE.Vector3, n: number, ring: number, e: Partial<Errand>, pick?: (o: Npc) => boolean): Npc[] {
+  call(at: THREE.Vector3, n: number, ring: number, e: Partial<Errand>, pick?: (o: Npc) => boolean, first?: Npc): Npc[] {
     const g = this.g;
     const free = g.npcs.filter((o) => o.task === 'wander' && o !== g.dialogueNpc && !o.inside && o.rig.root.visible && o !== g.rival?.n && (pick ? pick(o) : true))
-      .sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at)).slice(0, n);
+      .sort((a, b) => +(b === first) - +(a === first) || a.pos.distanceTo(at) - b.pos.distanceTo(at)).slice(0, n);
     const base = Math.atan2(g.ppos.x - at.x, g.ppos.z - at.z);
     const route = free.length ? g.siege!.routeTo(at, ring + 1) : undefined;
     free.forEach((o, i) => {
@@ -344,9 +344,11 @@ export class City4 {
         this.crowdT -= dt;
         if (this.crowdT <= 0) {
           this.crowdT = 2.5;
-          if (this.crew(s.pos).length < 5) {
-            const there = this.crew(s.pos).length;
-            for (const n of this.call(s.pos, 5 - there, s.r + 3.2, { t: len, run: true, fear: 0.35 })) if (n.role === 'scribe' && n.errand) n.errand.fear = 1;
+          // The scribe comes whoever is nearer: it is their life's work in there (and the toast has said they are running to it).
+          const crew = this.crew(s.pos), sc = this.scribe(), lack = !!sc && !crew.includes(sc);
+          if (crew.length < 5 || lack) {
+            const full = crew.length >= 5; // then only the scribe, one more
+            for (const n of this.call(s.pos, full ? 1 : 5 - crew.length, s.r + 3.2, { t: len, run: true, fear: 0.35 }, full ? (o) => o === sc : undefined, sc)) if (n.role === 'scribe' && n.errand) n.errand.fear = 1;
           }
         }
         const work = g.working('archive');

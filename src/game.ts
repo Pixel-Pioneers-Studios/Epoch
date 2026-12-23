@@ -3033,7 +3033,10 @@ export class Game {
         if (this.dialogueNpc === n) break;
         fear = e.fear ?? 0;
         const via = e.route && n.pos.distanceTo(e.to) > 2 ? e.route.next(n.pos, _via) : null;
-        if (via) go(via, e.run ? 4.8 : n.speed, 0);
+        // The streets are mapped by the metre and the ground underfoot more finely, so the next corner of the way can sit in a
+        // spot the finer map calls solid, and `go` gives up on it. Then on toward where they are going, the fine map's own way,
+        // until the streets lead on: not standing there for good.
+        if (via && go(via, e.run ? 4.8 : n.speed, 0)) go(e.to, e.run ? 4.8 : n.speed, 0.5);
         if (via) e.t -= dt * 0.15;
         else if (go(e.to, e.run ? 4.8 : n.speed, 0.5)) {
           n.face = lerpAngle(n.face, Math.atan2(e.look.x - n.pos.x, e.look.z - n.pos.z), 6 * dt);
