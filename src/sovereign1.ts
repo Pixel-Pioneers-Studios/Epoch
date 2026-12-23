@@ -32,7 +32,7 @@ const v3 = (x: number, z: number) => new THREE.Vector3(x, heightAt(x, z), z);
 
 /* ------------------------------------------------------------ marks on the ground */
 
-const canvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
+export const canvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d')!);
@@ -62,7 +62,7 @@ const RING_TEX = () => canvas(256, 256, (g) => {
 });
 
 /** A boot print: square heel, square toe, and a tread of exact little chevrons. Nothing in this age makes it. */
-const PRINT_TEX = () => canvas(64, 160, (g) => {
+export const PRINT_TEX = () => canvas(64, 160, (g) => {
   g.fillStyle = 'rgba(72,56,40,0.62)';
   const sole = (y0: number, y1: number, w: number) => { g.beginPath(); g.roundRect(32 - w / 2, y0, w, y1 - y0, 6); g.fill(); };
   sole(6, 104, 46); sole(114, 154, 40);
@@ -83,7 +83,7 @@ const BLOOD_TEX = () => canvas(128, 128, (g) => {
 });
 
 /** A flat mark of w x l metres laid over the ground at (x, z), turned to `yaw`, following the slope under it. */
-function decal(tex: THREE.Texture, w: number, l: number, x: number, z: number, yaw: number): THREE.Mesh {
+export function decal(tex: THREE.Texture, w: number, l: number, x: number, z: number, yaw: number): THREE.Mesh {
   const seg = Math.max(2, Math.ceil(Math.max(w, l) / 0.5));
   const geo = new THREE.PlaneGeometry(w, l, seg, seg);
   geo.rotateX(-Math.PI / 2);

@@ -352,6 +352,141 @@ def rack(name, seed):
     return done(name, parts, ao=(10, 0.3, 0.5))
 
 
+# ------------------------------------------------------------------ Sovereign's sabotage in Epoch II (src/sovereign2.ts)
+
+def meat_colour(ob, seed):
+    """Meat cut thin and drying: dark red going brown and glossy at the edges, a pale streak of fat here and there."""
+    red, brown, fat = lin(0x6a1c18), lin(0x3e1a12), lin(0xc9a47e)
+
+    def f(co, n):
+        k = noise.noise(co * 9 + Vector((seed, 0, 0)))
+        c = red.lerp(brown, min(1, max(0, 0.45 + 0.6 * k)))
+        if noise.noise(co * 4 + Vector((0, seed, 3))) > 0.42:
+            c = c.lerp(fat, 0.55)
+        return tuple(c)
+    B.paint(ob, f)
+    return ob
+
+
+def ribbon(pts, w, seed, name):
+    """A strip of meat along (x, y, z) points: a little uneven in width, as a knife leaves it, thickened to 1.2 cm."""
+    rnd = random.Random(seed)
+    verts, faces = [], []
+    for k, p in enumerate(pts):
+        hw = w / 2 * (0.85 + rnd.random() * 0.3)
+        verts += [Vector((p[0] - hw, p[1], p[2])), Vector((p[0] + hw, p[1], p[2]))]
+        if k:
+            faces.append((2 * k - 2, 2 * k - 1, 2 * k + 1, 2 * k))
+    ob = B.mesh_from([C @ v for v in verts], faces, uid(name))
+    m = ob.modifiers.new("thick", "SOLIDIFY")
+    m.thickness = 0.012
+    B.apply_mods(ob)
+    return meat_colour(ob, seed)
+
+
+def drape(x, h, l1, l2, w, seed):
+    """A strip hung over a pole at height h along X: l1 down the front, l2 down the back, curling a little as it dries."""
+    pts = []
+    for i in range(9):
+        d = l1 * (1 - i / 8)
+        pts.append((x + 0.01 * math.sin(d * 7 + seed), h - d, 0.045 + 0.012 * math.sin(d * 11 + seed)))
+    for i in range(1, 6):
+        a = i / 6 * math.pi
+        pts.append((x, h + 0.045 * math.sin(a), 0.045 * math.cos(a)))
+    for i in range(9):
+        d = l2 * i / 8
+        pts.append((x + 0.01 * math.sin(d * 5 - seed), h - d, -0.045 - 0.012 * math.sin(d * 9 - seed)))
+    return ribbon(pts, w, seed, "drape")
+
+
+def forked_post(x, seed):
+    """A post with a fork at the top for the pole to lie in."""
+    p = cyl(0.05, 0.065, 1.95, 6)
+    at(p, x, 0.97, 0, rz=x * 0.03)
+    wood(p, seed=x)
+    out = [p]
+    for s in (-1, 1):
+        f = cyl(0.025, 0.035, 0.22, 5)
+        at(f, x + s * 0.05, 2.0, 0, rz=-s * 0.45)
+        wood(f, seed=x + s)
+        out.append(f)
+    return out
+
+
+def meatrack(name, seed):
+    """Two forked posts, a pole across, and strips of meat hung over it to dry in the sun and the smoke."""
+    rnd = random.Random(seed)
+    parts = forked_post(-0.8, seed) + forked_post(0.8, seed)
+    bar = cyl(0.04, 0.04, 1.85, 6)
+    at(bar, 0, 1.92, 0, rz=math.pi / 2)
+    wood(bar, along="x")
+    parts.append(bar)
+    for i in range(9):
+        x = -0.62 + i * 0.155 + (rnd.random() - 0.5) * 0.04
+        parts.append(drape(x, 1.96, 0.35 + rnd.random() * 0.25, 0.3 + rnd.random() * 0.25, 0.07 + rnd.random() * 0.03, seed + i))
+    return done(name, parts, ao=(10, 0.3, 0.5))
+
+
+def cut_face(r, at_x, at_y, at_z, rx=0, ry=0, rz=0):
+    """The end of a pole cut straight through: pale fresh wood, as flat as glass. No blade of this age does that."""
+    d = cyl(r * 1.02, r * 1.02, 0.006, 10)
+    at(d, at_x, at_y, at_z, rx, ry, rz)
+    solid(d, 0xe0c99c, 0.03, 2)
+    return d
+
+
+def meatrack_cut(name, seed):
+    """The same rack after he has been at it: the posts stand empty, and the pole lies under them in two halves, cut
+    through in the middle with one dead-straight, dead-flat cut."""
+    parts = forked_post(-0.8, seed) + forked_post(0.8, seed)
+    for sx, x, z, yaw in ((-1, -0.42, 0.18, 0.12), (1, 0.46, -0.22, -0.2)):
+        half = cyl(0.04, 0.04, 0.92, 6)
+        at(half, x, 0.04, z, ry=yaw, rz=math.pi / 2)
+        wood(half, along="x")
+        parts.append(half)
+        # The cut end is the one towards the middle.
+        ex, ez = x - sx * 0.46 * math.cos(yaw), z + sx * 0.46 * math.sin(yaw)
+        parts.append(cut_face(0.04, ex, 0.04, ez, ry=yaw, rz=math.pi / 2))
+    return done(name, parts, ao=(10, 0.3, 0.5))
+
+
+def meatstrip(name, seed):
+    """One strip of the meat, dropped on the ground: lying slack, one end curled over."""
+    pts = []
+    for i in range(12):
+        t = i / 11
+        pts.append((0.015 * math.sin(t * 6 + seed), 0.008 + 0.012 * max(0, math.sin(t * 9)) + (0.05 * (t - 0.8) / 0.2 if t > 0.8 else 0), -0.3 + t * 0.6))
+    return done(name, [ribbon(pts, 0.085, seed, "strip")], ao=(8, 0.15, 0.4))
+
+
+def brands(name, seed):
+    """The camp's fire, dragged out of its hearth: four half-burnt brands laid side by side, exactly a hand apart and their
+    burnt ends in a dead-straight line. Black and cracked at that end, still glowing in the cracks; bark at the other."""
+    rnd = random.Random(seed)
+    bark0, bark1, char, ember = lin(0x5a3b22), lin(0x7a5434), lin(0x141010), lin(0xd2501a)
+    parts = []
+    for i in range(4):
+        l = 0.55 + rnd.random() * 0.25
+        r = 0.04 + rnd.random() * 0.018
+        log = cyl(r * 0.8, r, l, 7, rings=6)
+        lumps(log, 0.006, 14, seed + i)
+        # The burnt ends all at z = +0.3; the logs reach back from there.
+        at(log, -0.27 + i * 0.18, r, 0.3 - l / 2, rx=math.pi / 2)
+
+        def f(co, n, l=l, i=i):
+            p = v3(co)
+            burnt = min(1, max(0, (p.z - (0.3 - l * 0.55)) / (l * 0.2)))
+            crack = noise.noise(co * 22 + Vector((i, seed, 0)))
+            c = bark0.lerp(bark1, 0.5 + 0.5 * noise.noise(co * 18))
+            c = c.lerp(char, burnt)
+            if burnt > 0.8 and crack > 0.35:
+                c = c.lerp(ember, min(1, (crack - 0.35) * 4))
+            return tuple(c)
+        B.paint(log, f)
+        parts.append(log)
+    return done(name, parts, ao=(8, 0.2, 0.5))
+
+
 def stake(name, seed, h):
     """One sharpened log: bark, an axe-cut point, pale wood at the cut."""
     log = P.tapered(uid("log"), (0, 0, 0), (0, 0, h), 0.15, 0.13, segs=7, rings=4, wobble=0.02, seed=seed)
@@ -1340,6 +1475,10 @@ def main():
     for i, h in enumerate((0x8a6a48, 0x7a5a3c, 0x96764e)):
         hut(f"hut{i}", 800 + i, h)
     rack("rack", 810)
+    meatrack("meatrack", 811)
+    meatrack_cut("meatrack_cut", 811)
+    meatstrip("meatstrip", 812)
+    brands("brands", 813)
     stake("stake0", 820, 2.3)
     stake("stake1", 821, 2.6)
     quern("quern", 830)

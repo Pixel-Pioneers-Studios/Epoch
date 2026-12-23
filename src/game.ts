@@ -42,6 +42,7 @@ import { Post } from './post';
 import { TalkCam, Shot } from './talk';
 import { TRIBE_LINES } from './tribelines';
 import { Signs1 } from './sovereign1';
+import { Signs2 } from './sovereign2';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
@@ -878,6 +879,8 @@ export class Game {
   readonly finds = new Finds(this);
   /** Sovereign's signs in Epoch I: the gate's flicker, his traces, the figure on the ridge (sovereign1.ts). */
   readonly signs1 = new Signs1(this);
+  /** Sovereign's sabotage in Epoch II: the fire, the drying meat (sovereign2.ts). */
+  readonly signs2 = new Signs2(this);
   readonly favors = new Favors(this);
   readonly doctor = new Doctor(this);
   readonly beasts = new Beasts(this);
@@ -1618,6 +1621,7 @@ export class Game {
     this.doctor.update(dt);
     this.foes.update(dt);
     this.signs1.update(dt);
+    this.signs2.update(dt);
     this.sovereignForm.update(dt);
     this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
     this.updateMeeting(dt);
@@ -2150,6 +2154,8 @@ export class Game {
     const e3 = this.epoch >= 3;
     const arm = this.armName, weapon = arm === 'club' ? 'club' : i.spear ? 'spear' : null;
     if (this.aim) { M.setHeld(this.player, this.aim.what); return; }
+    const carry = this.signs2.carrying;
+    if (carry) { M.setHeld(this.player, carry === 'fire' ? 'torch' : 'meat'); return; }
     if (this.epoch >= 4) { // iron, from here on
       M.setHeld(this.player, this.armed && (this.siege?.alarm || !(i.bogiron || i.iron)) ? 'sword' : i.iron ? 'iron' : i.bogiron ? 'bogiron'
         : weapon ?? (i.bread ? 'bread' : i.grain ? 'sheaf' : i.stick ? 'stick' : null));
@@ -2408,6 +2414,7 @@ export class Game {
       cand(d - 1.6, 2.6, () => this.kilnInteraction(), 'kiln'); // outranks a field or passer-by beside it
     }
     this.siege?.interactions(cand);
+    this.signs2.interactions(cand);
     this.city5?.interactions(cand);
     this.fields.forEach((f, i) => {
       const d = f.pos.distanceTo(this.ppos);
@@ -2562,6 +2569,8 @@ export class Game {
 
   private fireInteraction(): Interaction {
     const inv = this.inv;
+    const his = this.signs2.fireInteraction();
+    if (his) return his;
     if (!this.fireBuilt) {
       const ok = inv.stick >= 3 && inv.grass >= 1;
       return {
@@ -2910,7 +2919,7 @@ export class Game {
           break;
         }
         if (n.role === 'firekeeper' && this.fireBuilt) {
-          if (!this.fireLit) { n.task = 'relight'; n.phase = 0; break; }
+          if (!this.fireLit && !this.signs2.holds('fire')) { n.task = 'relight'; n.phase = 0; break; }
           if (this.fuel < 55) {
             const tree = this.world.nearestTree(n.pos);
             const off = n.pos.clone().sub(tree).setY(0).normalize().multiplyScalar(1.3);
@@ -2993,7 +3002,7 @@ export class Game {
           n.face = lerpAngle(n.face, Math.atan2(this.world.firePos.x - n.pos.x, this.world.firePos.z - n.pos.z), 8 * dt);
           if (Math.random() < 0.4) this.spark(this.world.firePos, 0xffe27a, 2);
           if ((n.timer -= dt) <= 0) {
-            if (!this.fireLit) this.lightFire(n);
+            if (!this.fireLit && !this.signs2.holds('fire')) this.lightFire(n);
             n.task = 'wander'; n.target = null; n.wait = 2;
           }
         }
@@ -3368,6 +3377,7 @@ export class Game {
     if (this.done.has('edge')) now.push('"The black one looked at the fire and went away. I think about its face. I laugh."');
     if (this.days.wet > 0.5) now.push('"Sky water. Good for grass. Bad for bones."');
     now.push(...this.signs1.lines());
+    now.push(...this.signs2.lines());
     if (this.days.herd.length) now.push(`"The big ones walk to the water. My mother's mother saw them. You do not stand in front."`);
     const always = [
       `"${you}, where is your tribe? Why you walk alone?"`,
