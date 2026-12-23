@@ -1,0 +1,5427 @@
+{
+ "{0} has been counting heads off the ship, and stops counting. {1} \"There is a coat like that on the temple,\" they say, not to you. \"In gold. The old people always said that you went away over the sea. <b>They never said which way you would come back.</b>\"": [
+  "arrive5.ts"
+ ],
+ "The butt of the spear comes down on the stone.": [
+  "arrive5.ts"
+ ],
+ "They put down what they are carrying.": [
+  "arrive5.ts"
+ ],
+ "{0} is waving you through after the others, and then sees your face. They look up at the temple, and back. \"You are... no. You have a cloak on like anybody.\" {1} \"He has your nose. The one up there. <b>Who are you?</b>\"": [
+  "arrive5.ts"
+ ],
+ "The spear does not know where to point.": [
+  "arrive5.ts"
+ ],
+ "They take a step back anyway.": [
+  "arrive5.ts"
+ ],
+ "Let them look <small>(the old story is true)</small>": [
+  "arrive5.ts"
+ ],
+ "{0} goes down on one knee on the wet stone. Behind you somebody has stopped coiling a rope. \"Then you know,\" {1} says, to the ground. \"They are burning the farms. Go through to the country gate and look. You will do something. Won't you?\" <b>(Awe +8)</b>": [
+  "arrive5.ts"
+ ],
+ "Tell them that marble always looks like somebody <small>(let the story fade)</small>": [
+  "arrive5.ts"
+ ],
+ "It takes a moment, and then {0} laughs, mostly from relief. \"It does. My uncle looks like a river god.\" They stand aside. \"Go in. If you want to know why nobody is smiling, it is on the other side, at the country gate.\" <b>(Awe −15, +6 Trust)</b>": [
+  "arrive5.ts"
+ ],
+ "{0} {1}, and then forgets why. \"What is that made of? It looks wet, and you are the only one off that ship who is dry.\" The young ones have gone by without anybody asking them a thing. \"<b>What harbour do they dress like that in?</b>\"": [
+  "arrive5.ts"
+ ],
+ "puts the spear across the way in": [
+  "arrive5.ts"
+ ],
+ "steps in front of you": [
+  "arrive5.ts"
+ ],
+ "{0} looks at the way your cloak is folded, which is nobody's way here, and then past you at the ship. \"Grain?\" No. \"Tin?\" No. A long breath. \"Just more people, then. We have all the people there are, friend. They are coming in at the other gate with their goats. <b>What did you come here for?</b>\"": [
+  "arrive5.ts"
+ ],
+ "Say you came to be of use, and pick up the other end of what they are guarding": [
+  "arrive5.ts"
+ ],
+ "It is a sack of barley, and it is heavier than it looks. You carry it in under the gate between you. {0} wipes their hands down their front. \"Well. You lift like somebody who has eaten what they lifted.\" They nod you in. \"You want to be of use, go through to the country gate. See for yourself.\" <b>(+6 Trust)</b>": [
+  "arrive5.ts"
+ ],
+ "Let the link on your wrist flare with light": [
+  "arrive5.ts",
+  "game.ts"
+ ],
+ "{0} All along the quay people are getting down on their knees among the ropes. \"We asked,\" {1} whispers. \"We have been asking all summer. We did not think that anybody would <i>come</i>.\" <b>(Awe +20)</b>": [
+  "arrive5.ts"
+ ],
+ "The spear rattles on the stone.": [
+  "arrive5.ts"
+ ],
+ "{0} falls back against the gate.": [
+  "arrive5.ts"
+ ],
+ "{0} has been counting carts, and stops counting. {1} \"There is a coat like that on the temple,\" they say, not to you. \"In gold. We thought the man who made it was guessing.\"": [
+  "arrive5.ts"
+ ],
+ "The point of the spear goes down until it touches the road.": [
+  "arrive5.ts"
+ ],
+ "{0} is waving you through with the rest, and then sees your face. They look up at the temple, and back. \"You are... no. You have a cloak on like anybody.\" {1} \"He has your nose. The one up there. <b>Who are you?</b>\"": [
+  "arrive5.ts"
+ ],
+ "{0} goes down on one knee in the dust, with a goat walking past on either side. Behind you the carts have stopped. \"They are burning the farms,\" {1} says, to the ground. \"You will do something. Won't you?\" <b>(Awe +8)</b>": [
+  "arrive5.ts"
+ ],
+ "It takes a moment, and then {0} laughs, mostly from relief. \"It does. My uncle looks like a river god.\" They stand aside. \"Go in. Find a wall, if there is one left.\" <b>(Awe −15, +6 Trust)</b>": [
+  "arrive5.ts"
+ ],
+ "{0} {1}, and then forgets why. \"What is that made of? It looks wet.\" A cart goes by behind them, and nobody on it looks at anything but your coat. \"You are not off a farm. You are not one of <i>them</i>, they would never dare. <b>So where does somebody come from, dressed like that?</b>\"": [
+  "arrive5.ts"
+ ],
+ "{0} looks at the way your cloak is folded, and then at your feet, and you can see them decide that you have walked a long way. \"Up in the hills they still wear it like that, do they? You are late. {1}\" A goat pushes past your knees. \"<b>Which farm was yours?</b>\"": [
+  "arrive5.ts"
+ ],
+ "I have had carts since before it was light.": [
+  "arrive5.ts"
+ ],
+ "They have been coming in since before it was light.": [
+  "arrive5.ts"
+ ],
+ "Say it is from far away, and take hold of a cart that is stuck": [
+  "arrive5.ts"
+ ],
+ "Say it was not on this side of the hills, and take hold of a cart that is stuck": [
+  "arrive5.ts"
+ ],
+ "You both put a shoulder to it, and it rolls. {0} wipes their hands down their front. \"Well. You push like a farmer.\" They nod you in. \"Find a wall and lean on it. That is all any of us are doing.\" <b>(+6 Trust)</b>": [
+  "arrive5.ts"
+ ],
+ "{0} All along the line people are getting down off the carts to kneel. \"We asked,\" {1} whispers. \"We have been asking all summer. We did not think that anybody would <i>come</i>.\" <b>(Awe +20)</b>": [
+  "arrive5.ts"
+ ],
+ "The spear rattles on the road.": [
+  "arrive5.ts"
+ ],
+ "The driver": [
+  "beasts.ts"
+ ],
+ "The herder": [
+  "beasts.ts"
+ ],
+ "{0} shouts at you, both arms out. <b>Nobody here hits the animals.</b>{1}": [
+  "beasts.ts"
+ ],
+ " <b>Trust -3</b>": [
+  "beasts.ts"
+ ],
+ "The herder counts on their fingers, and counts again. <b>One goat is missing.</b> There is bleating somewhere to the {0}. Get behind it, and it will walk ahead of you.": [
+  "beasts.ts"
+ ],
+ "The stray trots in among the others as if it had never been gone. The herder laughs, and touches a hand to their heart.{0}": [
+  "beasts.ts"
+ ],
+ " <b>Trust +4</b>": [
+  "beasts.ts"
+ ],
+ "{0} is up, stiff-legged, barking to the {1}. <b>It has smelled something you have not seen yet.</b>": [
+  "beasts.ts"
+ ],
+ "{0}'s dog": [
+  "beasts.ts"
+ ],
+ "The dog": [
+  "beasts.ts"
+ ],
+ "They bring the two oxen up from the grass and lay a yoke across their necks. <b>From now on the cart goes to the fields, and nobody carries sacks on their back.</b>": [
+  "beasts.ts"
+ ],
+ "{0}: out of the valley": [
+  "birds.ts"
+ ],
+ "{0}: {1} m under the ground": [
+  "birds.ts"
+ ],
+ "{0}: standing on air ({1} m)": [
+  "birds.ts"
+ ],
+ "the old records": [
+  "city4.ts"
+ ],
+ "Form a line from the water jars and put the fire out": [
+  "city4.ts"
+ ],
+ "Hold them back, and let it burn": [
+  "city4.ts"
+ ],
+ "Rake the tablets out of the ashes": [
+  "city4.ts"
+ ],
+ "Bake the tablets hard in a slow fire ({0})": [
+  "city4.ts"
+ ],
+ "needs 3 sticks ({0}/3)": [
+  "city4.ts"
+ ],
+ "Dig deeper, down to the water": [
+  "city4.ts"
+ ],
+ "Dig for water: the ground is still green here": [
+  "city4.ts"
+ ],
+ "needs a digging stick (C with 1 stick + 1 flint)": [
+  "city4.ts"
+ ],
+ "Line the shaft and set a beam over it": [
+  "city4.ts"
+ ],
+ "needs 3 sticks + 2 clay ({0}/3, {1}/2)": [
+  "city4.ts"
+ ],
+ "Talk to {0}": [
+  "city4.ts",
+  "game.ts"
+ ],
+ "A raider has put his torch to the <b>house of tablets</b>. Everything the city has ever written down is in there.": [
+  "city4.ts"
+ ],
+ "<b>The house of tablets is burning.</b> {0} is running toward it. Put it out, or think about what is in there: <i>unbaked clay, and a very hot fire.</i>": [
+  "city4.ts"
+ ],
+ "The storekeeper": [
+  "city4.ts"
+ ],
+ "Jar after jar, hand to hand, until it only smokes. The house stands. But the tablets were never baked, and half of them are <b>mud again</b>. {0} tries to read one, and it comes apart in their fingers. <b>(−{1} records)</b>": [
+  "city4.ts"
+ ],
+ "Jar after jar, hand to hand, until it only smokes. The house stands, and the tablets you baked are wet, black, and perfectly readable.": [
+  "city4.ts"
+ ],
+ "You stand across the path with your arms out, and nobody gets past you. {0} You cannot explain a kiln to them now.{1}": [
+  "city4.ts"
+ ],
+ "{0} goes down on their knees. \"That is <i>everything</i>. That is everyone we ever were!\"": [
+  "city4.ts"
+ ],
+ "They stare at you as if you had lit it yourself.": [
+  "city4.ts"
+ ],
+ " <b>(−6 Trust)</b>": [
+  "city4.ts"
+ ],
+ "You pull one out, knock the ash off, and hit it with a stone. <b>It rings.</b> The fire has baked every tablet as hard as a pot, and every mark is still sharp. {0} Across the sea, this is how most of them will be found, three thousand years from now.": [
+  "city4.ts"
+ ],
+ "<b>All {0} records, for good.</b>": [
+  "city4.ts"
+ ],
+ "{0} has a tablet in both hands, still warm, and reads it twice. \"It was mud. You could have rubbed it out with a thumb.\" A long look at you. \"You knew. You stood there and let me scream at you, and you <i>knew</i>.\"": [
+  "city4.ts"
+ ],
+ "You stack the tablets like pots, bank the fire round them, and wait. They come out red and ringing. <b>Nothing will ever rub these out.</b> Water will not, and fire has already tried.": [
+  "city4.ts"
+ ],
+ "{0} raps a baked tablet with a knuckle, and then raps it again, for the sound. \"So if I write something <i>wrong</i> on one of these…\" They go a little pale.": [
+  "city4.ts"
+ ],
+ "The roof goes, and the walls after it. When the sparks settle there is a heap of grey ash with something <b>red</b> in it.": [
+  "city4.ts"
+ ],
+ "Dust, then gravel, then a band of grey clay. {0} <b>It is cooler down here. Keep going.</b>": [
+  "city4.ts"
+ ],
+ "{0} come{1} over to see what you are burying, and start{2} hauling earth.": [
+  "city4.ts"
+ ],
+ "At three times your own height the clay turns dark, then shines, and then <b>there is water round your ankles</b>. Line the shaft before it falls in: 3 sticks and 2 clay.": [
+  "city4.ts"
+ ],
+ "The first bucket comes up brown, the second grey, and the third clear and so cold it hurts. <b>The city has a well.</b> Let the rain stay away: the fields will drink from this.": [
+  "city4.ts"
+ ],
+ "{0} has scratched something on a potsherd and holds it up. It says <b>{1}</b>. They cannot stop looking at it.": [
+  "city4.ts"
+ ],
+ "{0} learned the letters in an afternoon. It takes {1} to learn the old signs. <b>({2} can read)</b>": [
+  "city4.ts"
+ ],
+ "There are people on the shore road. No ships, no shields: <b>six of them, walking very slowly</b>, and one is being half carried. They are coming to the breach.": [
+  "city4.ts"
+ ],
+ "{0} — from across the sea": [
+  "city4.ts"
+ ],
+ "{0} stays on his feet, barely. \"We had a city. It had a king, and a wall higher than yours, and forty men who could write. <b>It burned in one night.</b> {1} carried the lists out. There is nobody left who can read them.\" Behind him a child is asleep sitting up.{2}": [
+  "city4.ts"
+ ],
+ " He looks at the way the others look at you, and goes down on one knee.": [
+  "city4.ts"
+ ],
+ "\"Then come in,\" you say, and nobody moves, because they did not expect it. Then {0} starts to cry. <b>Six more mouths, and six more pairs of hands.</b> Behind you somebody mutters about the grain.": [
+  "city4.ts"
+ ],
+ "Give them grain for the road <small>({0} grain from the store)</small>": [
+  "city4.ts"
+ ],
+ "needs {0} grain in the store": [
+  "city4.ts"
+ ],
+ "You have the jars brought out. {0} weighs one in his arms, and nods. \"There is a river in the north, they say.\" <b>They go on along the shore, a little faster than they came.</b>": [
+  "city4.ts"
+ ],
+ "Turn them away": [
+  "city4.ts"
+ ],
+ "Nobody argues. That is the worst of it. They get up one at a time and go back the way they came. {0} watches them until they are out of sight, and does not speak to you for the rest of the day.{1}": [
+  "city4.ts"
+ ],
+ "Give me a moment": [
+  "city4.ts",
+  "epoch5.ts"
+ ],
+ "{0} kneels, and lays a spear across your feet. \"We have seen you fight. Every one of us has sworn it. <b>Stand in front of us when they come, and tell us where to die.</b>\"": [
+  "city4.ts"
+ ],
+ "{0} has been sent by the others, and is trying to stand up straight. \"Somebody has to shout, when it starts. Somebody we'd listen to. <b>We talked about it. We want it to be you.</b> You don't have to say where you learned it.\"": [
+  "city4.ts"
+ ],
+ "The shout goes along the wall from one to the next. They will fight harder for you than for their own children. <b>And if you fall, or leave, they will not know how to go on.</b> Orders in the fight: <b>1</b> hold, <b>2</b> advance, <b>3</b> fall back, <b>4</b> form on me.": [
+  "city4.ts"
+ ],
+ "\"What do we call you?\" You give the first name you think of. {0} repeats it, to be sure of it. <b>You have an army, and a name that isn't yours.</b> Orders in the fight: <b>1</b> hold, <b>2</b> advance, <b>3</b> fall back, <b>4</b> form on me.": [
+  "city4.ts"
+ ],
+ "\"The line is yours. I'll stand in it.\" {0} thinks about that for a while. \"Then I suppose I'd better learn to shout.\"": [
+  "city4.ts"
+ ],
+ "The rain comes back the next spring, as if nothing had happened.": [
+  "city4.ts"
+ ],
+ "The baked tablets go back on their shelves. Other cities have to begin their memory again from nothing.": [
+  "city4.ts"
+ ],
+ "Nobody looks in the ashes. In three generations, nobody here can read at all.": [
+  "city4.ts"
+ ],
+ "Across the sea, whole kingdoms forget how to write. Here, a few still remember.": [
+  "city4.ts"
+ ],
+ "There is bog iron in every valley, so there is an iron blade in every house. No king can stop it at a harbour.": [
+  "city4.ts"
+ ],
+ "Without tin there is no bronze, and nobody learned anything else. For two centuries they farm with stone.": [
+  "city4.ts"
+ ],
+ "Twenty-two signs. A child can learn them in a season, and children do.": [
+  "city4.ts"
+ ],
+ "The families of those who stood in the breach still sit on the same bench. In time, everyone wants a seat on it.": [
+  "city4.ts"
+ ],
+ "They tell the story of the raid so often that in the end the line holds.": [
+  "city4.ts"
+ ],
+ "Every generation builds the wall a little higher, and the next city along builds its own a little higher than that.": [
+  "city4.ts"
+ ],
+ "You are a ferryman, a potter, a man who fixes nets. Once you hear a song about the raid, and you are not in it.": [
+  "city4.ts"
+ ],
+ "They swear their oaths by you now, in court, in the market, and in bed.": [
+  "city4.ts"
+ ],
+ "Ships again. This time they come to trade.": [
+  "city4.ts"
+ ],
+ "A sail, now and then. Most of them go past.": [
+  "city4.ts"
+ ],
+ "And on the far side of the bay, another city, with its own wall. It is looking at this one.": [
+  "city4.ts"
+ ],
+ "Burned, and left in the ash": [
+  "city4.ts"
+ ],
+ "Burned with the house: all {0} baked hard by it": [
+  "city4.ts"
+ ],
+ "Pulled out of the fire, and baked": [
+  "city4.ts"
+ ],
+ "Half washed away putting out the fire: {0} left": [
+  "city4.ts"
+ ],
+ "{0}, baked on purpose": [
+  "city4.ts"
+ ],
+ "{0}, still soft clay": [
+  "city4.ts"
+ ],
+ "The records": [
+  "city4.ts"
+ ],
+ "The refugees": [
+  "city4.ts"
+ ],
+ "Never came": [
+  "city4.ts"
+ ],
+ "Still waiting at the breach": [
+  "city4.ts"
+ ],
+ "Taken in": [
+  "city4.ts"
+ ],
+ "Fed and sent on": [
+  "city4.ts"
+ ],
+ "Turned away": [
+  "city4.ts"
+ ],
+ "A well against the drought": [
+  "city4.ts"
+ ],
+ "People who can read the new letters": [
+  "city4.ts"
+ ],
+ ", their war god": [
+  "city4.ts"
+ ],
+ ", a captain under a borrowed name": [
+  "city4.ts"
+ ],
+ "HALO NOODLES": [
+  "citykit.ts"
+ ],
+ "MERIDIAN BANK": [
+  "citykit.ts"
+ ],
+ "ORBIT LINE  ↓": [
+  "citykit.ts"
+ ],
+ "TIDE & SONS": [
+  "citykit.ts"
+ ],
+ "KESTREL HOTEL": [
+  "citykit.ts"
+ ],
+ "missing city part ": [
+  "citykit.ts"
+ ],
+ "The ropes come in over the side. The one at the steering oar says a word to the sea, and drops a pinch of meal in it. Ahead there is <b>fog on the water</b>, and nobody seems to mind.": [
+  "crossing.ts"
+ ],
+ "Go aboard": [
+  "crossing.ts"
+ ],
+ "Step ashore": [
+  "crossing.ts"
+ ],
+ "BREACH  SECTOR 4": [
+  "cutscene.ts"
+ ],
+ "GATE  CHARGING": [
+  "cutscene.ts"
+ ],
+ "Humanity is losing.": [
+  "cutscene.ts"
+ ],
+ "The war against the machines has raged for decades.": [
+  "cutscene.ts"
+ ],
+ "Street by street, we are losing.": [
+  "cutscene.ts"
+ ],
+ "We fight back on the ground and in the air.": [
+  "cutscene.ts"
+ ],
+ "But their intelligence grows faster than ours ever could.": [
+  "cutscene.ts"
+ ],
+ "Every city still standing is a fortress.": [
+  "cutscene.ts"
+ ],
+ "And the fortresses are falling.": [
+  "cutscene.ts"
+ ],
+ "One chance remains: send a single person back to the dawn of humanity, armed with the whole of history.": [
+  "cutscene.ts"
+ ],
+ "Raise humanity faster. Prevent its disasters. Be ready when <b>2879</b> comes.": [
+  "cutscene.ts"
+ ],
+ "You are that person.": [
+  "cutscene.ts"
+ ],
+ "{0} CE": [
+  "cutscene.ts"
+ ],
+ "{0} BCE": [
+  "cutscene.ts",
+  "game.ts",
+  "journey.ts",
+  "main.ts"
+ ],
+ "<div class=\"cs-bars\"></div><div class=\"cs-card\"></div><div class=\"cs-white\"></div><p class=\"cs-line\"></p>\n    <button class=\"cs-skip\">Skip <kbd>Esc</kbd></button><div class=\"cs-hint\"><kbd>Space</kbd> next</div>": [
+  "cutscene.ts"
+ ],
+ "<b>A scream, down the slope.</b> A black wolf has someone cornered.{0}": [
+  "days.ts"
+ ],
+ " <b>Click</b> strike, <b>hold</b> heavy blow, <b>Space</b> spring aside.": [
+  "days.ts"
+ ],
+ "Two of them come running up the slope, shouting. The black wolf slinks off into the trees. They help <b>{0}</b> home. They saw you.": [
+  "days.ts"
+ ],
+ "Go with them": [
+  "days.ts"
+ ],
+ "\"The black one. It comes when it is dark. It takes us from the cave, one, and one, and one.\" They look at the sun, and pull at your arm. \"Come. Before dark.\"": [
+  "days.ts"
+ ],
+ "{0} is shaking{1}. They look at the trees, then at you, then at your hands. \"You hit it. Nobody hits it.\"{2}": [
+  "days.ts"
+ ],
+ ", and holding an arm that is red to the elbow": [
+  "days.ts"
+ ],
+ " Their fingers reach for the sleeve of your coat and stop just short. \"What are you?\"": [
+  "days.ts"
+ ],
+ " \"You are not from the cave. Who are you?\"": [
+  "days.ts"
+ ],
+ "Crouch down and show your empty hands <small>(they will see a stranger who helped)</small>": [
+  "days.ts"
+ ],
+ "{0} touches your palm with one finger, and lets out a breath. {1} <b>(+18 Trust)</b>": [
+  "days.ts"
+ ],
+ "Let the link on your wrist flare with light <small>(they will see something more)</small>": [
+  "days.ts",
+  "game.ts"
+ ],
+ "Cyan light spills from your wrist, and {0} drops to their knees. Then, very carefully, they take hold of your sleeve. {1} <b>(Awe +22)</b>": [
+  "days.ts"
+ ],
+ "<b>{0}</b> tells it to the others with both hands: the wolf, the stick, you. One after another, they turn and look at you. <b>Dark is coming, and all they have is a ring of cold stones.</b>": [
+  "days.ts"
+ ],
+ "<b>The black wolf has {0}.</b> It is dragging them out of the cave by the arm. <b>Hit it.</b>": [
+  "days.ts"
+ ],
+ "<b>A scream from the cave.</b> The black wolf is dragging someone out into the dark.": [
+  "days.ts"
+ ],
+ "It lets go. <b>{0}</b> crawls back toward the cave, and faces look out of the dark at you. <b>(+12 Trust)</b> It will come again. The only thing it has never walked into is a fire.": [
+  "days.ts"
+ ],
+ "They come out together, screaming, waving sticks, and the wolf lets go. <b>{0}</b> is alive. Tonight. <i>It has never walked into a fire.</i>": [
+  "days.ts"
+ ],
+ "<b>{0} is down.</b>": [
+  "days.ts"
+ ],
+ "<b>{0}</b> has dragged themselves to the ring of stones and sits there shaking, as if it might be warm. It isn't. The bite will close. The cold is what kills them.": [
+  "days.ts"
+ ],
+ "<b>{0}</b> holds both hands out to the fire, and little by little the shaking stops. <b>(+6 Trust)</b>": [
+  "days.ts"
+ ],
+ "<b>The black wolf walks to the edge of the light, and stops.</b> It looks at the fire. It looks at them. Nobody breathes.": [
+  "days.ts"
+ ],
+ "{0} The wolf turns round, and goes. Then somebody laughs. You don't think any of them has ever laughed at night before.": [
+  "days.ts"
+ ],
+ "<b>{0}</b> walks to the edge of the light and throws a stick at it.": [
+  "days.ts"
+ ],
+ "Somebody shouts at it.": [
+  "days.ts"
+ ],
+ "The sky goes dark, and it begins to <b>rain</b>. The fire hisses: it will need feeding faster today.": [
+  "days.ts"
+ ],
+ "The sky goes dark, and it begins to <b>rain</b>. They crowd under {0} and watch it come down.": [
+  "days.ts"
+ ],
+ "the lip of the cave": [
+  "days.ts"
+ ],
+ "the eaves of the {0}": [
+  "days.ts"
+ ],
+ "<b>Mist</b> lies on the land as high as the treetops this morning. You can hear further than you can see, and so can everything else.": [
+  "days.ts"
+ ],
+ "It swings round and lifts its head. <b>Back away.</b>": [
+  "days.ts"
+ ],
+ "A mammoth threw you aside": [
+  "days.ts"
+ ],
+ "The ground hums under your feet. <b>Mammoths</b>, coming through the gap from the grassland on their way to the lake. {0}": [
+  "days.ts"
+ ],
+ "{0} runs to see, and the others after them.": [
+  "days.ts"
+ ],
+ "The mammoths are going through to the lake again.": [
+  "days.ts"
+ ],
+ " <small>({0} is bitten and freezing, and the black wolf will be back at dark)</small>": [
+  "days.ts"
+ ],
+ " <small>(the black wolf comes back at dark)</small>": [
+  "days.ts"
+ ],
+ "The record of this time was torn when it was read back ({0}).": [
+  "doctor.ts"
+ ],
+ "The torn edges are already stitched. Nothing is missing that matters.": [
+  "doctor.ts"
+ ],
+ "Some of what you carry, and some of what the town remembers, has stopped being a number at all.": [
+  "doctor.ts"
+ ],
+ "What you carry is counted again, and counts true.": [
+  "doctor.ts"
+ ],
+ "You are standing somewhere that is not anywhere.": [
+  "doctor.ts"
+ ],
+ "You are by the fire again. The ground under you is real.": [
+  "doctor.ts"
+ ],
+ "{0} {1} slipped out of the world.": [
+  "doctor.ts"
+ ],
+ "{0} {1} back at the hearth, and do not remember leaving.": [
+  "doctor.ts"
+ ],
+ "Everyone here is bound to work they cannot leave, and nobody is free to become a {0}. Time cannot go on from here.": [
+  "doctor.ts"
+ ],
+ "There is nobody to give it to.": [
+  "doctor.ts"
+ ],
+ "It touches {0}'s brow, and {1} blinks as if waking. {2}": [
+  "doctor.ts"
+ ],
+ "Face the presence": [
+  "doctor.ts"
+ ],
+ "The air beside you goes still and bright, and every sound in the valley stops at once. <b>Something here has come undone, and something has come to mend it.</b> Walk up to the light.": [
+  "doctor.ts"
+ ],
+ "The presence": [
+  "doctor.ts"
+ ],
+ "It looks at you for a long time. <i>\"It has come right on its own.\"</i> The light thins, and it is gone.": [
+  "doctor.ts"
+ ],
+ "It has no face you can hold on to. It is older than the valley, and it is not from your century or any other. ": [
+  "doctor.ts"
+ ],
+ "When it speaks it is in your own voice, from just behind your eyes.<br><br>": [
+  "doctor.ts"
+ ],
+ "<i>\"This thread has knotted. I can untie it.\"</i><br><br>": [
+  "doctor.ts"
+ ],
+ "Let it mend everything": [
+  "doctor.ts"
+ ],
+ "Let it mend this": [
+  "doctor.ts"
+ ],
+ "Only: {0}": [
+  "doctor.ts"
+ ],
+ "Not yet <small>(it will wait)</small>": [
+  "doctor.ts"
+ ],
+ "<i>\"There is more. I will wait.\"</i>": [
+  "doctor.ts"
+ ],
+ "The light folds in on itself and is gone. The valley is as it was, except that it can go on now.": [
+  "doctor.ts"
+ ],
+ "\"They are at the wall!\"": [
+  "epoch4.ts"
+ ],
+ "\"Stay with us. Don't go anywhere.\"": [
+  "epoch4.ts"
+ ],
+ "\"My arm still shakes. But I didn't step back.\"": [
+  "epoch4.ts"
+ ],
+ "\"Their shields were good. Ours were closer together.\"": [
+  "epoch4.ts"
+ ],
+ "{0} is working a dent out of the rim of their shield.": [
+  "epoch4.ts"
+ ],
+ "\"Shield on the left. Cover the one beside you. I say it in my sleep.\"": [
+  "epoch4.ts"
+ ],
+ "\"I was never in a fight before. Will it be like the practice?\"": [
+  "epoch4.ts"
+ ],
+ "\"I watch the water every night. Nothing yet.\"": [
+  "epoch4.ts"
+ ],
+ "\"Tin comes from the end of the world. This comes from a ditch. A ditch!\"": [
+  "epoch4.ts"
+ ],
+ "\"It never melts. You beat the dirt out of it until only iron is left.\"": [
+  "epoch4.ts"
+ ],
+ "{0} holds a grey blade up to the light and grins.": [
+  "epoch4.ts"
+ ],
+ "\"Water! Bring the jars! What are you standing there for?\"": [
+  "epoch4.ts"
+ ],
+ "\"My grandfather's fields are written down in there. Everyone's are.\"": [
+  "epoch4.ts"
+ ],
+ "\"The bread is different here. I am not complaining.\"": [
+  "epoch4.ts"
+ ],
+ "\"I keep waking up and listening for it. Then I hear your dogs instead.\"": [
+  "epoch4.ts"
+ ],
+ "\"Where I come from this would be called a village.\" A pause. \"It is standing, though.\"": [
+  "epoch4.ts"
+ ],
+ "\"Twenty-two. I spent twelve years learning six hundred.\"": [
+  "epoch4.ts"
+ ],
+ "\"The baker wrote me a note. <i>The baker.</i> It says I owe her for nine loaves.\"": [
+  "epoch4.ts"
+ ],
+ "\"Stone. All of it, stone. I dropped one to see. It broke my toe.\"": [
+  "epoch4.ts"
+ ],
+ "\"Forty buckets a morning, and the barley stands up straight. Let it not rain.\"": [
+  "epoch4.ts"
+ ],
+ "\"They eat like people who are not sure about tomorrow. So do we, I suppose.\"": [
+  "epoch4.ts"
+ ],
+ "\"Six more, in a drought. I hope you can count.\"": [
+  "epoch4.ts"
+ ],
+ "\"One of them was the size of my youngest.\"": [
+  "epoch4.ts"
+ ],
+ "\"I heard them shouting in a language I didn't know. I have never been so afraid.\"": [
+  "epoch4.ts"
+ ],
+ "\"They looked hungry. Did you see? They were as hungry as we are.\"": [
+  "epoch4.ts"
+ ],
+ "{0} is carrying bricks toward the gap in the wall.": [
+  "epoch4.ts"
+ ],
+ "\"No tin since the spring. Copper alone is too soft. I can't make a blade that holds.\"": [
+  "epoch4.ts"
+ ],
+ "\"The tin ships stopped. Nobody knows why. Maybe there is nobody left to send them.\"": [
+  "epoch4.ts"
+ ],
+ "\"Third year without proper rain. The outer fields are dust.\"": [
+  "epoch4.ts"
+ ],
+ "\"I sow, and the wind takes it.\"": [
+  "epoch4.ts"
+ ],
+ "\"The king across the water wrote to ask us for grain. I answered. No ship has come to collect the letter.\"": [
+  "epoch4.ts"
+ ],
+ "\"A trader told me the palace at the coast is ash. They kept tablets there too.\"": [
+  "epoch4.ts"
+ ],
+ "\"The earth shook and the wall opened like a loaf. I need a season to close it. Have we got a season?\"": [
+  "epoch4.ts"
+ ],
+ "\"There is mud, there is straw, there is no water to mix them.\"": [
+  "epoch4.ts"
+ ],
+ "\"At night there are fires along the coast. More every night.\"": [
+  "epoch4.ts"
+ ],
+ "\"The wall came down on the sea side when the ground shook. Anyone could walk in.\"": [
+  "epoch4.ts"
+ ],
+ "\"My cousin's town stopped answering messages.\"": [
+  "epoch4.ts"
+ ],
+ "{0} keeps glancing toward the gap in the wall.": [
+  "epoch4.ts"
+ ],
+ "{0} touches your sleeve. \"You gave us fire and grain. Give us a wall that stands.\"": [
+  "epoch4.ts"
+ ],
+ "\"You walked here? From outside? And nobody robbed you?\"": [
+  "epoch4.ts"
+ ],
+ "\"There is red muck in the marsh by the shore. It stains everything. Useless stuff.\"": [
+  "epoch4.ts"
+ ],
+ "Walk in through the broken wall and speak with someone": [
+  "epoch4.ts"
+ ],
+ "Walk in through the broken wall and let them see you": [
+  "epoch4.ts"
+ ],
+ "The tin has stopped, so there is no more bronze. Build a bloomery on the stone ring by the kiln: 2 clay (rocks, {0}) + 2 sticks ({1}/2, {2}/2)": [
+  "epoch4.ts"
+ ],
+ "Dig the rust-red bog ore out of the marsh by the shore, SW through the breach ({0}/2)": [
+  "epoch4.ts"
+ ],
+ "Smelt it in the bloomery: 2 bog ore + 2 sticks ({0}/2, {1}/2)": [
+  "epoch4.ts"
+ ],
+ "Teach someone to make iron ({0}2 more bog ore + 2 sticks)": [
+  "epoch4.ts"
+ ],
+ "Have the ironsmith beat your bloom into a sword at the bloomery": [
+  "epoch4.ts"
+ ],
+ "Drill {0} people in the shield wall ({1}2 sticks each) ({2}/{3})": [
+  "epoch4.ts"
+ ],
+ "Hold the breach! Raiders left: {0}{1}": [
+  "epoch4.ts"
+ ],
+ ". Orders: 1 hold · 2 advance · 3 fall back · 4 form on me (now: {0})": [
+  "epoch4.ts"
+ ],
+ "Keep watch at the breach. They will come after dark": [
+  "epoch4.ts"
+ ],
+ "The house of tablets is burning: put it out, or let it burn": [
+  "epoch4.ts"
+ ],
+ "Rake through the ashes of the house of tablets": [
+  "epoch4.ts"
+ ],
+ "The house of tablets is full of soft clay: bake it hard (3 sticks) ({0}/3)": [
+  "epoch4.ts"
+ ],
+ "Call the town to the hearth and count who is left": [
+  "epoch4.ts",
+  "game.ts"
+ ],
+ "There are people sitting on the ground outside the breach. Go and speak to them": [
+  "epoch4.ts"
+ ],
+ "Line the well before it falls in: 3 sticks + 2 clay ({0}/3, {1}/2)": [
+  "epoch4.ts"
+ ],
+ "Dig a deep well where the ground is still green, by the hearth (digging stick)": [
+  "epoch4.ts"
+ ],
+ "Let the letters spread ({0}/5 can read)": [
+  "epoch4.ts"
+ ],
+ "Teach the scribe a script of twenty-two signs ({0}1 clay)": [
+  "epoch4.ts"
+ ],
+ "Keep a standing guard ({0}/4 soldiers)": [
+  "epoch4.ts"
+ ],
+ "Iron spearheads for the guard, forged at the bloomery ({0}/4)": [
+  "epoch4.ts"
+ ],
+ "Grain against the drought ({0}/20)": [
+  "epoch4.ts"
+ ],
+ "Keep the city fed ({0}/70)": [
+  "epoch4.ts"
+ ],
+ "form on me": [
+  "epoch4.ts"
+ ],
+ "Build a bloomery: a tall clay shaft to cook iron out of mud": [
+  "epoch4.ts"
+ ],
+ "needs 2 clay + 2 sticks ({0}/2, {1}/2)": [
+  "epoch4.ts"
+ ],
+ "You coil the clay up chest-high around a frame of withies and leave an arch at the foot for the air. <b>It is far too small to melt anything. It does not have to.</b>": [
+  "epoch4.ts"
+ ],
+ "{0} walks all the way round it, and then all the way round again. \"What can you possibly melt in <i>that</i>?\" Nothing, you say. Iron never melts. {1} looks at you the way people look at someone who has been in the sun too long.": [
+  "epoch4.ts"
+ ],
+ "Take your place in the breach and keep watch until dark": [
+  "epoch4.ts"
+ ],
+ "Beat a bloom into an iron spearhead for the guard": [
+  "epoch4.ts"
+ ],
+ "Beat your bloom into a sword, with {0}": [
+  "epoch4.ts"
+ ],
+ "The slag flies off in sparks, and what is left takes an edge. <b>Iron spearheads: {0}.</b> The guard's thrusts bite deeper.": [
+  "epoch4.ts"
+ ],
+ "Smelt another bloom of iron": [
+  "epoch4.ts"
+ ],
+ "Pack the bloomery with bog ore and charcoal, and work the bellows": [
+  "epoch4.ts"
+ ],
+ "needs 2 bog ore (marsh by the shore, SW) + 2 sticks ({0}/2, {1}/2)": [
+  "epoch4.ts"
+ ],
+ "You break the arch open and drag out a spongy, glowing lump, half slag. It looks like a mistake. <b>It is iron</b>, and nobody had to sail to the end of the world for it. Now someone else has to learn this.": [
+  "epoch4.ts"
+ ],
+ "<b>+1 iron bloom</b>": [
+  "epoch4.ts"
+ ],
+ "Night falls. Far off, across the water, <b>there are fires along the coast.</b>": [
+  "epoch4.ts"
+ ],
+ "Night falls. The fires on the coast are <b>closer than last night.</b>": [
+  "epoch4.ts"
+ ],
+ "<b>Ships off the shore!</b> Black hulls with birds' heads, rowing without a sound. The shout goes along the wall, and doors slam all over the city. <b>Hold the breach.</b> <b>Click</b> to strike, or hold for a heavy blow no shield stops. Raise your own with <b>R</b> or the right mouse button, spring aside with <b>Space</b>, and stay close to the line: they hold their nerve while you are there.": [
+  "epoch4.ts"
+ ],
+ " <b>They are waiting for your word: 1 hold, 2 advance, 3 fall back, 4 form on me.</b>": [
+  "epoch4.ts"
+ ],
+ "A horn, thin and far back. They look round for each other, and there are not enough of them. <b>They are running!</b>": [
+  "epoch4.ts"
+ ],
+ "One of them shouts, and the rest turn. <b>They are running for the ships!</b>": [
+  "epoch4.ts"
+ ],
+ "<b>The line is broken.</b> There is nobody out here but you. <b>Get back through the gate</b>, or stand alone.": [
+  "epoch4.ts"
+ ],
+ "<b>The line is broken.</b> There is nobody in the breach but you.": [
+  "epoch4.ts"
+ ],
+ "The first keel grinds onto the beach. Feathered helmets come over the side, running.": [
+  "epoch4.ts"
+ ],
+ "One of them has run straight past the fighting with a torch. He is not looking for grain. <b>He is making for the house of tablets.</b>": [
+  "epoch4.ts"
+ ],
+ "A raider kicks in the storehouse door and comes out with a jar of grain (−{0}). <b>Catch them before the ships!</b>": [
+  "epoch4.ts"
+ ],
+ "A raider kicks in the storehouse door, finds it empty, and curses.": [
+  "epoch4.ts"
+ ],
+ "A soldier cut you down among the burnt barley": [
+  "epoch4.ts"
+ ],
+ "A raider from the sea cut you down in the breach": [
+  "epoch4.ts"
+ ],
+ "<b>{0} is down!</b>": [
+  "epoch4.ts",
+  "foes.ts"
+ ],
+ "<b>{0} looks round for you, finds nobody, and runs.</b> The vision taught them how to fight. It never taught them to stand alone.": [
+  "epoch4.ts"
+ ],
+ "<b>{0}'s nerve breaks</b>, and they run for the houses.": [
+  "epoch4.ts"
+ ],
+ "\"<b>Hold here!</b>\" The shields close up.": [
+  "epoch4.ts"
+ ],
+ "\"<b>Forward!</b>\" The line walks out over the stubble, in step.": [
+  "epoch4.ts"
+ ],
+ "\"<b>Back to the gate!</b>\"": [
+  "epoch4.ts"
+ ],
+ "\"<b>To me!</b>\"": [
+  "epoch4.ts"
+ ],
+ "\"<b>Hold the gap!</b>\" The shields close across it.": [
+  "epoch4.ts"
+ ],
+ "\"<b>Forward!</b>\" The line walks out over the rubble, in step.": [
+  "epoch4.ts"
+ ],
+ "\"<b>Back! Back to the storehouse!</b>\"": [
+  "epoch4.ts"
+ ],
+ "The torch rolls out of his hand and gutters on the stones. <b>The house of tablets is safe.</b>": [
+  "epoch4.ts"
+ ],
+ "The raider drops, and the jar rolls free. <b>(+{0} grain back)</b>": [
+  "epoch4.ts"
+ ],
+ " {0} on the ground, hurt but breathing.": [
+  "epoch4.ts"
+ ],
+ "One of them is": [
+  "epoch4.ts"
+ ],
+ "{0} of them are": [
+  "epoch4.ts"
+ ],
+ " <b>And something behind you is on fire.</b>": [
+  "epoch4.ts"
+ ],
+ " Call everyone to the hearth.": [
+  "epoch4.ts"
+ ],
+ "The oars dip, and the ships slide back into the dark. The line did not hold, but the town is still here.{0}{1}{2}": [
+  "epoch4.ts"
+ ],
+ " <b>{0} grain is gone.</b>": [
+  "epoch4.ts"
+ ],
+ "The oars dip, and the ships slide back into the dark. <b>The line held.</b> {0} {1} still standing in the breach.{2}{3}{4}": [
+  "epoch4.ts"
+ ],
+ " {0} grain is gone.": [
+  "epoch4.ts"
+ ],
+ "The names go round the fire, and everyone answers to theirs. {0} eat{1} with the rest, and nobody says a word about the line. <b>Across the sea, whole cities had walls and kings and did not live through this. This one did.</b>": [
+  "epoch4.ts"
+ ],
+ "The names go round the fire, and everyone answers to theirs. {0} cannot get through a mouthful without someone asking to hold the shield. <b>Across the sea, whole cities are ash tonight. This one learned to stand in a line.</b>{1}": [
+  "epoch4.ts"
+ ],
+ " They thank you for it, and not each other.": [
+  "epoch4.ts"
+ ],
+ "\"I keep counting the people in the street. Not for any reason.\"": [
+  "epoch5.ts"
+ ],
+ "\"My neighbour's door is open again. I had forgotten what colour it is inside.\"": [
+  "epoch5.ts"
+ ],
+ "{0} is sitting in the sun with both hands open on their knees.": [
+  "epoch5.ts"
+ ],
+ "\"It is very quiet, for so many people.\"": [
+  "epoch5.ts"
+ ],
+ "\"They say you let it go when you had made your point. I said I didn't think it was like that.\"": [
+  "epoch5.ts"
+ ],
+ "\"You never got it. Not once.\" They look at you a moment longer. \"Well. I am glad.\"": [
+  "epoch5.ts"
+ ],
+ "\"Don't stand so close. I am sorry. Don't, though.\"": [
+  "epoch5.ts"
+ ],
+ "\"I boil it. I don't know what I am boiling, but I boil it.\"": [
+  "epoch5.ts"
+ ],
+ "\"They were laughing when they went out of the gate. I keep thinking of that.\"": [
+  "epoch5.ts"
+ ],
+ "\"No smoke this morning. I went up on the wall twice to make sure.\"": [
+  "epoch5.ts"
+ ],
+ "\"My sister is up at the ward. They let me talk to her from the wall.\"": [
+  "epoch5.ts"
+ ],
+ "\"It was clean here, before all those people came in. I am only saying what everyone is saying.\"": [
+  "epoch5.ts"
+ ],
+ "\"We could go out there. We have been told not to.\"": [
+  "epoch5.ts"
+ ],
+ "\"They burn a field, and look up at the wall to see if we are watching. We are.\"": [
+  "epoch5.ts"
+ ],
+ "\"My shield cost my father two oxen. So far it has kept the sun off me.\"": [
+  "epoch5.ts"
+ ],
+ "\"That smoke, the third one along. That is my barley.\"": [
+  "epoch5.ts"
+ ],
+ "\"The olives will come back. They always do. It takes a man's whole life, but they do.\"": [
+  "epoch5.ts"
+ ],
+ "\"Eleven of us in one room, and the goat. The goat has the best of it.\"": [
+  "epoch5.ts"
+ ],
+ "\"I have written the speech down as well as I could hear it from the back. It was a very good speech.\"": [
+  "epoch5.ts"
+ ],
+ "\"Somebody is going to write all of this down one day. I would like it to be somebody careful.\"": [
+  "epoch5.ts"
+ ],
+ "\"They want to know how many people fit between here and the harbour. Nobody asked what they will drink.\"": [
+  "epoch5.ts"
+ ],
+ "\"Tent, shed, tent, tomb with somebody living in it. That is a street now.\"": [
+  "epoch5.ts"
+ ],
+ "\"The grain comes by sea now. All of it. If the ships stop, so do I.\"": [
+  "epoch5.ts"
+ ],
+ "\"Twice the mouths, and one oven.\"": [
+  "epoch5.ts"
+ ],
+ "\"The whole country is inside the walls. You cannot put a foot down.\"": [
+  "epoch5.ts"
+ ],
+ "\"They come every summer and burn it, and every autumn they go home. We only have to wait.\"": [
+  "epoch5.ts"
+ ],
+ "\"The ships still come. As long as the ships come, we eat.\"": [
+  "epoch5.ts"
+ ],
+ "{0} shades their eyes and looks at the smoke on the plain.": [
+  "epoch5.ts"
+ ],
+ "{0} lowers their voice. \"Some say you are a god. Kallias says there is no way to test it. Is there?\"": [
+  "epoch5.ts"
+ ],
+ "\"You came on that ship? And they let you walk straight in?\"": [
+  "epoch5.ts"
+ ],
+ "\"You came in from <i>out there</i>? Through them?\"": [
+  "epoch5.ts"
+ ],
+ "\"Another one. Well, find a wall and lean on it. That is what the rest of us did.\"": [
+  "epoch5.ts"
+ ],
+ "Go in through the {0} gate and speak with someone": [
+  "epoch5.ts"
+ ],
+ "Go in through the {0} gate and let them see you": [
+  "epoch5.ts"
+ ],
+ "Go across the city to the country gate, and see what is burning": [
+  "epoch5.ts"
+ ],
+ "A ship has come in from the south. Go down to the quay, through the harbour gate": [
+  "epoch5.ts"
+ ],
+ "Teach someone to be a Physician{0}": [
+  "epoch5.ts"
+ ],
+ "from the western rocks and under the trees": [
+  "epoch5.ts"
+ ],
+ "Build a fever ward on the open ground in the north-east{0}": [
+  "epoch5.ts"
+ ],
+ " <small>· sticks {0}/{1}, dry grass for beds {2}/{3}</small>": [
+  "epoch5.ts"
+ ],
+ "Bring the sick to it ({0}/{1})": [
+  "epoch5.ts"
+ ],
+ "Close the fouled well": [
+  "epoch5.ts"
+ ],
+ "Find out which well is making people sick: ask the sick where they drink, or look down all three": [
+  "epoch5.ts"
+ ],
+ "Line and cover the cistern at the fountain house{0}": [
+  "epoch5.ts"
+ ],
+ " <small>· clay {0}/2, sticks {1}/3</small>": [
+  "epoch5.ts"
+ ],
+ "They are looking for somebody to blame. Go up to the voting hill in the west, by daylight, and speak{0}": [
+  "epoch5.ts"
+ ],
+ " <small>· it would help to have asked the sick where they drink</small>": [
+  "epoch5.ts"
+ ],
+ "They voted against you. They will hear you again tomorrow": [
+  "epoch5.ts"
+ ],
+ "The guard wants to know what the city does about the men outside. Go to the country gate": [
+  "epoch5.ts"
+ ],
+ "Break them, on the burnt fields! Still standing: {0}": [
+  "epoch5.ts"
+ ],
+ "Go out with the guard at first light: they are waiting at the country gate": [
+  "epoch5.ts"
+ ],
+ "Nurse them until it burns itself out{0}": [
+  "epoch5.ts"
+ ],
+ "{0} still down with it": [
+  "epoch5.ts"
+ ],
+ "nobody new today": [
+  "epoch5.ts"
+ ],
+ "Call everyone to the fire, and say the names": [
+  "epoch5.ts",
+  "game.ts"
+ ],
+ "Two physicians ({0}/2)": [
+  "epoch5.ts"
+ ],
+ "A school: teach someone to be a Teacher": [
+  "epoch5.ts"
+ ],
+ "Grain for a city under siege ({0}/20)": [
+  "epoch5.ts"
+ ],
+ "the old well": [
+  "epoch5.ts"
+ ],
+ "the fountain house": [
+  "epoch5.ts"
+ ],
+ "the well by the harbour gate": [
+  "epoch5.ts"
+ ],
+ "Out past the gate the whole plain is smoking. An army is going from farm to farm, not hurrying. Everybody who lived there is <b>coming in here</b>, with what they could carry, and nobody has asked where they will sleep.": [
+  "epoch5.ts"
+ ],
+ "{0} does not come up to the stone, only turns round where they are. \"There was no fever here. Then we opened the gate, and they came in with their goats and their tents, and <b>now there is fever.</b> I am not a cruel person. Put them back outside, and shut it.\"": [
+  "epoch5.ts"
+ ],
+ "Tell them what the sick said when you asked where they drink": [
+  "epoch5.ts"
+ ],
+ "you never asked them": [
+  "epoch5.ts"
+ ],
+ "\"I asked them where they drink. Not where they come from. <b>They all said the same well.</b>\" Heads turn, one after another, toward the harbour side. The farm people at the back have stopped looking at the ground.": [
+  "epoch5.ts"
+ ],
+ "Tell them about the man on the quay": [
+  "epoch5.ts"
+ ],
+ "\"It came off a ship. I held his head.\" Somebody who was on the quay that morning says, \"That is true. I was there. I ran.\"": [
+  "epoch5.ts"
+ ],
+ "Ask who will bring in their barley, with the farmers dead": [
+  "epoch5.ts"
+ ],
+ "A few of them laugh, not kindly. \"What barley?\" says somebody. All of you look at the smoke.": [
+  "epoch5.ts"
+ ],
+ "{0} has been waiting for this. \"It is not the farmers, and it is not the water. It is <b>us</b>. When did the temple last have an ox? We were proud, and we were rich, and we were told. We should be up there on our knees, all of us, tonight, together.\"": [
+  "epoch5.ts"
+ ],
+ "Ask {0} to stand up": [
+  "epoch5.ts"
+ ],
+ "Point to the ones who had it, and are on their feet": [
+  "epoch5.ts"
+ ],
+ "nobody has got over it yet": [
+  "epoch5.ts"
+ ],
+ "{0}, thin as a rake, not sure where to look. \"I had it. They boiled my water and they kept me out in the wind. I prayed too.\" A pause. \"<b>I don't know which it was. I'd do both.</b>\"": [
+  "epoch5.ts"
+ ],
+ "Two of them get up": [
+  "epoch5.ts"
+ ],
+ "Tell them to pray, and to wash their hands first, as {0} does": [
+  "epoch5.ts"
+ ],
+ "\"Go up and pray. Go a few at a time, and wash before you do.\" {0} was ready for an argument, and has to think. \"There is nothing wrong with washing,\" they say.": [
+  "epoch5.ts"
+ ],
+ "Say that the god is not angry, and that you would know": [
+  "epoch5.ts"
+ ],
+ "Nobody breathes. Then a woman near the front puts her forehead on the ground, and it goes back through the crowd like wind through barley. <b>Nobody up here will ask about the water again. They will ask you.</b>": [
+  "epoch5.ts"
+ ],
+ "Ask what a god would want with a well": [
+  "epoch5.ts"
+ ],
+ "It gets one laugh, from somebody very young. Then it is so quiet that you can hear the flags on the ships. That was the wrong thing to say.": [
+  "epoch5.ts"
+ ],
+ "{0} speaks quietly, and everyone hears it. \"You kneel beside them. You carry them. You have had your hands on every one of them, and I have never once heard you cough. <b>What are you?</b>\"{1}": [
+  "epoch5.ts"
+ ],
+ " It is not quite an accusation. They would like it to be true.": [
+  "epoch5.ts"
+ ],
+ " The people nearest you have moved, a little.": [
+  "epoch5.ts"
+ ],
+ "Tell them you have carried {0} of them, and ask who will carry the next": [
+  "epoch5.ts"
+ ],
+ "you have carried too few to say it": [
+  "epoch5.ts"
+ ],
+ "\"I have carried {0} of them up there. I could use another pair of hands.\" Nobody moves. Then somebody at the back says, \"I'll do it,\" in the voice of a person who already wishes they hadn't. And then somebody else.": [
+  "epoch5.ts"
+ ],
+ "Tell them {0} has not coughed either, and why": [
+  "epoch5.ts"
+ ],
+ "\"Nor has {0}. Boiled water. Clean hands. It isn't a secret, I have been telling anyone who stands still.\" {1} holds up two very red, very clean hands.": [
+  "epoch5.ts"
+ ],
+ "Say: you know what I am": [
+  "epoch5.ts"
+ ],
+ "\"Yes,\" says somebody, very low. <b>It is what they wanted. You can feel the whole hill let go of something, and hand it to you.</b>": [
+  "epoch5.ts"
+ ],
+ "Tell them the truth: you don't know how to explain it": [
+  "epoch5.ts"
+ ],
+ "\"I don't know how to tell you. I would, if I did. I am not doing it to you.\" {0} looks at you for a long time. \"That is the first thing anyone has said up here today that I believe.\"": [
+  "epoch5.ts"
+ ],
+ "Most of the hill is with you.": [
+  "epoch5.ts"
+ ],
+ "It is close to half of them now.": [
+  "epoch5.ts"
+ ],
+ "Perhaps a third of them are with you.": [
+  "epoch5.ts"
+ ],
+ "Very few of them will meet your eye.": [
+  "epoch5.ts"
+ ],
+ "{0}, before the assembly": [
+  "epoch5.ts"
+ ],
+ "Hear the next": [
+  "epoch5.ts"
+ ],
+ "Let them vote": [
+  "epoch5.ts"
+ ],
+ "Not yet": [
+  "epoch5.ts",
+  "game.ts"
+ ],
+ "The hands go up, and somebody counts them, and then counts them again. <b>The farm people stay. The well stays shut. The ward gets firewood, and turns are drawn for carrying.</b> Nobody cheers. They go down the hill talking, which they had stopped doing.": [
+  "epoch5.ts"
+ ],
+ "One of the guard is waiting for you at the bottom. \"That is the inside settled. <b>They want to know about the outside.</b> At the country gate, when you can.\"": [
+  "epoch5.ts"
+ ],
+ "The hands go up, and they are not for you. All of them will go to the temple tonight, together, shoulder to shoulder, and burn grain for the god{0}. <b>More of them will be sick for it.</b> \"Say it again tomorrow,\" somebody tells you on the way down. \"Some of us were listening.\"": [
+  "epoch5.ts"
+ ],
+ " <b>(−{0} grain)</b>": [
+  "epoch5.ts"
+ ],
+ "nobody in the guard is fit to go": [
+  "epoch5.ts"
+ ],
+ "\"At first light, then.\" They look younger than they did a moment ago. <b>Somebody finds you a shield.</b>": [
+  "epoch5.ts"
+ ],
+ "{0}, at the country gate": [
+  "epoch5.ts"
+ ],
+ "From here you can see it: three farms burning, and men sitting in the shade beside them, in no hurry. \"Every morning they come a little closer, and shout,\" {0} says. \"<b>We can stay in and let them.</b> Then whoever is still out there comes in tonight, and we are packed tighter than we are now. <b>Or we go out at first light</b>, while they are still finding their boots. There are {1} of us fit to.\"": [
+  "epoch5.ts"
+ ],
+ "Go out and lead them <small>(they do what you shout)</small>": [
+  "epoch5.ts"
+ ],
+ "they do not know you as a fighter yet: Might {0}/{1}": [
+  "epoch5.ts"
+ ],
+ "Go out, and stand in the line <small>(if it goes badly, some of them will not come back)</small>": [
+  "epoch5.ts"
+ ],
+ "The bar goes across behind the last of them: an old man, his daughters, a boy with a goat kid down his shirt. <b>Nobody will die outside the wall tomorrow.</b> Inside it there is no room left to lie down in without touching somebody.": [
+  "epoch5.ts"
+ ],
+ "First light. The gate shuts behind you, because it has to. Through the smoke, men are getting up and reaching for their shields. <b>Click</b> to strike, hold for a heavy blow, <b>R</b> to raise your shield, <b>Space</b> to spring aside. Stay close to the line: they hold while you are there.{0}": [
+  "epoch5.ts"
+ ],
+ " <b>Orders: 1 hold, 2 advance, 3 back to the gate, 4 form on me.</b>": [
+  "epoch5.ts"
+ ],
+ "They are gone over the rise, and nobody chases them. {0} of them stay here. Behind you the gate opens, and people come out with buckets, for the fires, and then with sickles, for what is left <b>(+{1} grain)</b>.{2} <b>Tonight some of them can sleep outside the wall.</b>": [
+  "epoch5.ts"
+ ],
+ " {0} will need carrying.": [
+  "epoch5.ts"
+ ],
+ " All of yours are on their feet.": [
+  "epoch5.ts"
+ ],
+ "The gate opens as far as it must, and shuts. Outside, they are cheering. {0}They take the carts that were waiting on the road{1}. By noon they have asked for a truce to give back the dead, and it is granted. It is always granted.": [
+  "epoch5.ts"
+ ],
+ "<b>{0} did not come back.</b> ": [
+  "epoch5.ts"
+ ],
+ "A day goes by, and nobody new sits down against a wall. Then another. The pyre by the ward has gone out, and nobody lights it again. <b>People are standing in the street in the sun, with their doors open behind them, not doing anything.</b> It has gone.": [
+  "epoch5.ts"
+ ],
+ "Nobody makes a speech. {0}{1}The bread goes round. Somebody has set out bowls for them, and nobody takes the bowls away.": [
+  "epoch5.ts"
+ ],
+ "{0} {1} whose names not everyone knew, so each is said twice. ": [
+  "epoch5.ts"
+ ],
+ "And then": [
+  "epoch5.ts"
+ ],
+ "There are": [
+  "epoch5.ts"
+ ],
+ "Nobody makes a speech. They go round the fire saying each other's names, and <b>everybody answers.</b> It takes a while for people to believe it. In every other city on this sea, they are still burning the dead.": [
+  "epoch5.ts"
+ ],
+ "There is still time here: a second physician, somebody to teach the young ones, grain in the store. When you are ready, go in and rest, and let the years pass.": [
+  "epoch5.ts"
+ ],
+ "A shout from the wall over the harbour: <b>a sail, from the south.</b> People get up to look. Grain, somebody says. Or news.": [
+  "epoch5.ts"
+ ],
+ "She is alongside. One man comes down onto the quay, takes a few steps, and stops. <b>Then the people who came to meet the ship start walking backwards.</b>": [
+  "epoch5.ts"
+ ],
+ "The sailor died before the tide turned. And now there is somebody sitting against a wall by the harbour gate, and somebody in the next street. <b>It is inside.</b>": [
+  "epoch5.ts"
+ ],
+ "Get up on the stone and speak": [
+  "epoch5.ts"
+ ],
+ "they meet by daylight": [
+  "epoch5.ts"
+ ],
+ "they will hear you again tomorrow": [
+  "epoch5.ts"
+ ],
+ "they are still coming up the hill": [
+  "epoch5.ts"
+ ],
+ "Look out at the burning farms with the guard": [
+  "epoch5.ts"
+ ],
+ "Wait here for first light, and go out with them": [
+  "epoch5.ts"
+ ],
+ "Send them home, and bar the gate": [
+  "epoch5.ts"
+ ],
+ "Kneel down by the sailor": [
+  "epoch5.ts"
+ ],
+ "Lay out the fever ward here, away from the houses": [
+  "epoch5.ts"
+ ],
+ "needs {0} sticks + {1} dry grass ({2}/{3}, {4}/{5})": [
+  "epoch5.ts"
+ ],
+ "Take off the rope and cover the well over": [
+  "epoch5.ts"
+ ],
+ "Line the cistern, and put a lid on it": [
+  "epoch5.ts"
+ ],
+ "needs 2 clay + 3 sticks ({0}/2, {1}/3)": [
+  "epoch5.ts"
+ ],
+ "Draw a bucket from {0}, and look at it": [
+  "epoch5.ts"
+ ],
+ "He is burning hot, and his eyes are red. He wants water, and when you give him some he cannot keep it. \"Half of us,\" he says. \"Before we saw land.\" {0}": [
+  "epoch5.ts"
+ ],
+ "Behind you they are waiting for you to make him stand up.": [
+  "epoch5.ts"
+ ],
+ "\"Come away from him,\" somebody calls to you. Nobody comes closer to say it.": [
+  "epoch5.ts"
+ ],
+ "Twelve beds, an arm's length and a half between them, with the wind going through. <b>Upwind of nobody.</b> Now bring the sick here. They will not come on their own.": [
+  "epoch5.ts"
+ ],
+ "Cold, and clear to the bottom of the bucket. Whatever it is, it is not in {0}.": [
+  "epoch5.ts"
+ ],
+ "Cloudy, with a skin on it. You walk round behind the well, uphill, and there it is: <b>the tents have dug their latrine twenty steps away.</b> Everyone who drinks from {0} is drinking that.": [
+  "epoch5.ts"
+ ],
+ "You coil the rope over your shoulder and drag the cover across. A woman with an empty jar watches you do it. \"And what do we drink?\" <b>It is a fair question. The cistern at the fountain house is cracked, and open to the sky.</b>": [
+  "epoch5.ts"
+ ],
+ "Clay into every crack, and a lid that shuts. The first jar comes out so clean that people pass it round to look at. <b>Nobody has to drink from the ground any more.</b>": [
+  "epoch5.ts"
+ ],
+ "Harbour gate": [
+  "epoch5.ts",
+  "game.ts"
+ ],
+ "Country gate": [
+  "epoch5.ts"
+ ],
+ "Fever ward": [
+  "epoch5.ts"
+ ],
+ "Someone sick": [
+  "epoch5.ts"
+ ],
+ "Fouled well": [
+  "epoch5.ts"
+ ],
+ "Fountain house": [
+  "epoch5.ts"
+ ],
+ "Voting hill": [
+  "epoch5.ts"
+ ],
+ "They do not come back the next summer. They come back the one after.": [
+  "epoch5.ts"
+ ],
+ "The truce lasts until the graves are dug. In the spring they are back in the fields, burning.": [
+  "epoch5.ts"
+ ],
+ "In the autumn the army goes home. In the spring it is back. It is like that for years.": [
+  "epoch5.ts"
+ ],
+ "They build the ward again in stone. You scrub its floor for three lifetimes, under five names.": [
+  "epoch5.ts"
+ ],
+ "They build the ward again in stone, and call it yours. The sick sleep on its floor, and some of them get well.": [
+  "epoch5.ts"
+ ],
+ "The war takes twenty-seven years, and the city loses it. It has to pull down its own wall, while somebody plays the flute.": [
+  "epoch5.ts"
+ ],
+ "Then it builds the wall up again. The school fills a shelf with scrolls, then a room, then a house. People cross the sea to read them.": [
+  "epoch5.ts"
+ ],
+ "Then it builds the wall up again. There are books here, in a few private houses. When a house burns, so do they.": [
+  "epoch5.ts"
+ ],
+ "A new power comes over the sea from the west. It burns nothing. It counts the harbour, and builds a road to it.": [
+  "epoch5.ts"
+ ],
+ "It brings water down from the mountains on arches, all the way to the fountain house. The lid on the cistern is still the same shape.": [
+  "epoch5.ts"
+ ],
+ "It asks which of the wells is good. Nobody is quite sure.": [
+  "epoch5.ts"
+ ],
+ "Oil, marble, grain, letters. A rich port again, and in somebody else's empire. It took a hundred years just to fill the empty houses.": [
+  "epoch5.ts"
+ ],
+ "Oil, marble, grain, letters. It is a rich port, in somebody else's empire. And that empire is about to go to war with itself.": [
+  "epoch5.ts"
+ ],
+ "Physicians trained": [
+  "epoch5.ts"
+ ],
+ "Died of the sickness": [
+  "epoch5.ts"
+ ],
+ ", whose names are cut in stone": [
+  "epoch5.ts"
+ ],
+ "Nobody, of {0}": [
+  "epoch5.ts"
+ ],
+ "Clean water": [
+  "epoch5.ts"
+ ],
+ "The fouled well closed, the cistern covered": [
+  "epoch5.ts"
+ ],
+ "The assembly": [
+  "epoch5.ts"
+ ],
+ "Won, after {0}": [
+  "epoch5.ts"
+ ],
+ "one bad day": [
+  "epoch5.ts"
+ ],
+ "Won at the first hearing": [
+  "epoch5.ts"
+ ],
+ "Never faced": [
+  "epoch5.ts"
+ ],
+ "The war": [
+  "epoch5.ts"
+ ],
+ "Went out, and broke the siege": [
+  "epoch5.ts"
+ ],
+ "Went out, and lost{0}": [
+  "epoch5.ts"
+ ],
+ "Stayed behind the walls": [
+  "epoch5.ts"
+ ],
+ "A school": [
+  "epoch5.ts"
+ ],
+ "c. 800,000 BCE": [
+  "epochs.ts"
+ ],
+ "The First Harvest": [
+  "epochs.ts",
+  "game.ts"
+ ],
+ "c. 10,000 BCE": [
+  "epochs.ts"
+ ],
+ "Marks in Clay": [
+  "epochs.ts",
+  "game.ts"
+ ],
+ "c. 3,500 BCE": [
+  "epochs.ts"
+ ],
+ "The Sea Raiders": [
+  "epochs.ts",
+  "game.ts"
+ ],
+ "c. 1177 BCE": [
+  "epochs.ts"
+ ],
+ "The Plague Inside the Walls": [
+  "epochs.ts",
+  "game.ts"
+ ],
+ "Epoch {0} — {1}": [
+  "epochs.ts"
+ ],
+ "Awe +{0}": [
+  "favors.ts"
+ ],
+ "{0} looks at the smoke while they talk to you. \"There is an olive by our wall, {1}. My grandfather's grandfather set it. They will have burnt it: they burn those first, because of how long they take. But you can burn an olive to the ground, and sometimes it does not know it is dead. Nobody here is allowed out of the gate. You seem to go where you like.\"": [
+  "favors.ts"
+ ],
+ "I will look for it": [
+  "favors.ts"
+ ],
+ "\"If there is anything green,\" {0} says, \"cut it low, with some of the old wood on it. Keep it wet.\"": [
+  "favors.ts"
+ ],
+ "Burnt olive": [
+  "favors.ts"
+ ],
+ "Cut the green shoot": [
+  "favors.ts"
+ ],
+ "Burnt to the root, and the axe marks still in it. You nearly walk away. Then, low down on the side that faces the hills: <b>a shoot as long as your hand, and eleven grey-green leaves.</b> It cannot have been there a week.": [
+  "favors.ts"
+ ],
+ "Give {0} the shoot, to plant inside the walls": [
+  "favors.ts"
+ ],
+ "{0} counts the leaves, twice. They plant it by the fire, where everyone will have to walk round it, and stand there daring anybody to complain. \"Forty years,\" they say, \"and it will be a tree. Come back and see.\" <b>You can do that.</b> <b>({1})</b>": [
+  "favors.ts"
+ ],
+ "Tell {0} it is alive, and that you left it where it is": [
+  "favors.ts"
+ ],
+ "You left it, you say, and heaped the ash round it. {0} breathes out. \"Then it is still ours. The wall can go, the house can go. That is where it stands.\" <b>({1})</b>": [
+  "favors.ts"
+ ],
+ "{0} comes close and talks low, so the others do not hear. \"My mother's father. He goes out to the dry ground, {1}. Three nights now. He does not come back.\" They point. Birds are turning in the sky over there. \"His stone. The one always in his hand. You bring it? Then it sits by the fire with us, and he sits with us.\"": [
+  "favors.ts"
+ ],
+ "I will bring it back": [
+  "favors.ts"
+ ],
+ "{0} grips your arm, hard, and lets go. \"Go before the birds finish.\"": [
+  "favors.ts"
+ ],
+ "His stone": [
+  "favors.ts"
+ ],
+ "Pick up his stone": [
+  "favors.ts"
+ ],
+ "Blood dried black on the rock, and drag marks into the long grass that stop where the grass is pressed flat. <b>The cat.</b> His stone lies where he dropped it, the grip worn smooth by one hand for forty years.": [
+  "favors.ts"
+ ],
+ "Give {0} the stone, and tell them it was the cat": [
+  "favors.ts"
+ ],
+ "{0} takes it in both hands and says nothing for a long time. Then they carry it to the fire and set it by the stones, where everyone will see it. \"Now he sits with us.\" <b>({1})</b>": [
+  "favors.ts"
+ ],
+ "Give {0} the stone, and say he went quickly": [
+  "favors.ts"
+ ],
+ "\"Quick,\" {0} says, and nods, and nods. They set the stone by the fire. You do not know if it was quick. Nobody ever will. <b>({1})</b>": [
+  "favors.ts"
+ ],
+ "{0} wipes their hands on their legs. \"Up on the hill with the stone people, {1}, the grain is different. Fat ears, and they stay on the stalk when you touch them. Ours fall in the dirt. Nobody goes up there: the stones watch. You are not afraid of stones. Bring me a handful?\"": [
+  "favors.ts"
+ ],
+ "I will bring you some": [
+  "favors.ts"
+ ],
+ "\"Only the ones that stay on,\" {0} says. \"Shake the stalk. If it rains seed, leave it.\"": [
+  "favors.ts"
+ ],
+ "Heavy ears": [
+  "favors.ts"
+ ],
+ "Pick the heavy ears": [
+  "favors.ts"
+ ],
+ "Give {0} the heavy ears": [
+  "favors.ts"
+ ],
+ "{0} rolls an ear between their fingers and laughs out loud. They sow them that same afternoon, apart from the others. \"Next year, more. The year after, all of it.\" <b>(+{1} grain in the store, {2})</b>": [
+  "favors.ts"
+ ],
+ "{0} is angry and trying not to be. \"My field runs to the boundary stone. My neighbour's runs from it. Last night the stone walked ten paces into mine. Stones do not walk. It used to stand down by the water, {1}. If it was dragged, the ground will say so. Will you look? They will not believe me.\"": [
+  "favors.ts"
+ ],
+ "I will look": [
+  "favors.ts"
+ ],
+ "\"Look for a hole,\" {0} says. \"A stone that size leaves a hole.\"": [
+  "favors.ts"
+ ],
+ "Old boundary": [
+  "favors.ts"
+ ],
+ "Look at the ground": [
+  "favors.ts"
+ ],
+ "A square hole, still damp at the bottom, and two grooves through the grass toward the town, where somebody dragged a stone on a sledge in the dark. <b>It stood here.</b>": [
+  "favors.ts"
+ ],
+ "Tell {0} where the stone really stood": [
+  "favors.ts"
+ ],
+ "{0} goes straight to the neighbour's door with half the street behind them. By sundown the stone is back in its hole, and the neighbour will not look at you. <b>({1})</b>": [
+  "favors.ts"
+ ],
+ "Have a scribe press the line into clay, so no stone can walk again": [
+  "favors.ts"
+ ],
+ "nobody here can write yet": [
+  "favors.ts"
+ ],
+ "The scribe paces it out, writes it down, and both neighbours press their seals into the clay. In your history two cities went to war over a boundary stone like this, and only wrote it down after. <b>This one is written first.</b> <b>(+1 record, {0})</b>": [
+  "favors.ts"
+ ],
+ "{0} catches your sleeve. \"My sister married up the coast, {1}, into the town with the red doors. The traders stopped coming from there in the spring. Nobody will walk that road now. You go where you like. Will you look for her?\"": [
+  "favors.ts"
+ ],
+ "I will go and look": [
+  "favors.ts"
+ ],
+ "{0} lets go of your sleeve. \"Red doors. You cannot miss them.\"": [
+  "favors.ts"
+ ],
+ "Red doors": [
+  "favors.ts"
+ ],
+ "One door is still standing, burnt black. Under the soot it was red. Nobody is here, alive or dead: they ran, or the ships took them. <b>You will have to tell them something.</b>": [
+  "favors.ts"
+ ],
+ "Tell {0} the truth: the town is burnt and empty": [
+  "favors.ts"
+ ],
+ "{0} sits down where they stand. After a while they get up and go back to work, because the drought does not wait for anybody. \"Thank you for going,\" they say, and mean it. <b>({1})</b>": [
+  "favors.ts"
+ ],
+ "Tell {0} the town got away by sea": [
+  "favors.ts"
+ ],
+ "{0}'s whole face changes. \"By sea. Of course. She was always good in a boat.\" <b>They will watch the water for ships for the rest of their life.</b>": [
+  "favors.ts"
+ ],
+ "<br><small>Go back to {0}.</small>": [
+  "favors.ts"
+ ],
+ "Favor for {0}: <b>{1}</b> (on your compass)": [
+  "favors.ts"
+ ],
+ "Favor for {0}: {1} <small>({2})</small>": [
+  "favors.ts"
+ ],
+ "Favor: go back to {0}": [
+  "favors.ts"
+ ],
+ "The herds are moving north.": [
+  "finale.ts"
+ ],
+ "People do not stay. The tribe packs up what it can carry and goes after them.": [
+  "finale.ts"
+ ],
+ "You keep the fire going a while longer. Then you follow, at a distance.": [
+  "finale.ts"
+ ],
+ "Round every fire, someone tells it the same way.": [
+  "finale.ts"
+ ],
+ "The Fire-Giver came out of the cold, and woke the sleeping stone.": [
+  "finale.ts"
+ ],
+ "The story will outlive this tribe by a hundred thousand years.": [
+  "finale.ts"
+ ],
+ "You come back as a different stranger every lifetime. Nobody remembers your face.": [
+  "finale.ts"
+ ],
+ "The village has become a town.": [
+  "finale.ts"
+ ],
+ "And the town has started counting its grain, with marks pressed into clay.": [
+  "finale.ts"
+ ],
+ "The god of the harvest.": [
+  "finale.ts"
+ ],
+ "Priests speak for you now. Nobody else is allowed to.": [
+  "finale.ts"
+ ],
+ "And it is the priests who keep the granary keys.": [
+  "finale.ts"
+ ],
+ "A trader, a copyist, a stranger at the gate. Nobody looks twice.": [
+  "finale.ts"
+ ],
+ "The town has become a city.": [
+  "finale.ts"
+ ],
+ "And the city keeps its own memory now, in rooms full of clay.": [
+  "finale.ts"
+ ],
+ "They build you a mountain of brick, and the city comes to its steps to hear you.": [
+  "finale.ts"
+ ],
+ "Every tablet in the city begins with your name.": [
+  "finale.ts"
+ ],
+ "The priests who write them decide what you said.": [
+  "finale.ts"
+ ],
+ "There is water from the mountains now, and nobody has to ask which well it came from.": [
+  "finale.ts"
+ ],
+ "There are three wells, and everybody has an opinion about them.": [
+  "finale.ts"
+ ],
+ "They wash their hands. They boil what they drink, and keep the sick apart. If you ask them why, they say that is how it is done.": [
+  "finale.ts"
+ ],
+ "Nobody here knows your name. You wait in line for water, like everybody else.": [
+  "finale.ts"
+ ],
+ "They sleep on the floor of your house to be made well, and some of them are.": [
+  "finale.ts"
+ ],
+ "The priest tells them it was you. He washes his hands first, and does not mention it.": [
+  "finale.ts"
+ ],
+ "The physicians are paid at the side door.": [
+  "finale.ts"
+ ],
+ "For the first few hundred years there is hardly anyone left to trade a story with.": [
+  "finale.ts"
+ ],
+ "Now there are ships in the bay again.": [
+  "finale.ts"
+ ],
+ "And a city on the far side of it that does not like the look of this one.": [
+  "finale.ts"
+ ],
+ "They keep you in a temple, and ask you about the weather.": [
+  "finale.ts"
+ ],
+ "They give you the best house in the city, and ask you about the weather.": [
+  "finale.ts"
+ ],
+ "They carve the raid into {0} wall, with you twice as tall as everyone else.": [
+  "finale.ts"
+ ],
+ "The soldiers who stood in the breach are very small, and at the edge.": [
+  "finale.ts"
+ ],
+ "every blow of yours bites deeper": [
+  "finds.ts"
+ ],
+ "+{0} trust, once you have told them": [
+  "finds.ts"
+ ],
+ "a story for them to kneel to": [
+  "finds.ts"
+ ],
+ "The one that fell": [
+  "finds.ts"
+ ],
+ "Cut what is still good": [
+  "finds.ts"
+ ],
+ "A mammoth, down on its side in the grass, dead a day at most. Nothing has been at it yet. Nothing has dared to.": [
+  "finds.ts"
+ ],
+ "You work fast, and keep looking over your shoulder.": [
+  "finds.ts"
+ ],
+ "+3 raw meat, +2 hide": [
+  "finds.ts"
+ ],
+ "Black glass": [
+  "finds.ts"
+ ],
+ "Break off the best edges": [
+  "finds.ts"
+ ],
+ "The hillside glitters. <b>Obsidian</b>: stone that was a river of fire once, and breaks to an edge one layer of atoms wide. Surgeons were still using it in your century.": [
+  "finds.ts"
+ ],
+ "You bind a black blade where the flint was.": [
+  "finds.ts"
+ ],
+ "A cold camp": [
+  "finds.ts"
+ ],
+ "Look through what they left": [
+  "finds.ts"
+ ],
+ "Stones in a ring, a frame for drying skins, and grass pressed flat where people slept. No ash. They never had a fire, and they are not coming back.": [
+  "finds.ts"
+ ],
+ "Yarrow and willow bark, tied up in a leaf. Somebody here knew what they were doing.": [
+  "finds.ts"
+ ],
+ "The knappers' floor": [
+  "finds.ts"
+ ],
+ "Take the best of them": [
+  "finds.ts"
+ ],
+ "Flakes everywhere, thick as gravel, and three hand-axes lying where they were dropped: teardrops of stone, even on both faces. <b>Somebody sat here making them for a lifetime</b>, long before anyone in this valley was born.": [
+  "finds.ts"
+ ],
+ "You choose the one that sits in your hand as if it was made for it, and a pouch of flakes.": [
+  "finds.ts"
+ ],
+ "Burn a way through the thorns": [
+  "finds.ts"
+ ],
+ "Thorn scrub, grown into a wall taller than you, all the way round. Through it you can see stone glinting on bare ground. Nothing has been in there for years. <b>Fire would open it.</b>": [
+  "finds.ts"
+ ],
+ "you need fire: make it at the camp first": [
+  "finds.ts"
+ ],
+ "You carry a brand out from the camp fire and push it into the dead wood at the bottom. The thorns go up with a roar, and burn down to a black gap you can walk through.": [
+  "finds.ts"
+ ],
+ "The ring on the hill": [
+  "finds.ts"
+ ],
+ "Put your hand on the stone": [
+  "finds.ts"
+ ],
+ "Stone pillars twice your height, shaped like people with no faces, with foxes and vultures crawling up their sides. <b>No farmer made this. There are no farmers yet.</b> Hunters came here from a hundred valleys and built a temple before anybody had built a town.": [
+  "finds.ts"
+ ],
+ "In your century it was a hill with a tree on it until 1994. You stand in it while the paint is still wet.": [
+  "finds.ts"
+ ],
+ "The black seam": [
+  "finds.ts"
+ ],
+ "Obsidian, a whole seam of it. People will carry this stone six hundred miles on foot, because nothing else cuts like it.": [
+  "finds.ts"
+ ],
+ "A spring under the oaks": [
+  "finds.ts"
+ ],
+ "Gather what heals": [
+  "finds.ts"
+ ],
+ "Water comes out of the rock here, cold even in this heat, and everything that grows round it smells of medicine.": [
+  "finds.ts"
+ ],
+ "Yarrow for bleeding, willow bark for pain, honey to keep it clean.": [
+  "finds.ts"
+ ],
+ "The bees' oak": [
+  "finds.ts"
+ ],
+ "Smoke them and take the comb": [
+  "finds.ts"
+ ],
+ "An old oak, down on its side, hollow from end to end. The hollow hums. <b>Wild bees</b>, and the comb is thick with honey.": [
+  "finds.ts"
+ ],
+ "You smoke them drowsy with a handful of green leaves and cut out comb, gold and dripping. Honey keeps a wound clean. Nobody here knows that yet.": [
+  "finds.ts"
+ ],
+ "Clear it the way the farmers clear a field": [
+  "finds.ts"
+ ],
+ "Wild almond and thorn, grown so thick round the old oak that the deer go round it. You hear bees inside. <b>The people here do not clear ground. Farmers would.</b>": [
+  "finds.ts"
+ ],
+ "nobody here clears ground yet: teach someone to sow": [
+  "finds.ts"
+ ],
+ "{0} showed you how they do it now: cut low with the flint sickle, pile it, burn it. By noon there is a way in.": [
+  "finds.ts"
+ ],
+ "The farmer": [
+  "finds.ts"
+ ],
+ "A town under a town": [
+  "finds.ts"
+ ],
+ "Dig out the jars": [
+  "finds.ts"
+ ],
+ "A low hill where there should be no hills. It is made of houses: a thousand years of mud walls, each one built on the one that fell before it. <b>They have already forgotten that anybody lived here.</b>": [
+  "finds.ts"
+ ],
+ "Painted jars, still stoppered, the barley in them hard as gravel.": [
+  "finds.ts"
+ ],
+ "+{0} grain for the store, +1 copper": [
+  "finds.ts"
+ ],
+ "The house on the far bank": [
+  "finds.ts"
+ ],
+ "Read the wall": [
+  "finds.ts"
+ ],
+ "One small house of brick, across the river from everything, whitewashed every spring by somebody. There is nothing in it but a step and a bowl.": [
+  "finds.ts"
+ ],
+ "Marks along the step: a fish, a reed, a star. <b>Somebody else is about a week away from writing.</b> You add one wedge, and leave the rest to them.": [
+  "finds.ts"
+ ],
+ "The reed-cutters' bank": [
+  "finds.ts"
+ ],
+ "Liquorice root, tamarisk and willow, all along the wet ground. A physician of this country will one day press the first list of medicines into clay, and these three will be on it.": [
+  "finds.ts"
+ ],
+ "You cut what you need, and leave the roots.": [
+  "finds.ts"
+ ],
+ "The black spring": [
+  "finds.ts"
+ ],
+ "Fill a pot with pitch": [
+  "finds.ts"
+ ],
+ "A pool of something black and slow, bubbling up out of the ground. It smells of your century. <b>Bitumen.</b> Set a blade in it, and the blade never comes loose.": [
+  "finds.ts"
+ ],
+ "You haft your blade in hot pitch. It sets like stone.": [
+  "finds.ts"
+ ],
+ "Cut through the brake": [
+  "finds.ts"
+ ],
+ "Tamarisk and reed, grown solid, taller than your head. Something in the middle smells of tar. <b>You would need an axe, and there is no axe here that would not break.</b>": [
+  "finds.ts"
+ ],
+ "stone will not cut it: train a smith, who will make you a copper axe": [
+  "finds.ts"
+ ],
+ "{0}'s copper axe bites the tamarisk where flint would only bruise it. By evening the brake is down.": [
+  "finds.ts"
+ ],
+ "The smith": [
+  "finds.ts"
+ ],
+ "The tin ship": [
+  "finds.ts"
+ ],
+ "Search the hold": [
+  "finds.ts"
+ ],
+ "A ship on its side in the scrub, thrown far up the beach by a storm. <b>The last of the tin was in it.</b> Whoever was waiting for it is still waiting.": [
+  "finds.ts"
+ ],
+ "Under the ballast there is one good bar, and a whetstone in a leather case.": [
+  "finds.ts"
+ ],
+ "The town that did not answer": [
+  "finds.ts"
+ ],
+ "Pick up the letter": [
+  "finds.ts"
+ ],
+ "Walls, waist high. Roof beams burnt to black bones. <b>This was a city in the spring.</b> Grass has not even started on the streets.": [
+  "finds.ts"
+ ],
+ "A letter, baked hard by the fire that burnt the house it was in: <i>\"My father, the enemy ships are already here. They have set fire to my towns. You should know this.\"</i> It was never sent.": [
+  "finds.ts"
+ ],
+ "A spring among the olives": [
+  "finds.ts"
+ ],
+ "Three dry years, and this one has not stopped. Sage and oregano grow right down to the water.": [
+  "finds.ts"
+ ],
+ "Oil, honey and sage, worked into a paste. It will still be in use when you are born.": [
+  "finds.ts"
+ ],
+ "The sealed storeroom": [
+  "finds.ts"
+ ],
+ "Break the seals": [
+  "finds.ts"
+ ],
+ "A palace storeroom, roofless, the jars still standing in their rows. The clay seals on the lids are whole. <b>Nobody came back for this.</b>": [
+  "finds.ts"
+ ],
+ "Grain in some, oil in others, and in the last one a bronze razor wrapped in linen.": [
+  "finds.ts"
+ ],
+ "+{0} grain for the store, +2 salve": [
+  "finds.ts"
+ ],
+ "Lever the stones aside": [
+  "finds.ts"
+ ],
+ "The wall came down outward in the earthquake, in blocks a man cannot lift. Through a gap you can see jars standing in rows. <b>Bronze would bend on stones like these. Iron would not.</b>": [
+  "finds.ts"
+ ],
+ "bronze bends on these: train an ironsmith, who will make you an iron bar": [
+  "finds.ts"
+ ],
+ "You put {0}'s bar under the first block and lean. It moves. It does not bend. One by one, the stones come away.": [
+  "finds.ts"
+ ],
+ "The healing spring": [
+  "finds.ts"
+ ],
+ "Water out of a crack in the rock, and strips of cloth tied to every branch round it. One for each person who came here sick. <b>Some of the knots are very new.</b>": [
+  "finds.ts"
+ ],
+ "Thyme, honey from the wild hives, and clean water to wash with. The last of those does most of the work.": [
+  "finds.ts"
+ ],
+ "A burnt farm": [
+  "finds.ts"
+ ],
+ "Dig where the floor sounds hollow": [
+  "finds.ts"
+ ],
+ "Four walls and no roof. The vines are cut off at the root, one by one, by somebody who knew exactly how long a vine takes to grow. <b>They took the doors with them when they left. Wood is expensive.</b>": [
+  "finds.ts"
+ ],
+ "A jar set in the floor under a flat stone, still full. They meant to be back by the autumn.": [
+  "finds.ts"
+ ],
+ "+{0} grain for the store, +1 salve": [
+  "finds.ts"
+ ],
+ "The marble cut": [
+  "finds.ts"
+ ],
+ "Take the mason's irons": [
+  "finds.ts"
+ ],
+ "White stone, cut in steps like a staircase for giants. A column drum lies half finished with the chisel marks still sharp in it. <b>Everyone who worked here is on the wall now.</b>": [
+  "finds.ts"
+ ],
+ "A roll of oiled leather with the good chisels in it, and the stone they were sharpened on.": [
+  "finds.ts"
+ ],
+ "Lever the blocks aside": [
+  "finds.ts"
+ ],
+ "The last blocks they cut were left where they slid, right across the way in. Past them the stone is white as salt. <b>One person with a good iron bar could shift them.</b>": [
+  "finds.ts"
+ ],
+ "nobody shifts marble by hand: train an ironsmith, who will make you an iron bar": [
+  "finds.ts"
+ ],
+ "You set {0}'s bar under the first block and lean. Marble is heavy, but it slides.": [
+  "finds.ts"
+ ],
+ "Their fire is still burning. <b>Whatever they had is yours now.</b>": [
+  "finds.ts"
+ ],
+ "Go through their things": [
+  "finds.ts"
+ ],
+ "Salve, flint, and food they took from somebody else. <b>(+1 salve, +2 flint, +2 {0} meat, +10 food)</b>": [
+  "finds.ts"
+ ],
+ "Fallen stone": [
+  "finds.ts"
+ ],
+ "the people from over the ridge": [
+  "foes.ts"
+ ],
+ "the hill people": [
+  "foes.ts"
+ ],
+ "men from the dry country": [
+  "foes.ts"
+ ],
+ "masterless men off the ships": [
+  "foes.ts"
+ ],
+ "foragers from the army on the plain": [
+  "foes.ts"
+ ],
+ "Smoke on the ridge that is not yours. <b>{0}{1} are coming back.</b>": [
+  "foes.ts"
+ ],
+ "Somebody is standing on the ridge, looking down at the {0}. Then there is nobody there. <b>Make a spear, eat, and stay near the fire.</b>": [
+  "foes.ts"
+ ],
+ "<b>Raiders!</b> {0} of {1}, coming down at a run for your {2}. ": [
+  "foes.ts"
+ ],
+ "fire and your meat": [
+  "foes.ts"
+ ],
+ "{0} {1} up a spear and {2} with you. ": [
+  "foes.ts"
+ ],
+ "Nobody here has ever learned to fight. ": [
+  "foes.ts"
+ ],
+ "<b>Click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside, <b>R</b> just as a blow lands to turn it.": [
+  "foes.ts"
+ ],
+ " {0} bleeding, and will mend.": [
+  "foes.ts"
+ ],
+ "One of yours is": [
+  "foes.ts"
+ ],
+ "{0} of yours are": [
+  "foes.ts"
+ ],
+ "The last of them goes back over the ridge without looking round. <b>They got nothing.</b>{0} For a long moment nobody says a word, and then everybody does.": [
+  "foes.ts"
+ ],
+ "They have what they came for.{0} <b>They will be back, now that they know the way.</b>": [
+  "foes.ts"
+ ],
+ "One of them kicks the fire apart and runs with a burning branch and an armful of meat. <b>(−{0} food, and the fire is nearly out)</b>": [
+  "foes.ts"
+ ],
+ "One of them has a jar on his shoulder and is already running. <b>({0}−{1} food)</b>": [
+  "foes.ts"
+ ],
+ "<b>They were waiting for somebody to come this way.</b>": [
+  "foes.ts"
+ ],
+ "<b>A shout.</b> They are on their feet.": [
+  "foes.ts"
+ ],
+ "The rest of them have seen enough. They run.": [
+  "foes.ts"
+ ],
+ "The last one throws a look at the others, and runs.": [
+  "foes.ts"
+ ],
+ "A man twice your weight broke you with one blow": [
+  "foes.ts"
+ ],
+ "A thrown spear found you": [
+  "foes.ts"
+ ],
+ "You were cut down by {0}": [
+  "foes.ts"
+ ],
+ "1 flint + 1 dry grass": [
+  "game.ts"
+ ],
+ "Demonstrate: strike flint into a bundle of dry grass": [
+  "game.ts"
+ ],
+ "%n taps the flint against the stone. Nothing happens.": [
+  "game.ts"
+ ],
+ "Show them: strike <b>down, at an angle</b>.": [
+  "game.ts"
+ ],
+ "A shower of sparks! %n gasps.": [
+  "game.ts"
+ ],
+ "%n cracks their knuckles on the rock and yelps.": [
+  "game.ts"
+ ],
+ "The sparks scatter onto bare dirt.": [
+  "game.ts"
+ ],
+ "Show them: <b>aim into the grass</b>.": [
+  "game.ts"
+ ],
+ "A spark lands in the tinder and glows red.": [
+  "game.ts"
+ ],
+ "The sparks die on the ground.": [
+  "game.ts"
+ ],
+ "The ember smoulders. %n blows hard at it.": [
+  "game.ts"
+ ],
+ "Tell them: <b>slow, gentle breath</b>.": [
+  "game.ts"
+ ],
+ "A tiny flame blooms in %n's hands!": [
+  "game.ts"
+ ],
+ "Too hard. The ember blows out.": [
+  "game.ts"
+ ],
+ "hunting with a stone-tipped spear": [
+  "game.ts"
+ ],
+ "a stone-tipped spear (press C)": [
+  "game.ts"
+ ],
+ "Demonstrate: stalk a deer and bring it down with the spear": [
+  "game.ts"
+ ],
+ "%n grips the spear by the tip like a club.": [
+  "game.ts"
+ ],
+ "Show them: hold it at the <b>balance point</b>.": [
+  "game.ts"
+ ],
+ "%n slides their hands to the middle. It sits right.": [
+  "game.ts"
+ ],
+ "%n swings it and nearly hits Bru.": [
+  "game.ts"
+ ],
+ "%n charges at the stump, shouting.": [
+  "game.ts"
+ ],
+ "Show them: <b>low and quiet</b>, stay downwind.": [
+  "game.ts"
+ ],
+ "%n creeps forward without a sound.": [
+  "game.ts"
+ ],
+ "The shout echoes across the meadow. Every deer would be gone.": [
+  "game.ts"
+ ],
+ "%n is close now, spear raised.": [
+  "game.ts"
+ ],
+ "Tell them: <b>strike now</b>.": [
+  "game.ts"
+ ],
+ "The spear bites deep into the wood!": [
+  "game.ts"
+ ],
+ "%n hesitates and the moment passes.": [
+  "game.ts"
+ ],
+ "1 hide + 1 flint": [
+  "game.ts"
+ ],
+ "Demonstrate: scrape the hide clean with a flint edge": [
+  "game.ts"
+ ],
+ "%n shrugs. A skin is stiff by morning, stinks by the third day and is thrown out by the fifth. That is what skins do. %n scrapes the fur side.": [
+  "game.ts"
+ ],
+ "Show them: scrape the <b>inside</b>, where the fat is.": [
+  "game.ts"
+ ],
+ "Long clean strokes. The fat peels away.": [
+  "game.ts"
+ ],
+ "%n gouges a hole in the hide.": [
+  "game.ts"
+ ],
+ "The hide is drying into a stiff board.": [
+  "game.ts"
+ ],
+ "Show them: <b>stretch and work it</b> while it dries.": [
+  "game.ts"
+ ],
+ "The hide softens in %n's hands.": [
+  "game.ts"
+ ],
+ "It cracks along one edge.": [
+  "game.ts"
+ ],
+ "%n holds the soft hide, unsure what it is for.": [
+  "game.ts"
+ ],
+ "Show them: <b>wrap it around the shoulders</b>.": [
+  "game.ts"
+ ],
+ "%n wraps it on and grins. Warm!": [
+  "game.ts"
+ ],
+ "%n wears it on their head.": [
+  "game.ts"
+ ],
+ "3 sticks + 1 hide": [
+  "game.ts"
+ ],
+ "Demonstrate: lean poles into a frame and wrap it in hide": [
+  "game.ts"
+ ],
+ "%n stands the poles up one at a time. They keep falling over.": [
+  "game.ts"
+ ],
+ "Show them: <b>lean them together</b> and tie the tops.": [
+  "game.ts"
+ ],
+ "The poles lock together into a cone.": [
+  "game.ts"
+ ],
+ "The whole frame collapses on %n.": [
+  "game.ts"
+ ],
+ "The hide flaps loose in the wind.": [
+  "game.ts"
+ ],
+ "Show them: <b>weigh the edges down with stones</b>.": [
+  "game.ts"
+ ],
+ "The hide pulls tight and stays put.": [
+  "game.ts"
+ ],
+ "A gust tears the hide off and across the camp.": [
+  "game.ts"
+ ],
+ "%n has covered it completely. There is no way in.": [
+  "game.ts"
+ ],
+ "Show them: leave a <b>doorway away from the wind</b>.": [
+  "game.ts"
+ ],
+ "%n crawls inside and laughs. Out of the wind at last!": [
+  "game.ts"
+ ],
+ "%n cuts the door facing straight into the wind.": [
+  "game.ts"
+ ],
+ "2 wild grain (and your digging stick)": [
+  "game.ts"
+ ],
+ "Demonstrate: break the soil with the digging stick and press seeds into it": [
+  "game.ts"
+ ],
+ "%n scatters the seeds across the hard ground.": [
+  "game.ts"
+ ],
+ "Show them: <b>break the soil first</b> with the stick.": [
+  "game.ts"
+ ],
+ "%n drives the stick in and turns the earth over. Dark, soft soil.": [
+  "game.ts"
+ ],
+ "Birds swoop down and eat every seed.": [
+  "game.ts"
+ ],
+ "%n jams the seeds deep, a whole fistful in one hole.": [
+  "game.ts"
+ ],
+ "Show them: <b>one seed, a finger deep</b>, in a line.": [
+  "game.ts"
+ ],
+ "Neat rows of little holes, one seed each.": [
+  "game.ts"
+ ],
+ "The seeds rot together in a clump.": [
+  "game.ts"
+ ],
+ "%n walks away. The sun is hot and the soil is drying.": [
+  "game.ts"
+ ],
+ "Tell them: <b>bring water</b> and keep the weeds out.": [
+  "game.ts"
+ ],
+ "%n comes back with a dripping skin of water and pulls the weeds.": [
+  "game.ts"
+ ],
+ "The soil cracks dry. Nothing sprouts.": [
+  "game.ts"
+ ],
+ "grinding and baking": [
+  "game.ts"
+ ],
+ "Demonstrate: grind grain on a flat stone and bake it on the hearth": [
+  "game.ts"
+ ],
+ "%n bites a raw seed and spits it out. Too hard.": [
+  "game.ts"
+ ],
+ "Show them: <b>rub the husks off</b> between your palms first.": [
+  "game.ts"
+ ],
+ "The chaff blows away. Clean grain is left.": [
+  "game.ts"
+ ],
+ "%n chews until their jaw aches.": [
+  "game.ts"
+ ],
+ "%n pounds the grain with a rock, and it flies everywhere.": [
+  "game.ts"
+ ],
+ "Show them: <b>push and pull</b> the hand stone across the flat one.": [
+  "game.ts"
+ ],
+ "A fine pale flour gathers at the end of the stone.": [
+  "game.ts"
+ ],
+ "Grain bounces into the dirt.": [
+  "game.ts"
+ ],
+ "A wet lump of dough sits on a hot stone. %n stares at it.": [
+  "game.ts"
+ ],
+ "Tell them: <b>flip it before it burns</b>.": [
+  "game.ts"
+ ],
+ "A round flatbread, brown and crisp. %n tears it in half to share.": [
+  "game.ts"
+ ],
+ "Black smoke. It is charcoal now.": [
+  "game.ts"
+ ],
+ "2 clay (from the bank by the western rocks)": [
+  "game.ts"
+ ],
+ "Demonstrate: coil clay into a pot and fire it in the embers": [
+  "game.ts"
+ ],
+ "%n squeezes a lump of clay into a bowl. The walls tear.": [
+  "game.ts"
+ ],
+ "Show them: <b>roll long coils</b> and stack them in rings.": [
+  "game.ts"
+ ],
+ "The coils rise into a round belly.": [
+  "game.ts"
+ ],
+ "The pot slumps into a flat cake.": [
+  "game.ts"
+ ],
+ "Gaps between the coils. Water would pour straight out.": [
+  "game.ts"
+ ],
+ "Show them: <b>smooth the joins</b> with wet fingers.": [
+  "game.ts"
+ ],
+ "The walls are smooth inside and out.": [
+  "game.ts"
+ ],
+ "A crack runs down the side.": [
+  "game.ts"
+ ],
+ "%n shoves the wet pot straight into the flames.": [
+  "game.ts"
+ ],
+ "Tell them: <b>dry it in the sun first</b>, then fire it slowly.": [
+  "game.ts"
+ ],
+ "It comes out of the embers red and ringing when tapped. A real pot!": [
+  "game.ts"
+ ],
+ "It bursts with a crack, spraying shards.": [
+  "game.ts"
+ ],
+ "1 clay (and your stylus)": [
+  "game.ts"
+ ],
+ "Demonstrate: press marks for jars of grain into a wet clay tablet": [
+  "game.ts"
+ ],
+ "%n scratches a long wobbly picture of a jar. It takes ages.": [
+  "game.ts"
+ ],
+ "Show them: <b>one quick wedge</b> stands for one jar.": [
+  "game.ts"
+ ],
+ "%n presses the reed in: tik, tik, tik. Three jars.": [
+  "game.ts"
+ ],
+ "The picture of the jar is lovely, and uses up the whole tablet.": [
+  "game.ts"
+ ],
+ "%n makes forty wedges for forty jars, in one long row.": [
+  "game.ts"
+ ],
+ "Show them: a <b>round mark is ten</b>.": [
+  "game.ts"
+ ],
+ "Four round marks. Forty jars, in a moment.": [
+  "game.ts"
+ ],
+ "%n loses count at twenty-six and starts again.": [
+  "game.ts"
+ ],
+ "The tablet is full of numbers. Whose grain is it?": [
+  "game.ts"
+ ],
+ "Tell them: <b>add a sign for the name</b>.": [
+  "game.ts"
+ ],
+ "%n adds a little sign for each family. Nobody can argue with that.": [
+  "game.ts"
+ ],
+ "%n draws a face. It looks like everyone.": [
+  "game.ts"
+ ],
+ "2 copper ore + 2 sticks for charcoal": [
+  "game.ts"
+ ],
+ "Demonstrate: pack ore and charcoal into the kiln and pump the fire white-hot": [
+  "game.ts"
+ ],
+ "%n piles the green rocks on an ordinary cooking fire.": [
+  "game.ts"
+ ],
+ "Show them: it needs the <b>closed kiln</b> and charcoal.": [
+  "game.ts"
+ ],
+ "Ore and charcoal go in layers, and the kiln door is sealed with clay.": [
+  "game.ts"
+ ],
+ "The rocks just get warm. %n burns a finger.": [
+  "game.ts"
+ ],
+ "The kiln glows orange, but nothing melts.": [
+  "game.ts"
+ ],
+ "Show them: <b>blow air in</b> through a reed pipe, steady and long.": [
+  "game.ts"
+ ],
+ "The fire roars white. Something inside begins to drip.": [
+  "game.ts"
+ ],
+ "%n blows so hard they get dizzy and sit down.": [
+  "game.ts"
+ ],
+ "Bright beads of metal shine in the ash. %n reaches for them.": [
+  "game.ts"
+ ],
+ "Tell them: <b>let it cool</b>, then pour it into a mould next time.": [
+  "game.ts"
+ ],
+ "A lump of red metal, heavy and cold. %n bites it, and grins.": [
+  "game.ts"
+ ],
+ "%n grabs it bare-handed. A blister, and a lesson.": [
+  "game.ts"
+ ],
+ "Demonstrate: peg planks into a disc and set it on an axle": [
+  "game.ts"
+ ],
+ "%n tries to roll a square plank. It flops over.": [
+  "game.ts"
+ ],
+ "Show them: <b>pin three planks together</b> and cut a circle.": [
+  "game.ts"
+ ],
+ "A rough disc, almost round. %n rolls it across the square and laughs.": [
+  "game.ts"
+ ],
+ "The planks split along the grain.": [
+  "game.ts"
+ ],
+ "%n nails the wheel straight to the cart. It cannot turn.": [
+  "game.ts"
+ ],
+ "Show them: a <b>hole in the middle</b>, around a smooth axle.": [
+  "game.ts"
+ ],
+ "The wheel spins freely around the axle.": [
+  "game.ts"
+ ],
+ "The wheel sticks, squeals and stops.": [
+  "game.ts"
+ ],
+ "The cart is loaded with grain. %n gets in front to push.": [
+  "game.ts"
+ ],
+ "Tell them: <b>an ox pulls</b>, you steer.": [
+  "game.ts"
+ ],
+ "The cart creaks off toward the storehouse with ten sacks on it. Ten!": [
+  "game.ts"
+ ],
+ "%n pushes until their face goes purple.": [
+  "game.ts"
+ ],
+ "2 bog ore (marsh by the shore, SW) + 2 sticks": [
+  "game.ts"
+ ],
+ "Demonstrate: layer ore and charcoal in the bloomery and work the bellows": [
+  "game.ts"
+ ],
+ "%n pumps the bellows in quick little puffs and waits for the metal to run out.": [
+  "game.ts"
+ ],
+ "Tell them: <b>it never melts</b>. Long, steady breaths, all day.": [
+  "game.ts"
+ ],
+ "The shaft settles into a low roar, and stays there.": [
+  "game.ts"
+ ],
+ "The fire flares, then sulks. The ore has not changed at all.": [
+  "game.ts"
+ ],
+ "A spongy lump glows in the arch. %n turns away, disgusted: ruined.": [
+  "game.ts"
+ ],
+ "Show them: <b>that lump is the iron</b>. Drag it out hot.": [
+  "game.ts"
+ ],
+ "%n hooks the bloom out onto the stone. It spits slag like a wet log.": [
+  "game.ts"
+ ],
+ "%n shovels it onto the slag heap. You shovel it back.": [
+  "game.ts"
+ ],
+ "%n taps the bloom once, politely. It crumbles at the edge.": [
+  "game.ts"
+ ],
+ "Show them: <b>fold it and beat the dirt out</b>, while it is hot.": [
+  "game.ts"
+ ],
+ "Fold, strike, fold, strike. The lump turns into a bar, grey and stubborn.": [
+  "game.ts"
+ ],
+ "It has gone cold. The hammer just bounces.": [
+  "game.ts"
+ ],
+ "the shield wall": [
+  "game.ts"
+ ],
+ "2 sticks for the spear shafts": [
+  "game.ts"
+ ],
+ "Demonstrate: set your shield, thrust past the rim, step back into place": [
+  "game.ts"
+ ],
+ "%n holds the shield out to one side and leads with their face.": [
+  "game.ts"
+ ],
+ "Show them: <b>shield up, chin behind the rim</b>.": [
+  "game.ts"
+ ],
+ "All you can see of %n is two eyes and a spear point.": [
+  "game.ts"
+ ],
+ "You tap %n on the forehead with a stick. They take the point.": [
+  "game.ts"
+ ],
+ "%n charges off after an enemy who isn't there.": [
+  "game.ts"
+ ],
+ "Tell them: <b>never leave the line</b>. Your shield covers the one beside you.": [
+  "game.ts"
+ ],
+ "%n stops, looks at the empty place they left, and steps back into it.": [
+  "game.ts"
+ ],
+ "%n turns round, alone in the middle of the square.": [
+  "game.ts"
+ ],
+ "%n thrusts and leaves the spear hanging out there.": [
+  "game.ts"
+ ],
+ "Show them: <b>out and back</b>, quick as a snake.": [
+  "game.ts"
+ ],
+ "Out, back, and the shield never moved.": [
+  "game.ts"
+ ],
+ "You catch the shaft and pull. %n comes with it.": [
+  "game.ts"
+ ],
+ "a script of twenty-two signs": [
+  "game.ts"
+ ],
+ "Demonstrate: write a name with one sign for each sound": [
+  "game.ts"
+ ],
+ "%n draws an ox, a house, and a man with a stick, and asks which one means \"Abdi\".": [
+  "game.ts"
+ ],
+ "Show them: a sign is <b>a sound</b>, not a thing.": [
+  "game.ts"
+ ],
+ "%n covers the ox with a thumb, and says only the first sound of it. Then says it again.": [
+  "game.ts"
+ ],
+ "%n adds a second, smaller ox.": [
+  "game.ts"
+ ],
+ "%n has filled the tablet and is asking for the other five hundred signs.": [
+  "game.ts"
+ ],
+ "Tell them: <b>twenty-two</b>. There are no others.": [
+  "game.ts"
+ ],
+ "%n counts them, turns the tablet over to look for the rest, and sits down.": [
+  "game.ts"
+ ],
+ "%n invents a twenty-third, for \"king\".": [
+  "game.ts"
+ ],
+ "%n stares at four marks in a row. Twelve years of training say it is nonsense.": [
+  "game.ts"
+ ],
+ "Tell them: <b>say them aloud</b>, one after another, faster.": [
+  "game.ts"
+ ],
+ "\"Mmm. Ill. Kah.\" A pause. \"<i>Milka.</i> It says <i>Milka!</i>\"": [
+  "game.ts"
+ ],
+ "%n reads it backwards, and it means something rude.": [
+  "game.ts"
+ ],
+ "nursing the sick": [
+  "game.ts"
+ ],
+ "2 sticks for the fire + 1 clay for a clean jar": [
+  "game.ts"
+ ],
+ "Demonstrate: boil the water, scrub your hands, and only then touch the sick": [
+  "game.ts"
+ ],
+ "%n holds a cup of well water up to the sun. \"It is clear. What is there to boil?\"": [
+  "game.ts"
+ ],
+ "Show them: <b>two jars, one boiled</b>, and what grows in the other by morning.": [
+  "game.ts"
+ ],
+ "%n looks at the green skin on one jar, and at the other, and puts the cup down very carefully.": [
+  "game.ts"
+ ],
+ "%n drinks it, to make the point.": [
+  "game.ts"
+ ],
+ "%n goes from one bed straight to the next, wiping their hands on their tunic.": [
+  "game.ts"
+ ],
+ "Tell them: <b>wash, every time</b>, between one and the next.": [
+  "game.ts"
+ ],
+ "Ash, water, up to the elbow. %n does it again without being told.": [
+  "game.ts"
+ ],
+ "%n rinses two fingers.": [
+  "game.ts"
+ ],
+ "%n folds up the blanket of someone who died, to give to someone who is cold.": [
+  "game.ts"
+ ],
+ "Tell them: <b>burn the bedding</b>, and keep the sick apart from the well.": [
+  "game.ts"
+ ],
+ "%n stands and watches it burn. It was a good blanket. They do not look away.": [
+  "game.ts"
+ ],
+ "%n shakes it out of the window, over the street.": [
+  "game.ts"
+ ],
+ "keeping a school": [
+  "game.ts"
+ ],
+ "1 clay for a tablet to write on": [
+  "game.ts"
+ ],
+ "Demonstrate: ask a question, and wait for the answer": [
+  "game.ts"
+ ],
+ "%n recites two hundred lines at the children without a breath.": [
+  "game.ts"
+ ],
+ "Show them: <b>ask</b>, and then wait.": [
+  "game.ts"
+ ],
+ "A long silence. Then the smallest one puts a hand up.": [
+  "game.ts"
+ ],
+ "%n asks, and answers, and asks.": [
+  "game.ts"
+ ],
+ "A child gets it wrong. %n opens their mouth to say so.": [
+  "game.ts"
+ ],
+ "Tell them: ask <b>how they got there</b>.": [
+  "game.ts"
+ ],
+ "The child gets halfway through explaining, stops, and laughs. \"Oh.\"": [
+  "game.ts"
+ ],
+ "The child does not put a hand up again.": [
+  "game.ts"
+ ],
+ "A child asks %n something %n does not know.": [
+  "game.ts"
+ ],
+ "Tell them: <b>say so</b>, and find out together.": [
+  "game.ts"
+ ],
+ "\"I do not know,\" says %n. The whole class leans in.": [
+  "game.ts"
+ ],
+ "%n makes something up. It involves a swan.": [
+  "game.ts"
+ ],
+ "<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age. You will live every year from here to 2879.": [
+  "game.ts"
+ ],
+ "A tribe shelters in a cave over the ridge. <b>Your pack</b> is at your feet: open it to choose what to take.": [
+  "game.ts"
+ ],
+ "Dawn breaks — Day {0}": [
+  "game.ts"
+ ],
+ "Night falls, but the tribe gathers around the fire. For the first time, the dark holds no terror.": [
+  "game.ts"
+ ],
+ "Night falls. The tribe banks up the fire and settles in round it.": [
+  "game.ts"
+ ],
+ "Dark comes down over the valley. Somebody tells a story by the fire, mostly with their arms.": [
+  "game.ts"
+ ],
+ "Night. The fire cracks, and the little ones fall asleep against whoever is nearest.": [
+  "game.ts"
+ ],
+ "No fire tonight, but wrapped in their new cloaks the tribe sleeps warm in the cave.": [
+  "game.ts"
+ ],
+ "Night falls. Without fire, the tribe huddles shivering in the cave.": [
+  "game.ts"
+ ],
+ "Too close: the point is past them, and only the shaft hits. <b>Step back</b>{0}.": [
+  "game.ts"
+ ],
+ ", or take the club (<b>X</b>)": [
+  "game.ts"
+ ],
+ "You have nothing to change to. A <b>club</b> is quicker than a spear up close: press <b>C</b>.": [
+  "game.ts"
+ ],
+ "You have no spear, only the club.": [
+  "game.ts"
+ ],
+ "craft <kbd>R</kbd> raise shield": [
+  "game.ts"
+ ],
+ "Crouching. Deer only notice you when you are very close. <b>Q</b> to stand.": [
+  "game.ts"
+ ],
+ "You are not hurt.": [
+  "game.ts"
+ ],
+ "You work salve into the wound and tie it off.": [
+  "game.ts"
+ ],
+ "You eat, fast, on your feet.": [
+  "game.ts"
+ ],
+ "Spear{0}": [
+  "game.ts"
+ ],
+ "1 stick + 1 flint": [
+  "game.ts"
+ ],
+ "Digging stick": [
+  "game.ts"
+ ],
+ "you have one": [
+  "game.ts"
+ ],
+ "You have: {0}.<br><small>Sticks lie under trees, flint on the rocky ground. <kbd>C</kbd> or <kbd>Esc</kbd> to close.</small>": [
+  "game.ts"
+ ],
+ "nothing to work with yet": [
+  "game.ts"
+ ],
+ "A spear needs <b>1 stick</b> and <b>1 flint</b>.": [
+  "game.ts"
+ ],
+ "You knap the flint to a point and bind it to the stick. <b>Spear crafted.</b>": [
+  "game.ts"
+ ],
+ "You knap the flint to a point and bind it to the stick. <b>Your first spear.</b>{0}": [
+  "game.ts"
+ ],
+ " {0} {1} over to look at the point.": [
+  "game.ts"
+ ],
+ "You break the thick end off one branch and scrape the grip with the other. <b>A club.</b> Quicker than a spear when they are on top of you, but it does not reach.{0}": [
+  "game.ts"
+ ],
+ " <b>X</b> changes between them.": [
+  "game.ts"
+ ],
+ "A digging stick needs <b>1 stick</b> and <b>1 flint</b> to weight and point it.": [
+  "game.ts"
+ ],
+ "You lash a flint point to a stout stick. <b>Digging stick crafted.</b>": [
+  "game.ts"
+ ],
+ "A stylus needs <b>1 stick</b> (a reed would do) to cut a wedge-shaped tip.": [
+  "game.ts"
+ ],
+ "You trim a stick to a sharp, wedge-shaped tip. <b>Stylus made.</b> It presses neat marks into wet clay.": [
+  "game.ts"
+ ],
+ "no room left around camp": [
+  "game.ts"
+ ],
+ "you need your digging stick (C)": [
+  "game.ts"
+ ],
+ "you need your stylus (C)": [
+  "game.ts"
+ ],
+ "go to the kiln by the storehouse": [
+  "game.ts"
+ ],
+ "go to the bloomery": [
+  "game.ts"
+ ],
+ "{0} is too far away to see": [
+  "game.ts"
+ ],
+ "Skin the {0}": [
+  "game.ts"
+ ],
+ "Butcher the deer": [
+  "game.ts"
+ ],
+ "Pick up your flint": [
+  "game.ts"
+ ],
+ "Pull your spear out": [
+  "game.ts"
+ ],
+ "Pull your spear out of the ground": [
+  "game.ts"
+ ],
+ "Open your pack from 2879": [
+  "game.ts"
+ ],
+ "Talk {0} down": [
+  "game.ts"
+ ],
+ "Enter the {0}": [
+  "game.ts"
+ ],
+ "Enter the hut": [
+  "game.ts"
+ ],
+ "Enter the house": [
+  "game.ts"
+ ],
+ "Harvest the ripe grain": [
+  "game.ts"
+ ],
+ "You cut the golden stalks and beat the seeds loose. <b>(+5 grain)</b> One handful of seed gave back a whole armful.": [
+  "game.ts"
+ ],
+ "<b>+5 grain</b>": [
+  "game.ts"
+ ],
+ "The grain is growing ({0}%)": [
+  "game.ts"
+ ],
+ "come back when it turns gold": [
+  "game.ts"
+ ],
+ "Sow the empty field": [
+  "game.ts"
+ ],
+ "needs 1 grain": [
+  "game.ts"
+ ],
+ "needs a digging stick (C) and 1 grain": [
+  "game.ts"
+ ],
+ "Break new ground and sow a field": [
+  "game.ts"
+ ],
+ "the farmers have all the fields they can tend": [
+  "game.ts"
+ ],
+ "needs a digging stick (C) and 3 grain ({0}/3)": [
+  "game.ts"
+ ],
+ "You break the meadow open, drop the seeds into the furrows and cover them. <b>The first field.</b> Nobody here has ever planted anything on purpose.": [
+  "game.ts"
+ ],
+ "Shelve your tablet{0} in the storehouse": [
+  "game.ts"
+ ],
+ "the shelves are full": [
+  "game.ts"
+ ],
+ "The tablet goes on the shelf beside the jars. <b>({0} records kept)</b>": [
+  "game.ts"
+ ],
+ "Pour your grain ({0}) into the storehouse jars": [
+  "game.ts"
+ ],
+ "the jars are full": [
+  "game.ts"
+ ],
+ "<b>+{0} grain</b> in the store ({1}/{2}).": [
+  "game.ts"
+ ],
+ "Press another tablet: count the jars": [
+  "game.ts"
+ ],
+ "Press marks into wet clay: count the jars in the store": [
+  "game.ts"
+ ],
+ "needs a stylus (C with 1 stick) and 1 clay ({0}/1)": [
+  "game.ts"
+ ],
+ "You count the jars and press a mark for each into the clay: {0} jars, and a sign for the storehouse. <b>The first written record.</b> The clay remembers, even when people argue.": [
+  "game.ts"
+ ],
+ "Smelt more copper in the kiln": [
+  "game.ts"
+ ],
+ "Pack the kiln with ore and charcoal, and smelt it": [
+  "game.ts"
+ ],
+ "needs 2 copper ore (hills, {0}) + 2 sticks ({1}/2, {2}/2)": [
+  "game.ts"
+ ],
+ "The kiln roars. When it cools, there is a red-gold lump in the ash where the green stone was. <b>Copper.</b> It bends instead of shattering, and it takes an edge.": [
+  "game.ts"
+ ],
+ "<b>+1 copper</b>": [
+  "game.ts"
+ ],
+ "Chip off flint": [
+  "game.ts"
+ ],
+ "Dig up clay": [
+  "game.ts"
+ ],
+ "Prise out the green copper ore": [
+  "game.ts"
+ ],
+ "Dig the rust-red bog ore out of the mud": [
+  "game.ts"
+ ],
+ "Gather {0}": [
+  "game.ts"
+ ],
+ "Build a fire pit": [
+  "game.ts"
+ ],
+ "needs 3 sticks + 1 dry grass ({0}/3, {1}/1)": [
+  "game.ts"
+ ],
+ "You stack the wood over the dry grass. The tribe watches, puzzled.": [
+  "game.ts"
+ ],
+ "Strike flint to rekindle": [
+  "game.ts"
+ ],
+ "Strike flint into the grass": [
+  "game.ts"
+ ],
+ "needs 1 flint": [
+  "game.ts"
+ ],
+ "Rekindle it with your 2879 lighter": [
+  "game.ts"
+ ],
+ "Light it with your 2879 plasma lighter": [
+  "game.ts"
+ ],
+ "Cook meat over the fire": [
+  "game.ts"
+ ],
+ "The meat sizzles. <b>(+1 cooked meat)</b>": [
+  "game.ts"
+ ],
+ "The meat sizzles.{0}": [
+  "game.ts"
+ ],
+ " The smell brings them over to the fire.": [
+  "game.ts"
+ ],
+ "Call the town to the hearth and read the record aloud": [
+  "game.ts"
+ ],
+ "you need the scribe here": [
+  "game.ts"
+ ],
+ "Share {0} ({1}) with the village": [
+  "game.ts"
+ ],
+ "Share the first bread with the village": [
+  "game.ts"
+ ],
+ "Share the feast with the tribe": [
+  "game.ts"
+ ],
+ "Grind grain and bake flatbread on the hearth stones": [
+  "game.ts"
+ ],
+ "needs 2 grain": [
+  "game.ts"
+ ],
+ "You crush the grain between two stones, wet it, and lay it on the hot hearth. The smell of <b>bread</b> drifts through the village for the first time.": [
+  "game.ts"
+ ],
+ "Feed the fire a stick (fuel {0}%)": [
+  "game.ts"
+ ],
+ "The fire burns (fuel {0}%)": [
+  "game.ts"
+ ],
+ "bring sticks to feed it": [
+  "game.ts"
+ ],
+ "Hold E": [
+  "game.ts"
+ ],
+ "it is in your pack": [
+  "game.ts"
+ ],
+ "its charge is spent": [
+  "game.ts"
+ ],
+ "<b>{0}</b> strikes flint and rekindles the fire. The knowledge lives on without you.": [
+  "game.ts"
+ ],
+ "Sparks catch the dry grass… <b>FIRE.</b> The tribe cries out and backs away, then slowly creeps closer. They saw you do it with stones they could pick up themselves. (+30 Trust)": [
+  "game.ts"
+ ],
+ "You thumb the lighter. A blue-white tongue of plasma licks the grass and it goes up at once. <b>FIRE.</b> The tribe falls to its knees. Nobody here will ever think they could do that themselves.": [
+  "game.ts"
+ ],
+ "The lighter sputters, flickers and goes cold. <b>Its charge is spent.</b> From now on it is a lump of metal, and fire comes from flint.": [
+  "game.ts"
+ ],
+ "The lighter's charge strip blinks red: <b>one light left.</b>": [
+  "game.ts"
+ ],
+ "The fire burns out — the Firekeeper will rekindle it.": [
+  "game.ts"
+ ],
+ "The fire has burned out. Feed it sticks to keep it alive.": [
+  "game.ts"
+ ],
+ "{0} has been watching the Firekeeper closely… and now knows fire too. ({1}/{2})": [
+  "game.ts"
+ ],
+ "{0} and {1} stay out front": [
+  "game.ts"
+ ],
+ "{0} stays out front": [
+  "game.ts"
+ ],
+ "<b>{0}</b> sees you and shrieks. The tribe scatters into the cave. {1}, sticks held out. Nothing in this valley shines like your coat.": [
+  "game.ts"
+ ],
+ "<b>{0}</b> sees you and stops dead. A whisper runs through the {1}. Then {2} comes over, slowly.": [
+  "game.ts"
+ ],
+ "<b>{0}</b> spots you and calls out. Heads turn your way, and {1} comes over to see who you are.": [
+  "game.ts"
+ ],
+ "{0} comes over to you. {1}": [
+  "game.ts"
+ ],
+ "\"{0}… you hear them? Wolves. Come in{1}. Outside, they eat you.\"": [
+  "game.ts"
+ ],
+ "\"You go on the big grass? The cat with the long teeth is there. It takes our deer. It takes people too.\"": [
+  "game.ts"
+ ],
+ "\"Why you carry sticks and dry grass? For a bed?\"": [
+  "game.ts"
+ ],
+ "\"You put sticks in the stone ring. Why? What happens now?\"": [
+  "game.ts"
+ ],
+ "\"The hot light. Show me how the stones bite. I want to make it too.\"": [
+  "game.ts"
+ ],
+ "\"Your stick has a stone tooth. It kills better? Show me.\"": [
+  "game.ts"
+ ],
+ "\"Bellies are empty, {0}. You hunt with us? You are clever.\"": [
+  "game.ts"
+ ],
+ "\"{0}. The deer run from us. Make them come to us?\"": [
+  "game.ts"
+ ],
+ "\"{0}, are you hungry? Do sky-people eat?\"": [
+  "game.ts"
+ ],
+ "\"Cold. The tooth is still in my arm. It is cold, cold.\"": [
+  "game.ts"
+ ],
+ "\"{0} shakes all night. We lie on both sides. It does not help. You know what helps?\"": [
+  "game.ts"
+ ],
+ "\"The black one is not like the others. It is not hungry. It comes anyway.\"": [
+  "game.ts"
+ ],
+ "\"The black one looked at the fire and went away. I think about its face. I laugh.\"": [
+  "game.ts"
+ ],
+ "\"Sky water. Good for grass. Bad for bones.\"": [
+  "game.ts"
+ ],
+ "\"The big ones walk to the water. My mother's mother saw them. You do not stand in front.\"": [
+  "game.ts"
+ ],
+ "\"{0}, where is your tribe? Why you walk alone?\"": [
+  "game.ts"
+ ],
+ "\"Why are your hands so soft, {0}? You never dig?\"": [
+  "game.ts"
+ ],
+ "\"Your skin is strange. Is it skin? I touch it?\"": [
+  "game.ts"
+ ],
+ "\"Since the fire, the children sleep. No more crying in the dark.\"": [
+  "game.ts"
+ ],
+ "{0} watches your hands closely, waiting.": [
+  "game.ts"
+ ],
+ "\"Show me. I watch.\"": [
+  "game.ts"
+ ],
+ "\"The arm still hurts. But it is my arm, and it is warm.\"": [
+  "game.ts"
+ ],
+ "{0} holds the bitten arm out to the fire and grins at you.": [
+  "game.ts"
+ ],
+ "\"Cold… so cold. It is not the bite. It is the cold.\"": [
+  "game.ts"
+ ],
+ "{0} is shaking too hard to speak.": [
+  "game.ts"
+ ],
+ "\"Wind cannot find us inside. I build more.\"": [
+  "game.ts"
+ ],
+ "{0} is lashing poles together, tongue between their teeth.": [
+  "game.ts"
+ ],
+ "\"Bring skins. I make them warm.\"": [
+  "game.ts"
+ ],
+ "{0} is chewing a strip of hide soft.": [
+  "game.ts"
+ ],
+ "\"Belly empty… the children cry.\"": [
+  "game.ts"
+ ],
+ "{0} looks thin and tired.": [
+  "game.ts"
+ ],
+ "\"Fire is hungry. I feed it sticks. It does not die.\"": [
+  "game.ts"
+ ],
+ "\"Fire is mine to keep now. Night does not frighten us.\"": [
+  "game.ts"
+ ],
+ "\"Sharp stick! The deer will fall.\"": [
+  "game.ts"
+ ],
+ "\"I go where the deer eat. I wait. I strike.\"": [
+  "game.ts"
+ ],
+ "\"Cold… dark… the wolves are near.\"": [
+  "game.ts"
+ ],
+ "\"Night is long. We stay in the cave.\"": [
+  "game.ts"
+ ],
+ "\"Night is long. We stay inside.\"": [
+  "game.ts"
+ ],
+ "They touch the ground before you. \"Sky-one gave us the hot light.\"": [
+  "game.ts"
+ ],
+ "\"Fire-Giver… what do you ask of us?\"": [
+  "game.ts"
+ ],
+ "\"Stranger makes the hot light! Show us. Show us!\"": [
+  "game.ts"
+ ],
+ "{0} holds their hands toward the warmth and grins at you.": [
+  "game.ts"
+ ],
+ "\"The black one walks round the cave at night. I hear it breathe.\"": [
+  "game.ts"
+ ],
+ "\"Stones in a ring. Old ones made it. Nobody remembers why.\"": [
+  "game.ts"
+ ],
+ "\"Dry grass by the water, the long yellow kind. It cracks when you bend it.\"": [
+  "game.ts"
+ ],
+ "\"You stood in front of the wolf. Nobody does that.\"": [
+  "game.ts"
+ ],
+ "\"The grey stones by the rocks to the west bite your fingers. Sharp. They spit when you hit them together.\"": [
+  "game.ts"
+ ],
+ "\"Sticks under the trees. Always sticks. What do you want with them?\"": [
+  "game.ts"
+ ],
+ "\"At night the little ones cry with cold. We lie close. It is not enough.\"": [
+  "game.ts"
+ ],
+ "\"You look at the stone ring a lot. What do you see in it?\"": [
+  "game.ts"
+ ],
+ "\"Once, lightning hit a tree on the hill. It was hot for days. Then it went out, and we were cold again.\"": [
+  "game.ts"
+ ],
+ "\"Your hands are soft. You do not dig. What do you do?\"": [
+  "game.ts"
+ ],
+ "\"The wolf does not fear us. It fears nothing. Maybe nothing.\"": [
+  "game.ts"
+ ],
+ "\"You came from over the ridge. Is it warm there?\"": [
+  "game.ts"
+ ],
+ "{0} trembles and will not meet your eyes.": [
+  "game.ts"
+ ],
+ "\"You walk with light in your skin. Are you of the sky?\"": [
+  "game.ts"
+ ],
+ "{0} eyes your strange clothes. \"Hrrm. Not from the valley.\"": [
+  "game.ts"
+ ],
+ "{0} looks you up and down. \"Hrrm. Not from the valley.\"": [
+  "game.ts"
+ ],
+ "{0} keeps very still and watches you.": [
+  "game.ts"
+ ],
+ "\"You smell strange. Where is your tribe?\"": [
+  "game.ts"
+ ],
+ "\"Seeds go in, food comes up. I still don't understand it, but it works.\"": [
+  "game.ts"
+ ],
+ "\"The deer eat my field when I sleep. I need a fence.\"": [
+  "game.ts"
+ ],
+ "{0} has dirt to the elbows and looks very pleased about it.": [
+  "game.ts"
+ ],
+ "\"Grind, wet, flip. Grind, wet, flip. My arms are like a bear's now.\"": [
+  "game.ts"
+ ],
+ "\"Bring me grain. Everyone wants bread now.\"": [
+  "game.ts"
+ ],
+ "\"A pot holds grain all winter. Mice can't get in.\"": [
+  "game.ts"
+ ],
+ "{0} turns a coil of clay in their hands, humming.": [
+  "game.ts"
+ ],
+ "\"The deer are fewer every year. We are hungry.\"": [
+  "game.ts"
+ ],
+ "{0} is chewing a grass stem to forget their belly.": [
+  "game.ts"
+ ],
+ "\"My grandmother's grandmother kept this fire. So do I.\"": [
+  "game.ts"
+ ],
+ "\"The fire has not gone out since before anyone remembers.\"": [
+  "game.ts"
+ ],
+ "\"The herds go further away every season. A day's walk now.\"": [
+  "game.ts"
+ ],
+ "\"I hunt like my fathers. But I come back with less.\"": [
+  "game.ts"
+ ],
+ "\"Every child in the village has a cloak. I made half of them.\"": [
+  "game.ts"
+ ],
+ "{0} is scraping a hide, flint flashing.": [
+  "game.ts"
+ ],
+ "\"Huts, huts, huts. Could a hut be made of something other than hide?\"": [
+  "game.ts"
+ ],
+ "\"Mud and straw dry hard in the sun. I have been thinking about that.\"": [
+  "game.ts"
+ ],
+ "\"You made the grass give us food. How?\"": [
+  "game.ts"
+ ],
+ "{0} keeps looking toward the fields, as if they might vanish.": [
+  "game.ts"
+ ],
+ "{0} drops to their knees. \"The stories said the Fire-Giver would return.\"": [
+  "game.ts"
+ ],
+ "\"The old songs speak of you. You have not changed at all.\"": [
+  "game.ts"
+ ],
+ "\"What gift have you brought us this time, Sky-one?\"": [
+  "game.ts"
+ ],
+ "{0} squints at you. \"A stranger. We have not had one in years.\"": [
+  "game.ts"
+ ],
+ "\"You walk like the people in the old stories. Strange.\"": [
+  "game.ts"
+ ],
+ "\"The wild grain by the meadow? We pick it when we pass. Why?\"": [
+  "game.ts"
+ ],
+ "{0} offers you a strip of dried meat, then watches you eat it.": [
+  "game.ts"
+ ],
+ "\"Wedge, wedge, circle. Ten and two. The clay never forgets.\"": [
+  "game.ts"
+ ],
+ "\"People bring me arguments now. I bring them the tablet.\"": [
+  "game.ts"
+ ],
+ "{0} has clay under every fingernail and looks very serious about it.": [
+  "game.ts"
+ ],
+ "\"Green stone in, red metal out. I still don't know why.\"": [
+  "game.ts"
+ ],
+ "\"A copper blade stays sharp a whole season. Flint? A week.\"": [
+  "game.ts"
+ ],
+ "\"Round. Everything should be round. I'm thinking about the pots next.\"": [
+  "game.ts"
+ ],
+ "\"One ox, one cart, ten sacks. My grandfather carried one.\"": [
+  "game.ts"
+ ],
+ "\"Grain went missing again. I know it was the family by the wall.\"": [
+  "game.ts"
+ ],
+ "\"I gave nine jars to the store. They say I gave six. Who can prove it?\"": [
+  "game.ts"
+ ],
+ "{0} is shouting at a neighbour about grain.": [
+  "game.ts"
+ ],
+ "\"The storekeeper swears the jars were full. Then where did it go?\"": [
+  "game.ts"
+ ],
+ "\"The fields go all the way to the old palisade now.\"": [
+  "game.ts"
+ ],
+ "\"Good harvest. Too good. Nobody can keep track of it.\"": [
+  "game.ts"
+ ],
+ "\"I make jars faster than they can fill them. Then they argue about the jars.\"": [
+  "game.ts"
+ ],
+ "{0} is pressing a pattern into a wet pot with a thumbnail.": [
+  "game.ts"
+ ],
+ "\"Bread for the whole town, every morning. Ask me how many loaves. I couldn't tell you.\"": [
+  "game.ts"
+ ],
+ "\"Mud bricks, three hundred a day. The town needs a wall, a big one.\"": [
+  "game.ts"
+ ],
+ "\"The store is full but nobody will share until they know whose grain it is.\"": [
+  "game.ts"
+ ],
+ "{0} bows low. \"The priests said you would walk among us again.\"": [
+  "game.ts"
+ ],
+ "\"Are you the one in the old songs? The one who gave fire, and then grain?\"": [
+  "game.ts"
+ ],
+ "\"Tell us what the gods want. The priests keep changing their minds.\"": [
+  "game.ts"
+ ],
+ "{0} looks you over. \"Trader? We have grain. Too much grain, and too many arguments.\"": [
+  "game.ts"
+ ],
+ "\"You count well, stranger? We could use someone who counts.\"": [
+  "game.ts"
+ ],
+ "\"There is green stone in the {0} hills. Pretty. Useless.\"": [
+  "game.ts"
+ ],
+ "{0} is drawing marks in the dirt with a stick, then rubbing them out.": [
+  "game.ts"
+ ],
+ "{0} edges toward you {1}, ready to run, and stops an arm's length away. Their eyes go up and down your coat, which catches the light in a way nothing in this valley does. \"What… are you?\"": [
+  "game.ts"
+ ],
+ "with a stick held out": [
+  "game.ts"
+ ],
+ "with empty hands half raised": [
+  "game.ts"
+ ],
+ "{0} freezes. Their eyes go to your coat, which catches the light in a way nothing in this valley does. {1}": [
+  "game.ts"
+ ],
+ "They grip their stick.": [
+  "game.ts"
+ ],
+ "They take a step back.": [
+  "game.ts"
+ ],
+ "{0} walks right up to you and looks you over. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. \"You. Which people? Why you walk alone?\"": [
+  "game.ts"
+ ],
+ "{0} squints at you. The hide wrap fools them for a moment, but you walk wrong, and you smell wrong. They go very still.": [
+  "game.ts"
+ ],
+ "{0} lowers the stick, slowly.": [
+  "game.ts"
+ ],
+ "{0}'s shoulders drop.": [
+  "game.ts"
+ ],
+ "Crouch down and show your empty hands <small>(they will see a stranger)</small>": [
+  "game.ts"
+ ],
+ "{0} Then they hand you a strip of dried meat and watch you eat it. <b>(+8 Trust)</b>": [
+  "game.ts"
+ ],
+ "Cyan light spills from your wrist. {0} {1}throws themselves flat on the ground. By nightfall, the whole tribe has heard. <b>(Awe +20)</b>": [
+  "game.ts"
+ ],
+ "drops the stick and ": [
+  "game.ts"
+ ],
+ "{0} sees you and goes pale. \"{1}…\" They drop to their knees, and the people behind them do the same.": [
+  "game.ts"
+ ],
+ "The Fire-Giver": [
+  "game.ts"
+ ],
+ "The one from the old songs": [
+  "game.ts"
+ ],
+ "Let them kneel <small>(the old story is true)</small>": [
+  "game.ts"
+ ],
+ "They stay on their knees until you tell them to rise. <b>(Awe +8)</b>": [
+  "game.ts"
+ ],
+ "Lift them up: you are only a traveler <small>(let the story fade)</small>": [
+  "game.ts"
+ ],
+ "You pull {0} to their feet. \"Just a traveler,\" you say. They do not quite believe you, but they want to. <b>(Awe −15, +6 Trust)</b>": [
+  "game.ts"
+ ],
+ "{0} breaks off from the others and comes straight over. \"A stranger. We have not had one in a long time. Where from?\"": [
+  "game.ts"
+ ],
+ "{0} squints at you. \"A stranger. We have not had one in a long time.\"": [
+  "game.ts"
+ ],
+ "Trade news like any traveler would": [
+  "game.ts"
+ ],
+ "You swap stories of the road. {0} laughs at one of them. <b>(+6 Trust)</b>": [
+  "game.ts"
+ ],
+ "{0} stumbles back from the light and falls to their knees. \"The old stories…\" <b>(Awe +20)</b>": [
+  "game.ts"
+ ],
+ "Offer a gift{0}": [
+  "game.ts"
+ ],
+ "nothing to give": [
+  "game.ts"
+ ],
+ "{0} turns the gift over in their hands, then nods slowly. <b>(+6 Trust)</b>": [
+  "game.ts"
+ ],
+ "Take command <small>(under a name that is not yours)</small>": [
+  "game.ts"
+ ],
+ "Lead them <small>(a god of war, and nothing without you)</small>": [
+  "game.ts"
+ ],
+ "No: the line belongs to them <small>(Might −6)</small>": [
+  "game.ts"
+ ],
+ "Stop the lesson for now": [
+  "game.ts"
+ ],
+ "the only {0}, and the town needs one": [
+  "game.ts"
+ ],
+ " · stops being a {0}": [
+  "game.ts"
+ ],
+ "Show them": [
+  "game.ts"
+ ],
+ "take them hunting: you go first, then they try": [
+  "game.ts"
+ ],
+ "you go first, they copy": [
+  "game.ts"
+ ],
+ "Put {0} straight into their head through the wrist link <small>(instant: they will see a god, and lean on you{1})</small>": [
+  "game.ts"
+ ],
+ "Ask them to set down their work as {0} <small>(frees them to learn something else)</small>": [
+  "game.ts"
+ ],
+ "the town needs its only {0}": [
+  "game.ts"
+ ],
+ "{0} puts down the tools of a {1} and wipes their hands. \"Then show me something new.\"": [
+  "game.ts"
+ ],
+ "Ask them to stop a moment <small>(to teach them something)</small>": [
+  "game.ts"
+ ],
+ "{0} sets down what they were doing and turns to you.": [
+  "game.ts"
+ ],
+ "Give your tablets ({0}) to the scribe": [
+  "game.ts"
+ ],
+ "{0} reads your marks under their breath, nods, and shelves them. \"Neat. Your tens are good.\"": [
+  "game.ts"
+ ],
+ "Put your grain ({0}) in the village stores": [
+  "game.ts"
+ ],
+ "the stores are full: make pots": [
+  "game.ts"
+ ],
+ "{0} pours the grain into the store. \"Food for the cold months.\"": [
+  "game.ts"
+ ],
+ "Hand over hides ({0}) to make cloaks": [
+  "game.ts"
+ ],
+ "{0} piles the hides by the cave. \"I make them warm. One for each.\"": [
+  "game.ts"
+ ],
+ "{0} follows you, watching closely. <b>Do it first so they can see:</b> {1}.{2}": [
+  "game.ts"
+ ],
+ " <i>You'll need {0}.</i>": [
+  "game.ts"
+ ],
+ "{0} wanders off. You can start the lesson again any time.": [
+  "game.ts"
+ ],
+ "Your sparks catch, and a small flame flickers between you.": [
+  "game.ts"
+ ],
+ "{0} saw all of it: the slow creep downwind, the throw. They run to the deer and pull your spear out of it, wide-eyed. Their own sticks never once did that.": [
+  "game.ts"
+ ],
+ "Fat peels away in long strips under the flint. Then you hand them a fresh hide.": [
+  "game.ts"
+ ],
+ "You lean three poles together and throw the hide over them. Then you pull it down and hand them the poles.": [
+  "game.ts"
+ ],
+ "You break a strip of soil and press the seeds in, one by one. Then you hand them the grain.": [
+  "game.ts"
+ ],
+ "You rub the husks off, grind the grain to flour, and bake a flatbread on the hearth. Then you hand them grain of their own.": [
+  "game.ts"
+ ],
+ "You roll coils, stack them into a pot and smooth the joins. Then you squash it flat and hand them the clay.": [
+  "game.ts"
+ ],
+ "You smooth the clay flat and press a row of wedges into it: one for each jar. Then you hand them the stylus and fresh clay.": [
+  "game.ts"
+ ],
+ "You pack ore and charcoal into the kiln and blow until it roars. Then you rake it out and hand them more ore.": [
+  "game.ts"
+ ],
+ "You layer ore and charcoal and lean on the bellows until the shaft roars, then drag out a glowing lump. Then you hand them the rest of the ore.": [
+  "game.ts"
+ ],
+ "You set your feet, tuck your chin behind the rim, and thrust: out, back, out, back. Then you hand them a shield and a spear of their own.": [
+  "game.ts"
+ ],
+ "You peg three planks together and carve them round. Then you knock it apart and hand them the wood.": [
+  "game.ts"
+ ],
+ "You boil a jar, scrub your hands with ash up to the elbow, and only then lay a wet cloth on a hot forehead. Then you hand them the other jar.": [
+  "game.ts"
+ ],
+ "You ask them something, and wait, much longer than is comfortable. Then you hand them the tablet.": [
+  "game.ts"
+ ],
+ "You press four little marks into the clay, and point at each one, and make its sound. Then you point at {0}, and hand them fresh clay.": [
+  "game.ts"
+ ],
+ "{0} <b>Now {1} tries. Coach them.</b>": [
+  "game.ts"
+ ],
+ "{0} sets off after another deer, crouching the way you did. <b>Go with them</b> and coach them when they get close.": [
+  "game.ts"
+ ],
+ "Coaching {0}: {1}": [
+  "game.ts"
+ ],
+ "{0} Press <kbd>E</kbd> when the marker is in the gold.": [
+  "game.ts"
+ ],
+ "They try again…": [
+  "game.ts"
+ ],
+ " A perfect lesson. (+{0} Trust)": [
+  "game.ts"
+ ],
+ " (+{0} Trust)": [
+  "game.ts"
+ ],
+ " They learned it with their own hands, not from a vision.": [
+  "game.ts"
+ ],
+ "{0} makes fire on their own! <b>{1} is now the tribe's Firekeeper.</b>": [
+  "game.ts"
+ ],
+ "{0} makes fire on their own!": [
+  "game.ts"
+ ],
+ "{0}'s spear flies true and the deer goes down. <b>{1} is now a Hunter</b>, and will lead hunts with stone-tipped spears when food runs low.": [
+  "game.ts"
+ ],
+ "{0} sows a field of their own! <b>{1} is now a Farmer</b>{2} and will tend, harvest and resow the fields.": [
+  "game.ts"
+ ],
+ " ({0} farmers)": [
+  "game.ts"
+ ],
+ "{0} presses a whole tablet without help! <b>{1} is now a Scribe</b>{2} and will keep the storehouse records.": [
+  "game.ts"
+ ],
+ " ({0} scribes)": [
+  "game.ts"
+ ],
+ "{0} pulls copper from the kiln on their own. <b>{1} is now the Smith</b> and will make copper sickles: every harvest brings in more.": [
+  "game.ts"
+ ],
+ "{0} drags out a bloom of their own and beats it into a bar. <b>{1} is now the Ironsmith.</b> No tin, no ships, no king across the water: just mud, charcoal and work. {2}": [
+  "game.ts"
+ ],
+ "Bring your own bloom to the bloomery and make a blade of it.": [
+  "game.ts"
+ ],
+ "{0} steps back into place without being told. <b>{1} is now a Soldier</b>{2} and will stand guard at the breach.": [
+  "game.ts"
+ ],
+ " ({0} in the line)": [
+  "game.ts"
+ ],
+ "{0} washes, boils, washes again, and goes in to them. <b>{1} is now a Physician.</b> Nobody can see what it is they are washing off. But there are two jars on the wall, and one of them is green.": [
+  "game.ts"
+ ],
+ "{0} sits down on a step with six children and a question. <b>{1} is now a Teacher.</b> What they know will not die with whoever knows it.": [
+  "game.ts"
+ ],
+ "{0} writes the names of everyone in the street, one after another, and reads them back. <b>Twenty-two signs, and anyone can learn them.</b> {1} will teach the others.": [
+  "game.ts"
+ ],
+ "{0} rolls the town's first cart up to the storehouse. <b>{1} is now the Wheelwright.</b> Carts let the farmers bring in the harvest much faster.": [
+  "game.ts"
+ ],
+ "{0} bakes their first flatbread. <b>{1} is now the Baker</b> and will turn the village's stored grain into bread.": [
+  "game.ts"
+ ],
+ "{0} pulls a whole pot from the embers. <b>{1} is now the Potter.</b> Every pot lets the village store more grain.": [
+  "game.ts"
+ ],
+ "{0} has built the tribe's first hut! <b>{1} is now the Builder</b> and will put up more on their own.": [
+  "game.ts"
+ ],
+ "{0} wears the first cloak. <b>{1} is now the Hide-worker.</b> Bring hides from hunts and they will make cloaks for everyone.": [
+  "game.ts"
+ ],
+ "You touch {0}'s brow and the link hums. The knowledge pours in as a vision. They will treat it as a sacred gift, and you as its only source. {1} <b>(Awe +12)</b>": [
+  "game.ts"
+ ],
+ "{0} has made a cloak for {1}. ({2}/{3} cloaked)": [
+  "game.ts"
+ ],
+ "The tribe is starving. Hunt, and cook what you catch.": [
+  "game.ts"
+ ],
+ "The deer are too quick today. {0} go down to the meadow to dig for roots instead.": [
+  "game.ts"
+ ],
+ "{0} brings in the harvest, but the stores are full and grain rots on the ground. <b>Pots would help.</b>": [
+  "game.ts"
+ ],
+ "{0} harvests a field and resows it. <b>(Grain store {1}/{2})</b>": [
+  "game.ts"
+ ],
+ "{0} has broken new ground for another field. ({1} fields)": [
+  "game.ts"
+ ],
+ "{0} bakes a stack of flatbread for the village. <b>(Food +16)</b>": [
+  "game.ts"
+ ],
+ "The village boils stored grain into a thin porridge. <b>(Food +8)</b> A baker would get more out of it.": [
+  "game.ts"
+ ],
+ "{0} has fired another storage pot. <b>(Grain store holds {1})</b>": [
+  "game.ts"
+ ],
+ " <small>· next: get {0}{1}</small>": [
+  "game.ts"
+ ],
+ " <small>· next: earn Trust ({0}/{1}): offer gifts, share food, help out</small>": [
+  "game.ts"
+ ],
+ " <small>· finish teaching {0} first</small>": [
+  "game.ts"
+ ],
+ " <small>· next: talk to {0} (E), who has no job yet, and choose “{1}: {2}”</small>": [
+  "game.ts"
+ ],
+ " <small>· everyone is busy: a hunter or someone with no job can learn this</small>": [
+  "game.ts"
+ ],
+ "<b>{0} grain has vanished from the storehouse.</b> {1} blames {2}. {3} blames the storekeeper. Nobody can prove anything. <i>If only someone had counted.</i>": [
+  "game.ts"
+ ],
+ "Grain is missing from the store again (−{0}). {1} and {2} are shouting about it.": [
+  "game.ts"
+ ],
+ "{0} has counted every jar in the storehouse and written down who gave what. <b>The grain has stopped disappearing.</b> Now the town should hear it.": [
+  "game.ts"
+ ],
+ "{0} files another tablet. <b>({1} records)</b>": [
+  "game.ts"
+ ],
+ "{0} has finished another cart. ({1} carts)": [
+  "game.ts"
+ ],
+ "{0} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then {1} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>": [
+  "game.ts"
+ ],
+ "Keep teaching: copper from the green stone in the {0} hills, wheels, more scribes. When you are ready, rest on the furs in the <b>{1}</b> to let the years pass.": [
+  "game.ts"
+ ],
+ "They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>{0}</b>.": [
+  "game.ts"
+ ],
+ "Train a second scribe ({0}/2){1}": [
+  "game.ts"
+ ],
+ "by the western rocks": [
+  "game.ts"
+ ],
+ "Train a smith": [
+  "game.ts"
+ ],
+ "Train a smith: copper sickles reap more{0}": [
+  "game.ts"
+ ],
+ "from the {0} hills (compass: Copper ore)": [
+  "game.ts"
+ ],
+ "Smelt copper yourself first: dig ore in the {0} hills ({1}/1), then hold E at the kiln by the storehouse": [
+  "game.ts"
+ ],
+ "Train a wheelwright: carts make the farmers quicker{0}": [
+  "game.ts"
+ ],
+ "from under the trees": [
+  "game.ts"
+ ],
+ "Keep a dozen records ({0}/12)": [
+  "game.ts"
+ ],
+ "Fill the storehouse ({0}/25)": [
+  "game.ts"
+ ],
+ "Keep the town fed ({0}/70)": [
+  "game.ts"
+ ],
+ "Train a second farmer ({0}/2){1}": [
+  "game.ts"
+ ],
+ "of wild grain, from the meadow's edge ({0})": [
+  "game.ts"
+ ],
+ "Train a baker: someone to grind grain into bread{0}": [
+  "game.ts"
+ ],
+ "from a harvested field": [
+  "game.ts"
+ ],
+ " <small>· first harvest a field</small>": [
+  "game.ts"
+ ],
+ "Train a potter: every pot lets the store hold more grain{0}": [
+  "game.ts"
+ ],
+ "from the clay bank by the western rocks (compass: Flint)": [
+  "game.ts"
+ ],
+ "Six fields under the plough ({0}/6)": [
+  "game.ts"
+ ],
+ "Fill the grain stores ({0}/20)": [
+  "game.ts"
+ ],
+ "Keep the village fed ({0}/70)": [
+  "game.ts"
+ ],
+ "Everyone can make fire ({0}/{1})": [
+  "game.ts"
+ ],
+ "Train a second hunter ({0}/2){1}": [
+  "game.ts"
+ ],
+ "(press C with 1 stick + 1 flint)": [
+  "game.ts"
+ ],
+ "Train a hide-worker: raw skins rot, worked ones keep{0}": [
+  "game.ts"
+ ],
+ "(hide: skin a kill with E)": [
+  "game.ts"
+ ],
+ "Train a builder: huts, so not everyone sleeps in the cave{0}": [
+  "game.ts"
+ ],
+ "Cloak the whole tribe ({0}/{1})": [
+  "game.ts"
+ ],
+ "Fill the food stores ({0}/70)": [
+  "game.ts"
+ ],
+ "Nearly four centuries lie between this city and the next time you will be needed. It will lose this war, and outlive it. ": [
+  "game.ts"
+ ],
+ "What it has learned about water, fever and crowds when you rest is what later cities will be able to look up.": [
+  "game.ts"
+ ],
+ "Seven and a half centuries lie between this city and the next time you will be needed. Most of the world spends them in the dark. ": [
+  "game.ts"
+ ],
+ "What this city can make, remember and defend when you rest is what it will have to get through them with.": [
+  "game.ts"
+ ],
+ "More than two thousand years lie between this town and the age of iron. You will live through every one. ": [
+  "game.ts"
+ ],
+ "What the town can write, smelt and carry when you rest is what its cities will be built from.": [
+  "game.ts"
+ ],
+ "Six and a half thousand years lie between this village and the first cities. You will live through all of them. ": [
+  "game.ts"
+ ],
+ "Whatever farming this village knows when you rest is what it carries into them.": [
+  "game.ts"
+ ],
+ "You could stay with them for decades, but not forever: sooner or later they will notice you never age. ": [
+  "game.ts"
+ ],
+ "When the years pass, what this tribe knows is all it keeps.": [
+  "game.ts"
+ ],
+ "<br><br><b>Still undone:</b><br>{0}": [
+  "game.ts"
+ ],
+ "<br><br><b>The tribe is ready.</b>": [
+  "game.ts"
+ ],
+ "Let the years pass?": [
+  "game.ts"
+ ],
+ "Live through the years": [
+  "game.ts"
+ ],
+ "Days become seasons. Seasons become years.": [
+  "game.ts"
+ ],
+ "The ice comes and goes. Every hundred thousand years or so, the winters win for a while.": [
+  "game.ts"
+ ],
+ "{0} grows grey beside the fire. You do not.": [
+  "game.ts"
+ ],
+ "{0} grows grey. You do not. To them, that proves everything.": [
+  "game.ts"
+ ],
+ "Hut by hut, the camp becomes a village.": [
+  "game.ts"
+ ],
+ "Without shelter, they never stray far from the cave.": [
+  "game.ts"
+ ],
+ "The whispers start. Before they turn to fear, you walk away, and return generations later as a stranger.": [
+  "game.ts"
+ ],
+ "Children are born, grow old and die, all of them kneeling to you.": [
+  "game.ts"
+ ],
+ "There is no machine to carry you forward. You live through every one of those years.": [
+  "game.ts"
+ ],
+ "A warm age, as warm as your own. Then the cold creeps back, one last time.": [
+  "game.ts"
+ ],
+ "The last great cold. Woolly mammoths come down across the frozen grass.": [
+  "game.ts"
+ ],
+ "The stone-tipped spear has outlived ten thousand generations. With it, the hunters bring down a mammoth.": [
+  "game.ts"
+ ],
+ "The tribe watches them pass. With sharpened sticks, nobody dares go near one.": [
+  "game.ts"
+ ],
+ "The ice is retreating, and the mammoths go with it. Something new is beginning.": [
+  "game.ts"
+ ],
+ "Meet the tribe first.": [
+  "game.ts"
+ ],
+ "A hunting party is already out.": [
+  "game.ts"
+ ],
+ "Nobody is free to hunt right now.": [
+  "game.ts"
+ ],
+ "No deer in the meadow. Wait for the herd to return.": [
+  "game.ts"
+ ],
+ "Food is running low. {0} pick up their spears and head out after the herd. <b>Nobody told them to.</b>": [
+  "game.ts"
+ ],
+ "Bellies are getting empty. {0} grab sharpened sticks and go after the deer, the way they always have.": [
+  "game.ts"
+ ],
+ "{0} take their sticks and go out after the herd again.": [
+  "game.ts"
+ ],
+ "Hungry, {0} try the deer once more. They go wide this time, and slow.": [
+  "game.ts"
+ ],
+ "{0} head for the meadow to hunt.{1}": [
+  "game.ts"
+ ],
+ " <i>Without a spear, their odds are poor.</i>": [
+  "game.ts"
+ ],
+ "The hunters bring down a deer!": [
+  "game.ts"
+ ],
+ "The deer bolts. The hunters return empty-handed.": [
+  "game.ts"
+ ],
+ "The hunters roast the meat at the fire themselves and share it out. <b>(Food +30)</b>": [
+  "game.ts"
+ ],
+ "The hunters share the raw meat. It is better than nothing. <b>(Food +14)</b>": [
+  "game.ts"
+ ],
+ "The hunting party drops fresh meat and a hide at camp. <b>(+2 raw meat, +1 hide)</b>": [
+  "game.ts"
+ ],
+ "Leave the cave": [
+  "game.ts"
+ ],
+ "Step outside": [
+  "game.ts"
+ ],
+ "Rest on the {0}: let the years pass…": [
+  "game.ts"
+ ],
+ "Rest on the {0}": [
+  "game.ts"
+ ],
+ "not yet: the tribe still needs you": [
+  "game.ts"
+ ],
+ "Look at the cave paintings": [
+  "game.ts"
+ ],
+ "Look at the paintings on the wall": [
+  "game.ts"
+ ],
+ "Handprints, dozens of them, some tiny.": [
+  "game.ts"
+ ],
+ "A great red flame with two figures dancing beside it.": [
+  "game.ts"
+ ],
+ "Hunters with spears, and a deer twice their size.": [
+  "game.ts"
+ ],
+ "<b>At the centre, a figure crowned in light. You.</b>": [
+  "game.ts"
+ ],
+ "Three pointed huts in a row.": [
+  "game.ts"
+ ],
+ "People wrapped in hides, standing in the snow.": [
+  "game.ts"
+ ],
+ "Fresh paint: rows of grain under a red sun, and someone bending to cut them.": [
+  "game.ts"
+ ],
+ "Someone has painted a clay tablet here, wedge marks and all, as if the {0} should keep a record.": [
+  "game.ts"
+ ],
+ "A kiln with a red heart, and a figure holding up something that shines.": [
+  "game.ts"
+ ],
+ "A row of fat round pots, painted by someone very proud of them.": [
+  "game.ts"
+ ],
+ "A ship with an eye on her bow, under a white sail.": [
+  "game.ts"
+ ],
+ "The temple on its rock.": [
+  "game.ts"
+ ],
+ "Two people and a flame on an altar. They do not know who brought it. They have always known that somebody did.": [
+  "game.ts"
+ ],
+ "<b>A figure with a ring of light round the head, and people bending to it. The nose is wrong. It is you.</b>": [
+  "game.ts"
+ ],
+ "A farmhouse burning, and a family with its back to it. The black is still wet.": [
+  "game.ts"
+ ],
+ "Someone on a couch, and a woman holding a cup to them. Nobody has painted that on a wall before.": [
+  "game.ts"
+ ],
+ "A fountain, a jar, and a girl waiting for it to fill.": [
+  "game.ts"
+ ],
+ "Someone up on the speaker's stone, one hand out, and a crowd that has not made up its mind.": [
+  "game.ts"
+ ],
+ "Four shields in a row, and four crests, and no faces.": [
+  "game.ts"
+ ],
+ " <i>You are not in any of them. Good.</i>": [
+  "game.ts"
+ ],
+ "{0} has put up another hut. ({1} standing)": [
+  "game.ts"
+ ],
+ "Seed, sprout, harvest. Seed, sprout, harvest.": [
+  "game.ts"
+ ],
+ "The fields spread out from the meadow, one family at a time.": [
+  "game.ts"
+ ],
+ "A few still pick wild grain. Most still follow the herds.": [
+  "game.ts"
+ ],
+ "Hide huts give way to houses of sun-dried mud.": [
+  "game.ts"
+ ],
+ "The village stays a ring of huts around the old fire.": [
+  "game.ts"
+ ],
+ "Granaries rise. For the first time, a bad winter does not mean death.": [
+  "game.ts"
+ ],
+ "Mice and damp take half of every harvest. They make do.": [
+  "game.ts"
+ ],
+ "You come and go: a trader one lifetime, a shepherd the next. Nobody remembers your face.": [
+  "game.ts"
+ ],
+ "Every planting festival begins with your name. Every harvest ends with it.": [
+  "game.ts"
+ ],
+ "People are counting their grain now, and they need a way to write it down.": [
+  "game.ts"
+ ],
+ "Tablet by tablet, the storehouse becomes a memory.": [
+  "game.ts"
+ ],
+ "Scribes teach their children, and the children teach the next. Marks for grain become marks for words.": [
+  "game.ts"
+ ],
+ "Without scribes, the arguments never end. The town splits, and splits again.": [
+  "game.ts"
+ ],
+ "The old palisade comes down. A wall of brick goes up, three times as thick.": [
+  "game.ts"
+ ],
+ "The town sprawls past the old palisade with nothing to hold it together.": [
+  "game.ts"
+ ],
+ "Copper, then bronze. Every farmer carries a blade that does not chip.": [
+  "game.ts"
+ ],
+ "Flint still does the work. It always has.": [
+  "game.ts"
+ ],
+ "You copy tablets in the archive for one lifetime, and drive carts for the next. Nobody looks twice.": [
+  "game.ts"
+ ],
+ "They build you a mountain of brick, and the priests climb it to speak in your name.": [
+  "game.ts"
+ ],
+ "Horses, ships, and iron. The world beyond the walls is starting to arrive.": [
+  "game.ts"
+ ],
+ "The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>": [
+  "game.ts"
+ ],
+ "Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>{0}</b> to let the years pass.": [
+  "game.ts"
+ ],
+ "The whole tribe gathers around the fire. Cooked meat, warmth, light. Something has changed forever.": [
+  "game.ts"
+ ],
+ "There is no rush to leave. Keep teaching, and when you are ready, rest on the furs in the <b>cave</b> to let the years pass.": [
+  "game.ts"
+ ],
+ "The tribe eats well tonight. <b>(Food +{0})</b>": [
+  "game.ts"
+ ],
+ "Follow them north": [
+  "game.ts"
+ ],
+ "You lived through {0} years, never staying long enough for anyone to notice you don't age. <b>But people do not stay. The herds are moving north, and the tribe is going after them.</b>": [
+  "game.ts"
+ ],
+ "You lived through {0} years as a living legend. The story of the Fire-Giver outlived that tribe by a hundred thousand years. <b>In Epoch II, humanity already knows your name, and looks to you for answers.</b>": [
+  "game.ts"
+ ],
+ "\n      <p class=\"sum-lead\">Habitual fire use reached in <b>c. 800,000 BCE</b>, about <b>400,000 years ahead</b> of the original timeline.</p>\n      {0}\n      {1}\n      {2}\n      {3}\n      {4}\n      {5}\n      {6}\n      {7}\n      {8}\n      {9}\n      {10}\n      <p class=\"sum-epilogue\">{11}</p>\n      <p class=\"sum-note\">{12}</p>": [
+  "game.ts"
+ ],
+ "The Wanderer": [
+  "game.ts"
+ ],
+ "The Ascendant": [
+  "game.ts"
+ ],
+ "How they saw you": [
+  "game.ts"
+ ],
+ "In the 2879 coat": [
+  "game.ts"
+ ],
+ "In a hide wrap": [
+  "game.ts"
+ ],
+ "Days taken": [
+  "game.ts"
+ ],
+ "Found in {0}": [
+  "game.ts"
+ ],
+ "Tribe members who know fire": [
+  "game.ts"
+ ],
+ "Trained hunters": [
+  "game.ts"
+ ],
+ "Cloaked against the cold": [
+  "game.ts"
+ ],
+ "Huts standing by 10,000 BCE": [
+  "game.ts"
+ ],
+ "Humanity progress": [
+  "game.ts"
+ ],
+ "History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.": [
+  "game.ts"
+ ],
+ "History still mostly follows the path you remember. Your foresight remains sharp.": [
+  "game.ts"
+ ],
+ "Epoch VI (coming soon)": [
+  "game.ts"
+ ],
+ "Epoch V (coming soon)": [
+  "game.ts"
+ ],
+ "Epoch II complete": [
+  "game.ts"
+ ],
+ "Go down to the rivers": [
+  "game.ts"
+ ],
+ "You lived through another {0} years, a different stranger in every lifetime. <b>The village became a town, and the town has started counting its grain on clay tablets.</b>": [
+  "game.ts"
+ ],
+ "You lived through another {0} years as the god of the harvest. <b>Priests now speak for you, and they keep the granary keys.</b>": [
+  "game.ts"
+ ],
+ "\n      <p class=\"sum-lead\">Farming took hold in <b>c. 10,000 BCE</b>, on the hills where the wild grain already grew.</p>\n      {0}\n      {1}\n      {2}\n      {3}\n      {4}\n      {5}\n      {6}\n      {7}\n      {8}\n      {9}\n      {10}\n      <p class=\"sum-epilogue\">{11}</p>\n      <p class=\"sum-note\">{12}</p>": [
+  "game.ts"
+ ],
+ "Farmers trained": [
+  "game.ts"
+ ],
+ "Yes, {0} pots": [
+  "game.ts"
+ ],
+ "Fields by 3,500 BCE": [
+  "game.ts"
+ ],
+ "Progress this epoch": [
+  "game.ts"
+ ],
+ "Humanity progress (both epochs)": [
+  "game.ts"
+ ],
+ "Epoch III complete": [
+  "game.ts"
+ ],
+ "You lived through another {0} years: a trader, a copyist, a stranger at the gate. <b>The town became a city, and the city keeps its own memory now, in rooms full of clay.</b>": [
+  "game.ts"
+ ],
+ "You lived through another {0} years at the top of the temple steps. <b>Every tablet in the city begins with your name. The priests who write them decide what you said.</b>": [
+  "game.ts"
+ ],
+ "\n      <p class=\"sum-lead\">Writing began in <b>c. 3,500 BCE</b>, as a way to stop arguing about grain. It never stopped being useful.</p>\n      {0}\n      {1}\n      {2}\n      {3}\n      {4}\n      {5}\n      {6}\n      {7}\n      {8}\n      {9}\n      {10}\n      {11}\n      <p class=\"sum-epilogue\">{12}</p>\n      <p class=\"sum-note\">{13}</p>": [
+  "game.ts"
+ ],
+ "Scribes trained": [
+  "game.ts"
+ ],
+ "Records kept": [
+  "game.ts"
+ ],
+ "Yes, {0} carts": [
+  "game.ts"
+ ],
+ "Grain lost before anyone counted": [
+  "game.ts"
+ ],
+ "Humanity progress (all epochs)": [
+  "game.ts"
+ ],
+ "Epoch IV complete": [
+  "game.ts"
+ ],
+ "You lived through another {0} years, and for the first few hundred of them there was hardly anyone to trade a story with. <b>Now there are ships in the bay, and a city on the far side of it that does not like the look of this one.</b>": [
+  "game.ts"
+ ],
+ "You lived through another {0} years in a temple, being asked about the weather. They carved the raid into its wall, with you twice as tall as everyone else. <b>The soldiers who stood in the breach are very small, and at the edge.</b>": [
+  "game.ts"
+ ],
+ "\n      <p class=\"sum-lead\">Within about fifty years of <b>1177 BCE</b>, most of the great cities of the Bronze Age had been burned or abandoned. Iron needs no tin, and no trade with anyone.</p>\n      {0}\n      {1}\n      {2}\n      {3}\n      {4}\n      {5}\n      {6}\n      {7}\n      {8}\n      {9}\n      {10}\n      {11}\n      <p class=\"sum-epilogue\">{12}</p>\n      <p class=\"sum-note\">{13}</p>": [
+  "game.ts"
+ ],
+ "Soldiers trained": [
+  "game.ts"
+ ],
+ "Iron spearheads": [
+  "game.ts"
+ ],
+ "Grain lost to the raid": [
+  "game.ts"
+ ],
+ "Epoch V complete": [
+  "game.ts"
+ ],
+ "You lived through another {0} years: a water carrier, a ward hand, a name on nobody's list. They still boil the water, and nobody remembers who asked them to. <b>The city is a rich port in somebody else's empire now, and the empire is choosing sides.</b>": [
+  "game.ts"
+ ],
+ "You lived through another {0} years as the god of getting well. They bring you little clay hands and feet, one for each that healed. <b>The city is a rich port in somebody else's empire now, and both sides of its next war have sent to ask which of them you favour.</b>": [
+  "game.ts"
+ ],
+ "\n      <p class=\"sum-lead\">The plague of <b>430 BCE</b> killed perhaps one in four of the people behind that wall, and came back twice. In the history you remember, nobody there ever found out what helped.</p>\n      {0}\n      {1}\n      {2}\n      {3}\n      {4}\n      {5}\n      {6}\n      {7}\n      {8}\n      <p class=\"sum-epilogue\">{9}</p>\n      <p class=\"sum-note\">{10}</p>": [
+  "game.ts"
+ ],
+ "<b>The young ones are going</b>, over the sea, to {0}. Over the years the breach in the wall has become the way down to the harbour, and there is a ship at the pier with a striped sail. <b>She is waiting for one more.</b> You leave the rest behind and take a spear and a pot of salve.": [
+  "game.ts"
+ ],
+ "<b>The young ones have gone on ahead</b>, north, through the crack in the mountains, to {0}. Over the years they have cleared the rockfall that choked it. Their tracks are fresh. <b>Follow them.</b> You leave the rest behind and take a spear and a pot of salve for the road.": [
+  "game.ts"
+ ],
+ "The canyon opens out onto {0}. Their smoke is to the {1}.": [
+  "game.ts"
+ ],
+ "Behind you, the canyon walls give way. Rock thunders down where you just walked, and the dust takes a long time to settle. <b>There is no going back.</b>": [
+  "game.ts"
+ ],
+ "The fog lifts off the water, and there is {0}. <b>{1}</b>: a harbour, a wall, and a temple on a rock over all of it. And beyond, a great deal of smoke.": [
+  "game.ts"
+ ],
+ "<b>{0}.</b> The ship has put you down on the quay and gone on to the next harbour. The harbour gate is straight ahead. You have a spear, and one pot of salve <i>(V)</i>.": [
+  "game.ts"
+ ],
+ "<b>{0}.</b> You have walked a long way to get to {1}. Their smoke is to the {2}. You have a spear, and one pot of salve <i>(V)</i>.": [
+  "game.ts"
+ ],
+ "The road is quiet again. The smoke is still there, up ahead.": [
+  "game.ts"
+ ],
+ "The years are passing. Save once you have arrived.": [
+  "game.ts"
+ ],
+ "There is nothing to save yet.": [
+  "game.ts"
+ ],
+ "You cannot save after you have died.": [
+  "game.ts"
+ ],
+ "Wait until you have landed.": [
+  "game.ts"
+ ],
+ "Wait a moment.": [
+  "game.ts"
+ ],
+ "Not while they are at the wall.": [
+  "game.ts"
+ ],
+ "Not in the middle of a fight.": [
+  "game.ts"
+ ],
+ "Not while the house of tablets is burning.": [
+  "game.ts"
+ ],
+ "Wait until you are ashore.": [
+  "game.ts"
+ ],
+ "Finish or stop the lesson first.": [
+  "game.ts"
+ ],
+ "Close the conversation first.": [
+  "game.ts"
+ ],
+ "The browser refused to store the save (storage full or private mode).": [
+  "game.ts"
+ ],
+ "<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.": [
+  "game.ts"
+ ],
+ "The herds are thinning. Wild grain grows thick at the edge of the meadow. They pick it as they pass, and never think to plant it.": [
+  "game.ts"
+ ],
+ "They have kept the story of the Fire-Giver for thirty thousand generations. When they see you, they drop to their knees.": [
+  "game.ts"
+ ],
+ "<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village has come down off the hills to the great rivers, and is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.": [
+  "game.ts"
+ ],
+ "Everyone says they gave more to the storehouse than they did. Nobody can prove it. The town is starting to turn on itself.": [
+  "game.ts"
+ ],
+ "Priests keep the storehouse in your name. They say the gods are angry that grain keeps disappearing. They are looking at you.": [
+  "game.ts"
+ ],
+ "<b>Epoch IV — The Sea Raiders</b><br>c. 1177 BCE. The traders went west until the road ran into the sea. Their town is a walled city now, and the ground has shaken a hole in the wall. It has barely rained in three years, and the ships that brought the tin have stopped coming.": [
+  "game.ts"
+ ],
+ "You remember this century. Along the whole coast, the great cities burn, one after another, and people forget how to write. Nobody ever agreed on who did it. They came in ships.": [
+  "game.ts"
+ ],
+ "The priests say the gods are angry. They look at you when they say it. You remember this century: along the whole coast, the great cities burn, one after another.": [
+  "game.ts"
+ ],
+ "<b>Epoch V — The Plague Inside the Walls</b><br>430 BCE. The city rules the sea, and an army it cannot beat on land is burning its farms. So the whole country has moved inside the wall to wait.": [
+  "game.ts"
+ ],
+ "You remember this summer. A ship is on its way here from the south, and nobody aboard feels well. No wall was ever built that keeps out what it is carrying.": [
+  "game.ts"
+ ],
+ "They have better gods than you now, in better marble. Some of them still make the old sign when you pass. You remember this summer: a ship is on its way here from the south, and nobody aboard feels well.": [
+  "game.ts"
+ ],
+ "Cross the sea to {0}": [
+  "game.ts"
+ ],
+ "Go down through the gap in the wall to the pier, and go aboard the ship for {0}": [
+  "game.ts"
+ ],
+ "Follow the young ones north, through the crack in the mountains, to {0}": [
+  "game.ts"
+ ],
+ "Approach the tribe and speak with one of them (the cave, north)": [
+  "game.ts"
+ ],
+ "Gather materials for a fire": [
+  "game.ts"
+ ],
+ "Gather materials for a fire{0}: sticks {1}/3 · dry grass {2}/1 (meadow, {3}) · flint {4}/1 (rocks, {5}){6}": [
+  "game.ts"
+ ],
+ " <small>(or skip the flint and use your 2879 lighter)</small>": [
+  "game.ts"
+ ],
+ "Build a fire pit in the stone circle at camp{0}": [
+  "game.ts"
+ ],
+ "Light the fire: strike flint (hold E), or use your 2879 lighter (F) and let them see it": [
+  "game.ts"
+ ],
+ "Light the fire: strike flint (hold E)": [
+  "game.ts"
+ ],
+ "Teach a tribe member to make fire (Trust {0})": [
+  "game.ts"
+ ],
+ "Pass the secret of fire to a tribe member": [
+  "game.ts"
+ ],
+ "They hunt with plain sharpened sticks and rarely catch anything. Make a stone-tipped spear: press C with 1 stick + 1 flint": [
+  "game.ts"
+ ],
+ "Take someone hunting and teach them the spear (Trust {0})": [
+  "game.ts"
+ ],
+ "Take someone hunting and teach them the spear": [
+  "game.ts"
+ ],
+ "Butcher a kill (hold E) and cook the meat over the fire": [
+  "game.ts"
+ ],
+ "Share the feast with the tribe at the fire": [
+  "game.ts"
+ ],
+ "Walk into the village and speak with someone": [
+  "game.ts"
+ ],
+ "Walk into the village and let them see you": [
+  "game.ts"
+ ],
+ "Gather wild grain at the meadow's edge ({0}) ({1}/5){2}": [
+  "game.ts"
+ ],
+ " · stick {0}/1 · flint {1}/1 (rocks, {2})": [
+  "game.ts"
+ ],
+ "Craft a digging stick: press C with 1 stick + 1 flint": [
+  "game.ts"
+ ],
+ "In the meadow, break new ground and sow the first field (hold E, 3 grain)": [
+  "game.ts"
+ ],
+ "Teach someone to sow grain (costs 2 grain)": [
+  "game.ts"
+ ],
+ "Wait for a field to turn gold, then harvest it": [
+  "game.ts"
+ ],
+ "Bake flatbread at the village fire (2 grain)": [
+  "game.ts"
+ ],
+ "Share the bread with the village at the fire": [
+  "game.ts"
+ ],
+ "Walk into the town and speak with someone": [
+  "game.ts"
+ ],
+ "Walk into the town and let them see you": [
+  "game.ts"
+ ],
+ "Dig clay by the western rocks ({0}/1){1}": [
+  "game.ts"
+ ],
+ " · find a stick ({0}/1)": [
+  "game.ts"
+ ],
+ "Cut a stylus: press C with 1 stick": [
+  "game.ts"
+ ],
+ "At the storehouse by the fire, press the first record into the clay (hold E)": [
+  "game.ts"
+ ],
+ "Teach someone to keep records (1 more clay)": [
+  "game.ts"
+ ],
+ "Let the new scribe count the storehouse": [
+  "game.ts"
+ ],
+ "Lesson: make a spear (C) and hunt a deer with {0} watching": [
+  "game.ts"
+ ],
+ "Lesson: with {0} watching, {1} (hold E)": [
+  "game.ts"
+ ],
+ "Lesson: get {0} to show {1} how it's done": [
+  "game.ts"
+ ],
+ "Lesson: coach {0} through {1}": [
+  "game.ts"
+ ],
+ "When you are ready, rest on the furs inside the {0} to let the years pass": [
+  "game.ts"
+ ],
+ "Before the years pass": [
+  "game.ts"
+ ],
+ "Health (badly hurt)": [
+  "game.ts"
+ ],
+ "You will not age, but you can be killed. Wounds heal slowly if you stay out of trouble.": [
+  "game.ts"
+ ],
+ "How much the tribe trusts you. Needed to teach.": [
+  "game.ts"
+ ],
+ "How much the tribe relies on you instead of themselves.": [
+  "game.ts"
+ ],
+ "Awe (a god to them)": [
+  "game.ts"
+ ],
+ "Envy (someone wants you gone)": [
+  "game.ts"
+ ],
+ "Resentment of your power. Worship feeds it. At {0}, someone will try to kill you.": [
+  "game.ts"
+ ],
+ "Might (you command)": [
+  "game.ts"
+ ],
+ "How far history has drifted from what you remember.": [
+  "game.ts"
+ ],
+ "How far humanity has advanced this epoch.": [
+  "game.ts"
+ ],
+ "Food (hungry!)": [
+  "game.ts"
+ ],
+ "Fire (out)": [
+  "game.ts"
+ ],
+ "Fuel left in the fire.": [
+  "game.ts"
+ ],
+ "Grain store": [
+  "game.ts"
+ ],
+ "Raiders still on their feet. The rest lose heart when most of them are down.": [
+  "game.ts"
+ ],
+ "People down with the fever. It spreads by nearness, by the fouled well and by crowding. The ward, boiled water and washing each cut it.": [
+  "game.ts"
+ ],
+ "How many are still on their feet. They run when most of them are down.": [
+  "game.ts"
+ ],
+ "Nerve. It falls as they are hit and comes back while you stay close. At nothing, they run.": [
+  "game.ts"
+ ],
+ "Dry grass": [
+  "game.ts"
+ ],
+ "Raw meat": [
+  "game.ts"
+ ],
+ "Cooked meat": [
+  "game.ts"
+ ],
+ "Clay tablet": [
+  "game.ts"
+ ],
+ "Copper ore": [
+  "game.ts"
+ ],
+ "Bog ore": [
+  "game.ts"
+ ],
+ "Iron bloom": [
+  "game.ts"
+ ],
+ "Iron sword & shield": [
+  "game.ts"
+ ],
+ "You need a spear to hunt: press <b>C</b> with 1 stick + 1 flint.": [
+  "game.ts"
+ ],
+ "{0} was too far behind to see it. Hunt again, with them close.": [
+  "game.ts"
+ ],
+ "The deer drops. A clean kill. <b>Butcher it (hold E)</b> for the meat and the hide.": [
+  "game.ts"
+ ],
+ "You cut the meat from the bones and roll up the hide.{0} <b>(+2 raw meat, +1 hide)</b>": [
+  "game.ts"
+ ],
+ "Howls drift down from the hills. <b>Wolves hunt at night.</b> They will not come into firelight: keep the fire burning and stay close to it, or get into the {0}.": [
+  "game.ts"
+ ],
+ "Howls drift down from the hills. <b>Wolves hunt at night.</b> Get into the {0} with the tribe, or keep moving. (They would never come near a fire.)": [
+  "game.ts"
+ ],
+ "Wolves are howling in the hills, and there is no fire tonight.": [
+  "game.ts"
+ ],
+ "The black wolf dragged you down": [
+  "game.ts"
+ ],
+ "Wolves dragged you down in the dark": [
+  "game.ts"
+ ],
+ "Wolves dragged you down": [
+  "game.ts"
+ ],
+ "Eyes in the dark. <b>Wolves.</b> Get into the firelight or the {0}, or fight{1}.": [
+  "game.ts"
+ ],
+ ": <b>click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside when one crouches to jump, <b>R</b> just as it lands to turn it": [
+  "game.ts"
+ ],
+ "A <b>sabre-tooth cat</b> is stalking the herd. Give it room: it will leave you alone unless you come close.": [
+  "game.ts"
+ ],
+ "A sabre-tooth cat mauled you": [
+  "game.ts"
+ ],
+ "The sabre-tooth drops low and fixes its eyes on you. <b>Back away now</b>, or stand your ground with a spear.": [
+  "game.ts"
+ ],
+ "The sabre-tooth brings down a deer, and settles over it to feed.": [
+  "game.ts"
+ ],
+ "It breaks off. A little way up the slope the <b>black wolf</b> turns, and looks at you for a long time.": [
+  "game.ts"
+ ],
+ "It has had enough: it limps off into the dark.": [
+  "game.ts"
+ ],
+ "The sabre-tooth snarls, wheels and limps away into the long grass. It will not come back today.": [
+  "game.ts"
+ ],
+ "{0} <b>The pack breaks.</b> It will not be back tonight.": [
+  "game.ts"
+ ],
+ "{0} The others draw back, but they do not leave.": [
+  "game.ts"
+ ],
+ "The wolf goes down.": [
+  "game.ts"
+ ],
+ " The tribe saw it.": [
+  "game.ts"
+ ],
+ "<b>The sabre-tooth is dead.</b>": [
+  "game.ts"
+ ],
+ " The tribe has watched the whole thing, and they will be telling it for years.": [
+  "game.ts"
+ ],
+ " Nobody saw it but you.": [
+  "game.ts"
+ ],
+ "You skin the {0}. <b>(+{1} hide)</b>": [
+  "game.ts"
+ ],
+ "Something has changed in how they look at you. They kneel when you pass and go quiet when you speak. <b>To them, you are a god now.</b> <i>(The Ascendant's path: no Trust needed to teach, but they will lean on you, and not everyone will love you for it.)</i>": [
+  "game.ts"
+ ],
+ "They have stopped kneeling. <b>To them you are a person again</b>: strange, clever, but one of them. <i>(The Wanderer's path.)</i>": [
+  "game.ts"
+ ],
+ "<b>{0}</b> has been seen with the priests, who do not like a god that walks around without them. {1} watches you across the square and does not look away.": [
+  "game.ts"
+ ],
+ "<b>{0}</b> no longer bows when you pass. \"The old stories say the Sky-one left before. Maybe the Sky-one can be made to leave again.\"": [
+  "game.ts"
+ ],
+ "<b>{0}</b> has stopped kneeling. They watch you from the edge of the firelight, turning a sharp stone over and over in their hands.": [
+  "game.ts"
+ ],
+ "<b>{0} is coming for you.</b> Fight back (click, or hold for a heavy blow), spring aside (Space), turn a blow (R, just as it lands), run (Shift), or face them and try to talk them down (E).": [
+  "game.ts"
+ ],
+ "You have lost {0}. For now.": [
+  "game.ts"
+ ],
+ "{0} struck you down with {1}": [
+  "game.ts"
+ ],
+ "a copper blade": [
+  "game.ts"
+ ],
+ "{0} drops the {1} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.": [
+  "game.ts"
+ ],
+ "You open your hands and speak low. {0} lowers the {1}. \"{2}\" They walk away, shaking. <b>(Envy −35)</b>": [
+  "game.ts"
+ ],
+ "Sky-one eats. Sky-one never dies. We are afraid.": [
+  "game.ts"
+ ],
+ "They say you will rule us forever.": [
+  "game.ts"
+ ],
+ "{0} is not listening.": [
+  "game.ts"
+ ],
+ "<b>You are badly hurt.</b> You will not age, but you can still die.": [
+  "game.ts"
+ ],
+ "<b>Turned aside.</b> They are wide open: hit them now.": [
+  "game.ts"
+ ],
+ "Wake by the fire": [
+  "game.ts"
+ ],
+ "Wake up": [
+  "game.ts"
+ ],
+ "{0}, in {1}.<br><br>You were immortal, not invulnerable. ": [
+  "game.ts"
+ ],
+ "Without you, they go on the way history always went. ": [
+  "game.ts"
+ ],
+ "<b>In 2879, the last fortress falls.</b>": [
+  "game.ts"
+ ],
+ "<b>You wake by the fire, aching.</b> Somebody dragged you here.": [
+  "game.ts"
+ ],
+ "<b>You wake by the fire, aching.</b>": [
+  "game.ts"
+ ],
+ "<b>You wake at the mouth of {0}.</b> Somebody dragged you here, and left you outside.": [
+  "game.ts"
+ ],
+ "<b>You wake in their camp.</b> Somebody dragged you home.": [
+  "game.ts"
+ ],
+ "<b>You come to on the grass.</b> Whatever it was has gone.": [
+  "game.ts"
+ ],
+ "Somebody is screaming down there. <b>The pack can wait.</b>": [
+  "game.ts"
+ ],
+ "{0} of {1} lights left, and it never recharges": [
+  "game.ts"
+ ],
+ "Inside: a hide wrap the 2879 team stitched to blend in, rations you will never need, and ": [
+  "game.ts"
+ ],
+ "room where the plasma lighter goes (it is on you: {0}). ": [
+  "game.ts"
+ ],
+ "the plasma lighter ({0}). ": [
+  "game.ts"
+ ],
+ "Your coat shimmers faintly. Nothing in this valley looks like it.": [
+  "game.ts"
+ ],
+ "Your coat lies folded at the bottom, still faintly shimmering.": [
+  "game.ts"
+ ],
+ "<br><br>The wrist link is not in here. It is grafted into your forearm, and it is the reason you will not age. It does not come off.": [
+  "game.ts"
+ ],
+ "<br><br><i>Whatever you leave in the pack stays in this land when the years move on.</i>": [
+  "game.ts"
+ ],
+ "<br><i>First impressions matter. What they see when they first meet you is what they will tell each other.</i>": [
+  "game.ts"
+ ],
+ "The hide is stiff and smells of smoke. From a distance, you could be anyone.": [
+  "game.ts"
+ ],
+ " The lighter sits in a fold of the wrap, out of sight.": [
+  "game.ts"
+ ],
+ "Change into the hide wrap and tuck the lighter into it <small>(blend in, but keep it to hand)</small>": [
+  "game.ts"
+ ],
+ "Change into the hide wrap and leave the lighter in the pack <small>(blend in all the way)</small>": [
+  "game.ts"
+ ],
+ "Change into the hide wrap <small>(blend in: they will see a stranger, not a marvel)</small>": [
+  "game.ts"
+ ],
+ "Put the 2879 coat back on <small>(they will stare)</small>": [
+  "game.ts"
+ ],
+ "The coat catches the light. Nobody here will mistake you for one of them.": [
+  "game.ts"
+ ],
+ "Leave the lighter in the pack <small>(it stays here when you move on)</small>": [
+  "game.ts"
+ ],
+ "You bury the lighter under the rations. Fire, from now on, comes from stones.": [
+  "game.ts"
+ ],
+ "Take the lighter <small>({0})</small>": [
+  "game.ts"
+ ],
+ "The lighter is cold and heavy in your hand.": [
+  "game.ts"
+ ],
+ "Close the pack": [
+  "game.ts"
+ ],
+ "Your pack from 2879": [
+  "game.ts"
+ ],
+ "Your flint": [
+  "game.ts"
+ ],
+ "Your spear": [
+  "game.ts"
+ ],
+ "Stone ring": [
+  "game.ts"
+ ],
+ "The ship sails on…": [
+  "journey.ts"
+ ],
+ "The road goes on…": [
+  "journey.ts"
+ ],
+ "Go ashore": [
+  "journey.ts"
+ ],
+ "Walk in": [
+  "journey.ts"
+ ],
+ "The game could not finish loading. Check your connection and try again.": [
+  "loading.ts"
+ ],
+ "Fetching {0}": [
+  "main.ts"
+ ],
+ "Growing the grass": [
+  "main.ts"
+ ],
+ "Waking the tribe": [
+  "main.ts"
+ ],
+ "Epoch {0} ({1}), from its start": [
+  "main.ts"
+ ],
+ "Look and aim": [
+  "menu.ts"
+ ],
+ "Strike (hold for a heavy blow)": [
+  "menu.ts"
+ ],
+ "Right click": [
+  "menu.ts"
+ ],
+ "Interact (hold for longer actions)": [
+  "menu.ts"
+ ],
+ "Use 2879 tech (they will see it)": [
+  "menu.ts"
+ ],
+ "Treat your wounds: salve, or a meal": [
+  "menu.ts"
+ ],
+ "Raise your guard (shield, club, or the shaft of a spear). Just as a blow lands, it turns it aside": [
+  "menu.ts"
+ ],
+ "Change between spear and club": [
+  "menu.ts"
+ ],
+ "Send a hunting party": [
+  "menu.ts"
+ ],
+ "Answer in a conversation": [
+  "menu.ts"
+ ],
+ "Hold to see every bar, goal and thing you carry": [
+  "menu.ts"
+ ],
+ "Zoom the camera": [
+  "menu.ts"
+ ],
+ "Esc / P": [
+  "menu.ts"
+ ],
+ "Pause menu (Esc stops a lesson first)": [
+  "menu.ts"
+ ],
+ "Turn off the tutorial hints, while one is up": [
+  "menu.ts"
+ ],
+ "Quit to the title screen?": [
+  "menu.ts"
+ ],
+ "Your progress is autosaved as you leave.": [
+  "menu.ts"
+ ],
+ "Autosave is off: anything since your last save is lost.": [
+  "menu.ts"
+ ],
+ "New game": [
+  "menu.ts"
+ ],
+ "Load game": [
+  "menu.ts"
+ ],
+ "Watch the intro": [
+  "menu.ts"
+ ],
+ "Can't quicksave: {0}": [
+  "menu.ts"
+ ],
+ "No quicksave yet. Press <kbd>F5</kbd> to make one.": [
+  "menu.ts"
+ ],
+ "Save your game here": [
+  "menu.ts"
+ ],
+ "<small>Saved to {0}</small>": [
+  "menu.ts"
+ ],
+ "Overwrite {0}?": [
+  "menu.ts"
+ ],
+ "Delete {0}?": [
+  "menu.ts"
+ ],
+ "This cannot be undone.": [
+  "menu.ts"
+ ],
+ "Import save file…": [
+  "menu.ts"
+ ],
+ "Save game": [
+  "menu.ts"
+ ],
+ "That file is not an Epoch save.": [
+  "menu.ts"
+ ],
+ "Load this save?": [
+  "menu.ts"
+ ],
+ "{0}, {1}.<br>Anything since your last save will be lost.": [
+  "menu.ts"
+ ],
+ "<b>{0}</b><br><small>Day {1}. Loaded.</small>": [
+  "menu.ts"
+ ],
+ "Epoch {0}, day {1}{2}": [
+  "menu.ts"
+ ],
+ ", just died": [
+  "menu.ts"
+ ],
+ "<p class=\"sheet-text\">In 2879 humanity is losing a war against the machines. One traveler is sent back to the dawn\n        of humanity, once and for good, to get people ready in time. You do not age. You live through every year in between.</p>\n        <h3>What's new</h3><div class=\"changelog\">{0}</div>": [
+  "menu.ts"
+ ],
+ "The page starts again, and you carry on where you were": [
+  "menu.ts"
+ ],
+ "Mouse sensitivity": [
+  "menu.ts"
+ ],
+ "Invert vertical look": [
+  "menu.ts"
+ ],
+ "Hints for each control when you first need it. Off and on again starts it over": [
+  "menu.ts"
+ ],
+ "Field of view": [
+  "menu.ts"
+ ],
+ "Camera shake": [
+  "menu.ts"
+ ],
+ "The jolt when a blow lands": [
+  "menu.ts"
+ ],
+ "Lower runs faster on big screens": [
+  "menu.ts"
+ ],
+ "Soft shading, glow and reflections": [
+  "menu.ts"
+ ],
+ "Name labels": [
+  "menu.ts"
+ ],
+ "Controls bar": [
+  "menu.ts"
+ ],
+ "The key hints along the bottom": [
+  "menu.ts"
+ ],
+ "How hard they hit, how many come at once, how fast you heal": [
+  "menu.ts"
+ ],
+ "Also saves at each new epoch and when you leave": [
+  "menu.ts"
+ ],
+ "Reset to defaults": [
+  "menu.ts"
+ ],
+ "Delete all saves": [
+  "menu.ts"
+ ],
+ "Delete every save?": [
+  "menu.ts"
+ ],
+ "All save slots, the autosave and the epoch checkpoint will be erased. This cannot be undone.": [
+  "menu.ts"
+ ],
+ "Delete everything": [
+  "menu.ts"
+ ],
+ "All saves deleted.": [
+  "menu.ts"
+ ],
+ "The Valley": [
+  "place.ts"
+ ],
+ "the rift valley": [
+  "place.ts"
+ ],
+ "The Golden Hills": [
+  "place.ts"
+ ],
+ "the hills at the head of the two rivers": [
+  "place.ts"
+ ],
+ "The ice went, and the herds went after the grass. The people followed them north, a day at a time, for longer than anyone can tell. They stopped where wild grain stands knee-deep on the hills.": [
+  "place.ts"
+ ],
+ "Between the Rivers": [
+  "place.ts"
+ ],
+ "the plain between two rivers": [
+  "place.ts"
+ ],
+ "Grain feeds more mouths than hills can hold. The grandchildren of the farmers went down with the water to where the land lies flat and black and nothing stands taller than a date palm. The mud there will grow anything. It will also take any mark you press into it.": [
+  "place.ts"
+ ],
+ "The Bright Coast": [
+  "place.ts"
+ ],
+ "the shore of the middle sea": [
+  "place.ts"
+ ],
+ "Copper needs tin, and tin comes by ship. The traders went west along the caravan road until the road ran out into the sea, and there they built again: white stone, olive terraces, and a wall, because by then there was something to take.": [
+  "place.ts"
+ ],
+ "The White City": [
+  "place.ts"
+ ],
+ "a dry plain between mountains and the sea": [
+  "place.ts"
+ ],
+ "The ships went out for tin, and stayed out for everything. Wherever there was a harbour and a rock to put a wall round, they left people behind. One of those places had thin soil, good clay and a great deal to say for itself, and it grew until it ruled the sea that had made it.": [
+  "place.ts"
+ ],
+ "<b>{0} is sick.</b> They sit down where they are, and the people nearest them get up and move.": [
+  "plague.ts"
+ ],
+ "<b>{0} has died.</b> {1}": [
+  "plague.ts"
+ ],
+ "Somebody was holding their hand.": [
+  "plague.ts"
+ ],
+ "Nobody had gone near enough to notice when.": [
+  "plague.ts"
+ ],
+ "Someone in the ward has died. The others are very quiet.": [
+  "plague.ts"
+ ],
+ "Someone has died in the street, sitting against a wall.": [
+  "plague.ts"
+ ],
+ "<b>{0} is on their feet again.</b> Thinner, and not afraid of it any more. It does not take anyone twice.": [
+  "plague.ts"
+ ],
+ "Ask where {0} drink": [
+  "plague.ts"
+ ],
+ "Help {0} up, and to the fever ward": [
+  "plague.ts"
+ ],
+ "Give {0} {1}, and stay a while": [
+  "plague.ts"
+ ],
+ "let them rest a little": [
+  "plague.ts"
+ ],
+ "They weigh almost nothing. People stand back to let you both past, further back than they need to.": [
+  "plague.ts"
+ ],
+ "You have had your hands on four of them, and you are well. They have started bringing the sick out to lie where your shadow will fall.": [
+  "plague.ts"
+ ],
+ "You have had your hands on four of them, and you are well. Two women at a door stop talking as you pass. <b>They have noticed.</b>": [
+  "plague.ts"
+ ],
+ "{0} have to think about it. \"{1}\"": [
+  "plague.ts"
+ ],
+ "The old well. We always have.": [
+  "plague.ts"
+ ],
+ "The fountain house, in the queue.": [
+  "plague.ts"
+ ],
+ "The one by the harbour gate. It is nearest.": [
+  "plague.ts"
+ ],
+ "Slot 1": [
+  "saves.ts"
+ ],
+ "Slot 2": [
+  "saves.ts"
+ ],
+ "Slot 3": [
+  "saves.ts"
+ ],
+ "what you carried": [
+  "saves.ts"
+ ],
+ "where you stood": [
+  "saves.ts"
+ ],
+ "what the town remembered": [
+  "saves.ts"
+ ],
+ "what had happened": [
+  "saves.ts"
+ ],
+ "how this age began": [
+  "saves.ts"
+ ],
+ "Day {0} · {1} · played {2} · saved {3}": [
+  "saves.ts"
+ ],
+ "\"You have no mud on feet. Where cave?\"": [
+  "tribelines.ts"
+ ],
+ "\"Why you walk here? Go back.\"": [
+  "tribelines.ts"
+ ],
+ "\"Do not move. They crush our bones.\"": [
+  "tribelines.ts"
+ ],
+ "\"Your skin is hard like beetle shell. Where did you find it?\"": [
+  "tribelines.ts"
+ ],
+ "\"The wind smells like wet wolf. Pull your hide higher.\"": [
+  "tribelines.ts"
+ ],
+ "\"Sticks are too slow. The deer run fast on the hill.\"": [
+  "tribelines.ts"
+ ],
+ "\"Let the big ones go. Our sticks cannot hurt them.\"": [
+  "tribelines.ts"
+ ],
+ "\"You wear shiny skin. Are you cold?\"": [
+  "tribelines.ts"
+ ],
+ "\"You have no marks on your arms. Do wolves bite you?\"": [
+  "tribelines.ts"
+ ],
+ "\"The wind is very cold. The little ones cannot sleep.\"": [
+  "tribelines.ts"
+ ],
+ "\"It makes red light. The little ones stop crying.\"": [
+  "tribelines.ts"
+ ],
+ "\"Those ones have big teeth. They will crush your foot like a nut.\"": [
+  "tribelines.ts"
+ ],
+ "\"You made that red light from nothing. Show me your hands again.\"": [
+  "tribelines.ts"
+ ],
+ "\"What is behind the high ridge? Is it flat?\"": [
+  "tribelines.ts"
+ ],
+ "\"I hear teeth in the grass. Are they yours or mine?\"": [
+  "tribelines.ts"
+ ],
+ "\"The dark is very big tonight. We are small.\"": [
+  "tribelines.ts"
+ ],
+ "\"That wolf is too big. We should eat it first.\"": [
+  "tribelines.ts"
+ ],
+ "spring aside, <b>now</b>": [
+  "tutor.ts"
+ ],
+ "raise your guard, just as it lands": [
+  "tutor.ts"
+ ],
+ "Hold click": [
+  "tutor.ts"
+ ],
+ "draw back for a heavy blow": [
+  "tutor.ts"
+ ],
+ "hold it to run": [
+  "tutor.ts"
+ ],
+ "treat your wounds": [
+  "tutor.ts"
+ ],
+ "crouch, and the deer will not hear you": [
+  "tutor.ts"
+ ],
+ "Hold right click": [
+  "tutor.ts"
+ ],
+ "aim, then let go to throw": [
+  "tutor.ts"
+ ],
+ "make a spear from your stick and flint": [
+  "tutor.ts"
+ ],
+ "change between spear and club": [
+  "tutor.ts"
+ ],
+ "Hold Tab": [
+  "tutor.ts"
+ ],
+ "see your goals and what you carry": [
+  "tutor.ts"
+ ],
+ "send your hunters out": [
+  "tutor.ts"
+ ],
+ "<small><kbd>T</kbd> no more hints</small>": [
+  "tutor.ts"
+ ],
+ "<div class=\"era\">{0}</div><div class=\"year\">{1}</div><div class=\"day\">{2} Day {3}</div>": [
+  "ui.ts"
+ ],
+ "<div class=\"more\"><kbd>Tab</kbd> {0} more to do</div>": [
+  "ui.ts"
+ ]
+}

@@ -1,0 +1,20 @@
+[
+ "scaleX({0})",
+ "epoch.slot.{0}",
+ "epoch-{0}-day{1}-{2}.json",
+ "menu-btn small primary",
+ "menu-btn small danger",
+ "Feedback: {0}",
+ "**What happened, or what confused you?**\n\n\n**What did you expect?**\n\n\n---\n{0}, {1} min played, difficulty {2}",
+ "favor:{0}:by:{1}",
+ "gate:{0}",
+ "favor:{0}",
+ "find:{0}",
+ "camp:{0}",
+ "won:{0}",
+ "raid:{0}",
+ "translate(-50%,-100%) translate({0}px,{1}px)",
+ "rotate({0}rad)",
+ "{0}: no body to dress",
+ "Language / Idioma"
+]
