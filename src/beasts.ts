@@ -172,6 +172,7 @@ export class Beasts {
   update(dt: number): void {
     const g = this.g;
     if (g.epoch !== this.epoch) { this.clear(); this.setup(); }
+    this.keepClear();
     if (this.epoch < 2) return;
     const danger = this.dangers();
     this.crowd = this.people();
@@ -347,6 +348,34 @@ export class Beasts {
     if (r.root.visible) M.animateBeast(r, a.walkT, a.going, a.run, dt, { ...pose, trot: a.trot, graze: a.graze * (1 - a.lie), lie: a.lie });
     a.was = Math.abs(a.sp);
     a.sp = 0;
+  }
+
+  /** The team standing still, as circles, for the way-finding (see keepClear); none while it rolls. */
+  private still: [number, number, number][] = [];
+  private stillBox = [0, 0, 0, 0];
+  private readonly standing = {
+    shut: (x: number, z: number, body: number): boolean => {
+      const b = this.stillBox;
+      if (x < b[0] - body || x > b[1] + body || z < b[2] - body || z > b[3] + body) return false;
+      for (const [sx, sz, r] of this.still) if ((x - sx) ** 2 + (z - sz) ** 2 < (r + body) ** 2) return true;
+      return false;
+    },
+    // The driver only for the last steps to their place at the team: from further off they go round it like anyone.
+    free: (who: object): boolean => who === this.team || (this.oxen as object[]).includes(who)
+      || (who === this.driver && !!this.driver.work && flat(this.driver.pos, this.driver.work.to) < 1.2),
+  };
+  /**
+   * Townspeople plan their way round the oxen and the cart when the team stands, instead of walking straight at it and
+   * being held off it by makeWay for as long as it stays (it stands all night). While it rolls, makeWay sends them aside.
+   */
+  private keepClear(): void {
+    const t = this.team, nav = this.g.world.nav, roll = t.sp > 0.3 && (t.state === 'toField' || t.state === 'toStore');
+    this.still = this.epoch >= 2 && this.oxen.length && !roll ? this.bulk() : [];
+    if (!this.still.length) { if (nav.standing === this.standing) nav.standing = null; return; }
+    const b = this.stillBox;
+    b[0] = b[2] = Infinity; b[1] = b[3] = -Infinity;
+    for (const [x, z, r] of this.still) { b[0] = Math.min(b[0], x - r); b[1] = Math.max(b[1], x + r); b[2] = Math.min(b[2], z - r); b[3] = Math.max(b[3], z + r); }
+    nav.standing = this.standing;
   }
 
   /** The oxen and the cart, as circles. */
