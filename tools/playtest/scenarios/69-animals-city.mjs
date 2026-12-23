@@ -32,5 +32,18 @@ hauling sacks from field to store and back, never through the wall.`,
     await t.shot('dog', 'A dog and its owner', { focus: 'dog:0', dist: 5, height: 1.8, angle: 0.8 });
     const night = await t.page((pt) => { const G = pt.G, b = G.beasts; pt.setPhase(0.62); pt.step(70); return { night: G.isNight(), down: b.goats.filter((o) => o.lie > 0.8).length, team: b.team.state, ox: b.oxen.map((o) => +o.lie.toFixed(1)) }; });
     t.check('at night the goats lie down and the oxen are out of the yoke', night.down >= 5 && night.team === 'loose', night);
+    // Morning after morning, from the driver going out to the oxen to the cart rolling, as in 59-ox-team. Planned through
+    // the standing cart, the driver walked into its side and was held there until the yoke went on without them (38 s).
+    const mornings = await t.page((pt) => {
+      const G = pt.G, b = G.beasts, T = b.team, waits = [];
+      for (let m = 0; m < 3; m++) {
+        pt.setPhase(0.5); pt.until(() => T.state === 'loose', 300); pt.setPhase(0.62); pt.until(() => b.oxen.every((o) => o.lie > 0.9), 60); pt.step(5);
+        pt.setPhase(0.065); let s = 0, y = null;
+        for (; s < 120; s += 0.1) { pt.step(0.1); if (y === null && T.state === 'yoking') y = s; if (T.state === 'toField' && T.sp > 0.3) break; }
+        waits.push(+(s - (y ?? 0)).toFixed(1));
+      }
+      return { waits };
+    });
+    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w < 30), mornings);
   },
 };

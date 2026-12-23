@@ -354,10 +354,13 @@ export class Beasts {
   private still: [number, number, number][] = [];
   private stillBox = [0, 0, 0, 0];
   private readonly standing = {
-    shut: (x: number, z: number, body: number): boolean => {
+    // The driver may pass between the oxen's bodies, never through the cart: planned through it they walked into its side
+    // and were held there by makeWay until the yoke went on without them (Epoch V mornings of 38 s).
+    shut: (x: number, z: number, body: number, free: boolean): boolean => {
       const b = this.stillBox;
       if (x < b[0] - body || x > b[1] + body || z < b[2] - body || z > b[3] + body) return false;
-      for (const [sx, sz, r] of this.still) if ((x - sx) ** 2 + (z - sz) ** 2 < (r + body) ** 2) return true;
+      const from = free ? this.oxen.length * 3 : 0, s = this.still;
+      for (let i = from; i < s.length; i++) if ((x - s[i][0]) ** 2 + (z - s[i][1]) ** 2 < (s[i][2] + body) ** 2) return true;
       return false;
     },
     // The driver once beside the team or near their place at it; from further off they go round it like anyone. Beside
@@ -380,7 +383,7 @@ export class Beasts {
     nav.standing = this.standing;
   }
 
-  /** The oxen and the cart, as circles. */
+  /** The oxen and the cart, as circles: three to each ox, then the cart's (`standing.shut` counts on that order). */
   private bulk(): [number, number, number][] {
     const t = this.team, solid: [number, number, number][] = [];
     for (const a of this.oxen) for (const k of [-0.45, 0.35, 0.95]) solid.push([a.pos.x + Math.sin(a.face) * k, a.pos.z + Math.cos(a.face) * k, 0.42]);

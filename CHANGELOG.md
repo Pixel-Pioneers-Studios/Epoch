@@ -7,6 +7,7 @@ What changed in Epoch, newest first.
 ### Changed
 - Epoch I: the still figure at dusk now stands some 50 m out from the fire, dark against the evening light, where you can see he is a man and not a speck. The gate's flicker now shows from the camp instead of behind a pine, and the uneaten deer has its dark stain under the throat.
 - The ox team no longer stands at the yoke for up to a minute some mornings: the oxen graze on the near side of the store, and the driver walks along the cart to them instead of round the building.
+- In the white city the cart driver no longer walks into the side of the standing cart on the way out to the oxen and stands there half a minute before the yoke goes on.
 - The game starts a little faster: one 3 MB model (the stranger's) is no longer fetched until he first appears.
 
 ### Added
