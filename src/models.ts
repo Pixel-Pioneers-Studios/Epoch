@@ -101,9 +101,9 @@ let humanSeed = 0;
  * (plain Groups whose rotation means the same thing it did on the old procedural rig: rotation about
  * the character's own axes at the joint), so all animation code keeps poking legL/kneeR/armR/head. */
 
-const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth', 'ox', 'goat', 'dog'] as const;
+const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'sovereign', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth', 'ox', 'goat', 'dog'] as const;
 /** The same people in the clothes of 430 BCE (art/build_clothes.py): made at load from the ones above, see `reclothe`. */
-const DRESSED = { tribe_m5: ['tribe_m', 'clothes_m'], tribe_f5: ['tribe_f', 'clothes_f'], traveler_hide5: ['traveler_hide', 'clothes_you'] } as const;
+const DRESSED = { tribe_m5: ['tribe_m', 'clothes_m'], tribe_f5: ['tribe_f', 'clothes_f'], traveler_hide5: ['traveler_hide', 'clothes_you'], sovereign5: ['sovereign', 'clothes_m'] } as const;
 type ProtoName = (typeof PROTOS)[number] | keyof typeof DRESSED;
 const protos = new Map<ProtoName, THREE.Object3D>();
 
@@ -342,7 +342,7 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
   }
   let mine: LodRig | undefined;
   if (pairs.length) {
-    const person = name.startsWith('traveler') || name.startsWith('tribe_');
+    const person = name.startsWith('traveler') || name.startsWith('tribe_') || name.startsWith('sovereign');
     // Lit trim and screens are not a surface like the rest, and stay meshes of their own.
     const parts = person ? Object.values(meshes).filter((m) => BODY_PARTS.includes(m.userData.matName)) : [];
     const rig: LodRig = { root, pairs, far: false, parts, model: name, stale: true, d: 0, body: person ? new Body(sharedMats) : undefined };
@@ -449,10 +449,13 @@ function cloneSkinned(source: THREE.Object3D): THREE.Object3D {
 export function makeHuman(o: {
   skin: number; fur: number; hair: number; traveler?: boolean; /** The traveler in hides instead of the coat. */ hides?: boolean; beard?: boolean; female?: boolean; scale?: number;
   coat?: number; pants?: number; glow?: number; pack?: boolean; helmet?: number;
+  /** Sovereign's human form (art/build_people.py `sovereign`): always the same face, whatever the order people are made in. */
+  sovereign?: boolean;
 }): HumanRig {
-  const seed = ++humanSeed * 1.37;
+  const seed = o.sovereign ? 2879 : ++humanSeed * 1.37;
   const woven = here.id === 'aegean' && (!o.traveler || !!o.hides);
-  const name: ProtoName = o.traveler ? (o.hides ? (woven ? 'traveler_hide5' : 'traveler_hide') : 'traveler') : `${o.female ? 'tribe_f' : 'tribe_m'}${woven ? '5' : ''}`;
+  const name: ProtoName = o.sovereign ? (woven ? 'sovereign5' : 'sovereign')
+    : o.traveler ? (o.hides ? (woven ? 'traveler_hide5' : 'traveler_hide') : 'traveler') : `${o.female ? 'tribe_f' : 'tribe_m'}${woven ? '5' : ''}`;
   // The rig's L and R are the character's own left and right. The models' bone suffixes are not: characters face +Z, so
   // their right side is -X, which art/build_models.py calls `.L`. Arms and legs swap together, so every gait still
   // swings each arm against the leg on its own side.
@@ -468,6 +471,7 @@ export function makeHuman(o: {
   if (o.coat !== undefined) tints.coat = o.coat;
   if (o.pants !== undefined) tints.pants = o.pants;
   if (o.glow !== undefined) tints.glow = o.glow;
+  if (o.sovereign) { tints.seam = 0x2a2d31; tints.glow = tints.glow ?? 0x55636b; }
   const inst = instance(name, tints, map, ['chest', 'jaw', 'nose', 'browL', 'browR'], FINE);
   if (o.pack === false) for (const n of ['pack', 'packglow', 'roll']) if (inst.meshes[n]) showPart(inst.meshes[n], false);
   if (o.helmet !== undefined) {

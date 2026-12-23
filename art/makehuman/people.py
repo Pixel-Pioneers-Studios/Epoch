@@ -43,6 +43,11 @@ PEOPLE = {
     "tribe_m": dict(shape={**build("male", {"caucasian": 0.5, "asian": 0.25, "african": 0.25}, 0.9, -0.25, 0.5),
                            "nose/nose-scale-horiz-incr": 0.35, "eyebrows/eyebrows-trans-forward": 0.5, **OPEN,
                            "head/head-fat-decr": 0.5, **strong(0.8), "cheek/?-cheek-bones-incr": 0.5, "chin/chin-jaw-drop-incr": 0.1, "head/head-age-incr": 0.35}),
+    # Sovereign's human form (PLAN.md section 4): built like the men of the tribe, so their clothes fit him, but too even in
+    # the face: high cheekbones, a square jaw, nothing heavy in the brow, and no age on him at all. The same man in every age.
+    "sovereign": dict(shape={**build("male", {"caucasian": 0.5, "asian": 0.25, "african": 0.25}, 0.9, -0.25, 0.5),
+                             "head/head-rectangular": 0.45, "cheek/?-cheek-bones-incr": 0.8, "chin/chin-width-incr": 0.25, "head/head-fat-decr": 0.7,
+                             "eyebrows/eyebrows-trans-forward": 0.1, **strong(0.8), **OPEN}),
     "tribe_f": dict(shape={**build("female", {"caucasian": 0.45, "asian": 0.3, "african": 0.25}, 0.4, -0.15, 0.5),
                            "nose/nose-scale-horiz-incr": 0.2, "cheek/?-cheek-bones-incr": 0.4, "head/head-fat-decr": 0.25, "head/head-age-incr": 0.15}),
 }

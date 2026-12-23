@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surface, BODY_PARTS } from './surface';
+import { withShift } from './shift';
 
 /**
  * Draws a whole person as one mesh. A figure is modelled in up to nine parts (skin, hair, wrap, cloak, eyes...), each
@@ -69,6 +70,7 @@ function bodyMat(model: string, parts: BodyPart[]): THREE.Material {
     m.userData.tints = tints;
     m.userData.skin = skinMaps.get(model);
     surface(m, 'body', true);
+    if (model.startsWith('sovereign')) withShift(m); // his human form can break (src/shift.ts)
     m.alphaToCoverage = true; // strands of hair end softly, at as many steps as there are samples in a pixel
     // Hair and cloaks are thin shells: if both faces cast, they shade themselves in bands.
     m.shadowSide = THREE.BackSide;

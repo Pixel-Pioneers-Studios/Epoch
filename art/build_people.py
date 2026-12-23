@@ -603,9 +603,9 @@ def fringe_of(lo, hi):
     return lambda P: ((hairline(P) > lo) & (hairline(P) < hi)).astype(float)
 
 
-def short_hair(body, flesh):
-    """The traveler's: cut short, swept back and to one side. Returns the cards and the solid shape."""
-    rnd = random.Random(11)
+def short_hair(body, flesh, crop=1.0, seed=11):
+    """The traveler's: cut short, swept back and to one side. Returns the cards and the solid shape. `crop` scales its length."""
+    rnd = random.Random(seed)
     S = Sdf()
     cap(S, 0.0032)
     all_over = lambda P: (hairline(P) > -0.001).astype(float)
@@ -613,7 +613,7 @@ def short_hair(body, flesh):
     def flow(p, n, i):
         top = float(ss(1.80, 1.86, p.z))
         return Vector((0.55, 0.75, 0.30 - 0.35 * i)) * top + Vector((p.x * 1.5, 0.45, -0.8)) * (1 - top) + n * 0.12
-    length = lambda p: 0.024 + 0.040 * float(ss(1.80, 1.87, p.z))
+    length = lambda p: (0.024 + 0.040 * float(ss(1.80, 1.87, p.z))) * crop
     locks(S, flesh, rt, flow, length, 0.0068, 0.0020, rnd, steps=4, lift=0.0075, k=0.003)
     solid = S.build("hair_solid", res=0.0025)
     M = F.Mesh()
@@ -624,27 +624,47 @@ def short_hair(body, flesh):
     return wear(M, "hair", bpy.data.materials["hair"]), solid
 
 
-def build_tribe(f, you=False):
-    """`you`: the traveler, with the same face as in build_traveler, dressed in hides."""
+def seam(body, J):
+    """Sovereign's tell (PLAN.md section 4): one seam of his 2879 gear, a dark line of metal down the left side of his neck
+    from under the ear to where the hide covers the shoulder, with a hair-thin light in it. The man is built round it."""
+    rays = []
+    for i in range(16):
+        t = i / 15
+        z = 1.69 - 0.15 * t
+        rays.append(((0.40, 0.004 + 0.016 * t, z), (-1, 0, 0)))
+    metal = strip_on(body, rays, 0.0075, 0.0016, "seam")
+    set_mat(metal, material("seam", srgb(0x2a2d31)))
+    paint(metal, lambda co, n: (1, 1, 1))
+    line = strip_on(body, rays, 0.0016, 0.0026, "seamglow")
+    set_mat(line, material("glow", srgb(0x6d7c85), emit=1.0))
+    paint(line, lambda co, n: (1, 1, 1))
+    return [metal, line]
+
+
+def build_tribe(f, you=False, sov=False):
+    """`you`: the traveler, with the same face as in build_traveler, dressed in hides. `sov`: Sovereign's human form, in the
+    hides of a man of the tribe, but too clean, with one seam of metal at his neck."""
     reset()
-    be("traveler" if you else "tribe_f" if f else "tribe_m", f)
+    be("traveler" if you else "sovereign" if sov else "tribe_f" if f else "tribe_m", f)
     base = human_bones(f)
     bones = base + face_bones(f)
     J = human_joints(f)
     arm = armature(bones)
-    tag = "traveler_hide" if you else "tribe_f" if f else "tribe_m"
+    tag = "traveler_hide" if you else "sovereign" if sov else "tribe_f" if f else "tribe_m"
     flesh = figure()
 
     body = build_body(f)
     face_paint(body, f, not you, stubble=0.34 if you else 0.0)
-    set_mat(body, skin_mat("traveler" if you else tag, srgb(0xd9a77c if you else 0xb07a52)))
+    set_mat(body, skin_mat("traveler" if you else "tribe_m" if sov else tag, srgb(0xd9a77c if you else 0xa8805e if sov else 0xb07a52)))
     hair_mat = material("hair", srgb(0x2a1e16))
-    ball = eyes(BLUE if you else (0.085, 0.036, 0.012))
+    ball = eyes(BLUE if you else (0.10, 0.10, 0.10) if sov else (0.085, 0.036, 0.012))                               # his: a flat grey, nothing to read
     bite = teeth()
     br = brows(body, f, not you)
 
     if you:
         hair, solid = short_hair(body, flesh)
+    elif sov:
+        hair, solid = short_hair(body, flesh, crop=0.55, seed=29)                                                     # cropped close: nobody in the first ages cuts hair
     else:
         # --- hair: never cut, pushed back from the face, hanging in locks
         rnd = random.Random(3 if f else 4)
@@ -675,7 +695,7 @@ def build_tribe(f, you=False):
         hair = wear(M, "hair", hair_mat)
 
     beard = None
-    if not f and not you:
+    if not f and not you and not sov:
         S = Sdf()
         def chin(P):
             Q = low_of(P)
@@ -744,7 +764,7 @@ def build_tribe(f, you=False):
     fr = fringe(wrap, count=240, seed=4)
     if fr:
         wrap = join([wrap, fr], "wrap")
-    paint(wrap, hide_paint)
+    paint(wrap, (lambda co, n: tuple(0.55 * c + 0.45 for c in hide_paint(co, n))) if sov else hide_paint)           # his: even, no wear in it
     set_mat(wrap, fur_mat)
 
     # a cord at the waist, and a thong with a tooth on it
@@ -764,7 +784,7 @@ def build_tribe(f, you=False):
     smooth(fw)
     fr = fringe(fw, count=70, length=0.02, seed=9, r=0.005)
     if fr: fw = join([fw, fr], "footwraps")
-    paint(fw, lambda co, n: tuple(Vector((1, 1, 1)) * ((0.62 if co.z > 0.012 else 0.4) * (1 + 0.3 * noise.noise(co * 30)))))
+    paint(fw, lambda co, n: tuple(Vector((1, 1, 1)) * ((0.62 if co.z > 0.012 else (0.58 if sov else 0.4)) * (1 + (0.08 if sov else 0.3) * noise.noise(co * 30)))))
     set_mat(fw, fur_mat)
 
     # cloak (hidden until the hide-worker teaches cloaks): a whole pelt over the shoulders, lying on them and then
@@ -806,7 +826,7 @@ def build_tribe(f, you=False):
     paint(cloak, lambda co, n: tuple(Vector((1, 1, 1)) * ((0.65 if co.z > 1.51 else 1.0) * (0.85 + 0.25 * noise.noise(co * 12)))))
     set_mat(cloak, material("cloak", srgb(0x8a6a48)))
 
-    link = wrist_link(J) if you else []
+    link = wrist_link(J) if you else seam(body, J) if sov else []
     allp = [body, hair, wrap, belt, fw, cloak, br] + link + ([beard] if beard else []) + [o for o, _ in ball + bite]
     cloak_hidden = [o for o in allp if o is not cloak]
     was = [(o, colours(o)) for o in (hair, beard) if o]
@@ -823,6 +843,8 @@ def build_tribe(f, you=False):
     if beard: far_hair(rough, beard, 400, arm, bones, body)
     if you:                                                                                                           # the link on your wrist, half hidden
         for o in link: skin(o, arm, bones, rigid="forearm.R")
+    elif sov:
+        for o in link: skin_from(o, arm, body)
     skin_from(wrap, arm, body, skirt=(0.95, 0.62, 0.6))
     skin_from(belt, arm, body, skirt=(0.95, 0.62, 0.6))
     skin_from(fw, arm, body)
@@ -1002,7 +1024,7 @@ def build_traveler():
 
 
 JOBS = {"traveler": build_traveler, "tribe_m": lambda: build_tribe(False), "tribe_f": lambda: build_tribe(True),
-        "traveler_hide": lambda: build_tribe(False, you=True)}
+        "traveler_hide": lambda: build_tribe(False, you=True), "sovereign": lambda: build_tribe(False, sov=True)}
 if __name__ == "__main__":
     for k, fn in JOBS.items():
         if ONLY and k not in ONLY:

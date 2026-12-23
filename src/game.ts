@@ -20,6 +20,8 @@ import { settings, onSettings, Settings } from './settings';
 import { writeSlot, SlotId } from './saves';
 import { Grass } from './grass';
 import { Birds } from './birds';
+import { Breath } from './breath';
+import { SovereignForm } from './sovereignform';
 import { Sound, Surface } from './sound';
 import { glacial, yearAt, ICE_SKIP } from './climate';
 import { snowLine, Snowfall } from './snow';
@@ -916,6 +918,10 @@ export class Game {
   bitten = -1;
   trumpetT = 0;
   birds!: Birds;
+  /** Breath fog at dawn, for the tribe and the town; never for Sovereign (breath.ts). */
+  breath!: Breath;
+  /** Sovereign's human form, when he is somewhere in this land (sovereignform.ts). */
+  sovereignForm!: SovereignForm;
   /** 0..1: how deep in an ice age the time skip is (tints the sky). */
   private chill = 0;
   private mammoths: Mammoth[] = [];
@@ -1003,6 +1009,8 @@ export class Game {
     this.snowfall = new Snowfall(this.outdoor);
     this.rain = new Rain(this.outdoor);
     this.birds = new Birds(this.outdoor, this.world);
+    this.breath = new Breath(this.outdoor);
+    this.sovereignForm = new SovereignForm(this.outdoor, () => [...this.npcs, ...this.villagers].map((n) => n.rig));
     this.birds.onFlush = (at, big) => this.sound.play('wings', { at, vol: big ? 0.8 : 0.5, carry: 7, rate: big ? 0.8 : 1.5 });
 
     this.coatRig = M.makeHuman({ skin: 0xd9a77c, fur: 0, hair: 0x1c1a18, traveler: true, pack: false });
@@ -1604,6 +1612,8 @@ export class Game {
     this.favors.update();
     this.doctor.update(dt);
     this.foes.update(dt);
+    this.sovereignForm.update(dt);
+    this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
     this.updateMeeting(dt);
     this.days.update(dt);
     this.crossing?.weather(dt);
@@ -1647,6 +1657,12 @@ export class Game {
   }
 
   isNight(): boolean { return this.daylight() < 0.12; }
+
+  /** 0..1: how cold the first hours of the day are, enough to see breath (breath.ts). Nothing indoors. */
+  dawnCold(): number {
+    if (this.interior || this.phase >= NIGHT_START) return 0;
+    return 1 - smoothstep(0.10, 0.22, this.phase / NIGHT_START);
+  }
 
   private updateTime(dt: number): void {
     // The very first day runs at half speed: dark fell about two minutes after you landed, before you had met anyone.

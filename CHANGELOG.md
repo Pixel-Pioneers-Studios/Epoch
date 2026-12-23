@@ -4,6 +4,9 @@ What changed in Epoch, newest first.
 
 ## 2026-12-23
 
+### Added
+- At dawn you can see people's breath in the cold air, a small cloud every few seconds.
+
 ### Fixed
 - People sent somewhere through the city streets (to the burning house of tablets, or to fetch water for the sick) no longer
   stop dead at some street corners and stand there. The scribe now always runs to the burning house of tablets, as the

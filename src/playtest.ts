@@ -16,6 +16,7 @@
  */
 import { settings } from './settings';
 import * as THREE from 'three';
+import { shiftU } from './shift';
 import { World } from './world';
 import type { Game } from './game';
 import type { LaterEpoch } from './epochs';
@@ -75,6 +76,9 @@ export class Playtest {
   private lastMode = '';
   /** Gallery rigs built by `gallery()` (not part of the game). */
   private extra: { name: string; root: THREE.Object3D; anim: (t: number, dt: number) => void }[] = [];
+  /** For scenarios: three.js itself, and the uniforms of Sovereign's shift (src/shift.ts). */
+  readonly THREE = THREE;
+  readonly SHIFT = shiftU;
 
   constructor(public game: Game) {
     this.G = game as Any;
@@ -247,6 +251,8 @@ export class Playtest {
     for (const kind of ['goats', 'dogs', 'oxen']) (G.beasts?.[kind] ?? []).forEach((a: Any, i: number) => out.push({ name: `${a.kind}:${i}`, root: a.rig.root, size: a.kind === 'ox' ? 1.6 : 0.8, face: () => a.face }));
     // Not while they are aboard: the lake bed is a long way under the deck.
     (G.siege?.raiders ?? []).forEach((r: Any, i: number) => { if (r.state !== 'ship' && r.state !== 'hop') out.push({ name: 'raider:' + i, root: r.rig.root, size: 1.7, face: () => r.face }); });
+    const sov = G.sovereignForm?.rig;
+    if (sov) out.push({ name: 'sovereign', root: sov.root, size: 1.8, face: () => sov.root.rotation.y });
     for (const e of this.extra) out.push({ name: e.name, root: e.root, size: 2, face: () => e.root.rotation.y });
     return out;
   }
