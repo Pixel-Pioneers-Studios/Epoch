@@ -5205,9 +5205,6 @@
  "All saves deleted.": [
   "menu.ts"
  ],
- "models not loaded yet": [
-  "models.ts"
- ],
  "The Valley": [
   "place.ts"
  ],
@@ -5364,7 +5361,7 @@
  "{0} crouches by the deer and will not touch it. \"One cut. Straight. No tooth does this. Leave it. Nobody eats this.\"": [
   "sovereign1.ts"
  ],
- "Up on the ridge, against the last of the light, somebody is standing. Not moving. Looking down at the fire. <b>The birds have stopped.</b>": [
+ "Out past the firelight, dark against the last of the light, somebody is standing. Not moving. Looking at the fire. <b>The birds have stopped.</b>": [
   "sovereign1.ts"
  ],
  "{0} has seen him too, and says it low: \"He stands like a dead tree. Nobody stands so long. Where is his fire?\"": [
@@ -5379,7 +5376,7 @@
  "\"The deer with the straight cut is still there. The wolves will not go near it. Wolves eat everything.\"": [
   "sovereign1.ts"
  ],
- "\"The still man on the ridge. He has no fire. He has no tribe. He looks only at you.\"": [
+ "\"The still man out past the fire. He has no fire. He has no tribe. He looks only at you.\"": [
   "sovereign1.ts"
  ],
  "\"You have no mud on feet. Where cave?\"": [

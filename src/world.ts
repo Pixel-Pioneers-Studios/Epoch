@@ -972,6 +972,12 @@ export class World {
     return false;
   }
 
+  /** True when a tree, rock or wall stands within `r` of (x, z) (its own size added). Water and soft ground do not count. */
+  anyWithin(x: number, z: number, r: number): boolean {
+    for (const c of this.near(x, z, r + 9)) if (Math.hypot(c.x - x, c.z - z) < c.r + r) return true;
+    return false;
+  }
+
   /** True when nothing solid sits within r of (x,z). Used to place huts and walls. */
   isClear(x: number, z: number, r: number): boolean {
     if (Math.hypot(x, z) > WORLD_R - 4 || WET(x, z, r + 1)) return false;

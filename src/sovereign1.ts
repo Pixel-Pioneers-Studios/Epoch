@@ -145,13 +145,21 @@ export class Signs1 {
     if (this.spots && this.world === w) return this.spots;
     const fire = w.firePos.clone().setY(heightAt(w.firePos.x, w.firePos.z));
     const eye = fire.clone().setY(fire.y + 1.6);
-    /** Can you see `p`, `up` metres above the ground there, from beside the fire? */
-    const seen = (p: THREE.Vector3, up: number) => {
-      for (let i = 1; i < 24; i++) {
-        const k = i / 24, x = eye.x + (p.x - eye.x) * k, z = eye.z + (p.z - eye.z) * k;
-        if (heightAt(x, z) > eye.y + (p.y + up - eye.y) * k - 0.2) return false;
-        // Nor a tree or a rock in the way (past the camp's own fire and cave, which isClear keeps room round).
-        if (k > 0.12 && k < 0.95 && Math.hypot(x - fire.x, z - fire.z) > 9 && !w.isClear(x, z, 0.4)) return false;
+    /**
+     * Can you see `p`, `up` metres above the ground there, from beside the fire? Not over a rise, and not through a tree:
+     * where the line passes lower than a tree is tall, the tree's crown (a few metres round its trunk) is in the way, not
+     * only its trunk. A pine's crown hid the first gate from the camp, though its trunk was clear of the line.
+     */
+    const seen = (p: THREE.Vector3, up: number, from = eye, crownR = 3) => {
+      const n = Math.max(24, Math.ceil(from.distanceTo(p) / 2));
+      for (let i = 1; i < n; i++) {
+        const k = i / n, x = from.x + (p.x - from.x) * k, z = from.z + (p.z - from.z) * k;
+        const ground = heightAt(x, z), above = from.y + (p.y + up - from.y) * k - ground;
+        if (above < 0.2) return false;
+        if (k > 0.95 || Math.hypot(x - fire.x, z - fire.z) < 9) continue; // the camp's own fire stones, and the spot itself
+        if (Math.hypot(x - w.cavePos.x, z - w.cavePos.z) < 7 && above < 8) return false;
+        const crown = above < 14 ? crownR : 0;
+        if (w.anyWithin(x, z, Math.max(0.4, crown))) return false;
       }
       return true;
     };
@@ -165,18 +173,35 @@ export class Signs1 {
       if (!seen(p, 1.9)) continue;
       if (p.y - far * 0.02 > best) { best = p.y - far * 0.02; gate = p; }
     }
-    // The ridge: a crest well out, higher than the ground round it, in sight of the fire.
-    let ridge = fire.clone().add(new THREE.Vector3(0, 0, 110)); best = -1e9;
-    for (let i = 0; i < 96; i++) for (const far of [95, 110, 125, 140]) {
-      const a = (i / 96) * TAU, x = fire.x + Math.cos(a) * far, z = fire.z + Math.sin(a) * far;
-      if (!ok(x, z, 1.5)) continue;
-      const p = v3(x, z);
-      if (!seen(p, 1.0)) continue;
-      let round = 0;
-      for (let k = 0; k < 8; k++) round += heightAt(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9);
-      const s = (p.y - round / 8) * 3 + p.y * 0.3;
-      if (s > best) { best = s; ridge = p; }
-    }
+    // The ridge: a rise just out past where he lets you come (NEAR_R), in sight of the fire. Near, so that from the fire he
+    // is plainly a man standing (at 96 m he was a speck); towards the evening sun (west), so that he stands dark against the
+    // last of the light; with no tree close behind him to swallow his shape, and on a crest rather than below one. Seen from
+    // where the player's camera is (a little behind and above you), through gaps wider than a tree's crown.
+    const cam = eye.clone().setY(fire.y + 3);
+    const west = new THREE.Vector2(-0.8, 0.45).normalize(); // the sun at dusk (Game.updateSky)
+    const pick = (rings: number[]) => {
+      let at: THREE.Vector3 | null = null, top = -1e9;
+      for (let i = 0; i < 192; i++) for (const far of rings) {
+        const a = (i / 192) * TAU, ux = Math.cos(a), uz = Math.sin(a), x = fire.x + ux * far, z = fire.z + uz * far;
+        if (!ok(x, z, 1.5)) continue;
+        const p = v3(x, z);
+        if (!seen(p, 1.0, cam, 2.2)) continue;
+        let round = 0;
+        for (let k = 0; k < 8; k++) round += heightAt(x + Math.cos(k * 0.785) * 9, z + Math.sin(k * 0.785) * 9);
+        const knees = (p.y + 0.5 - cam.y) / far;
+        let trees = 0, hill = 0;
+        for (let d = 3; d < 300; d += 3) {
+          const qx = x + ux * d, qz = z + uz * d;
+          if (Math.hypot(qx, qz) > WORLD_R - 2) break;
+          if (d < 45 && w.anyWithin(qx, qz, 1.5) && (heightAt(qx, qz) + 12 - cam.y) / (far + d) > knees) trees++;
+          else if ((heightAt(qx, qz) - cam.y) / (far + d) > knees) hill += d < 45 ? 0.3 : 0.05;
+        }
+        const sc = (p.y - round / 8) * 2 - trees * 4 - hill + Math.max(0, ux * west.x + uz * west.y) * 4 - far * 0.35;
+        if (sc > top) { top = sc; at = p; }
+      }
+      return at;
+    };
+    const ridge = pick([52, 56, 60, 64, 68, 72, 76, 80, 85, 90, 95]) ?? pick([100, 110, 125, 140]) ?? fire.clone().add(new THREE.Vector3(0, 0, 60));
     // The prints: from the gate's side, up to the edge of the firelight and back, a little apart.
     const dir = new THREE.Vector3(gate.x - fire.x, 0, gate.z - fire.z).normalize(), side = new THREE.Vector3(-dir.z, 0, dir.x);
     const prints: Spots['prints'] = [];
@@ -224,10 +249,12 @@ export class Signs1 {
       M.settle(r.root, s.killFace, sx, sz, 1);
       r.root.position.copy(s.kill);
       r.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = true; });
+      // Under its throat, where the posed body has put it (layDeer rolls it over and slides it aside): found by its bones.
       o.add(r.root);
-      // Under its neck (the head is forward, +z in the deer's own frame).
-      const nx = s.kill.x + Math.sin(s.killFace) * 0.85, nz = s.kill.z + Math.cos(s.killFace) * 0.85;
-      o.add(decal(BLOOD_TEX(), 0.9, 0.7, nx, nz, s.killFace));
+      o.updateMatrixWorld(true);
+      const bone = (n: string) => r.root.getObjectByName(n)?.getWorldPosition(new THREE.Vector3());
+      const throat = (bone('head') ?? s.kill).clone().lerp(bone('neck') ?? s.kill, 0.4), f = s.killFace, nx = throat.x, nz = throat.z;
+      o.add(decal(BLOOD_TEX(), 1.2, 0.9, nx, nz, f));
     }
     this.g.outdoor.add(o);
     this.props.set(k, o);
@@ -427,7 +454,7 @@ export class Signs1 {
     const look = this.inView(at, 175) && !g.isNight();
     if (look && !S.seen) {
       S.seen = true;
-      g.ui.toast('Up on the ridge, against the last of the light, somebody is standing. Not moving. Looking down at the fire. <b>The birds have stopped.</b>', 'big');
+      g.ui.toast('Out past the firelight, dark against the last of the light, somebody is standing. Not moving. Looking at the fire. <b>The birds have stopped.</b>', 'big');
       const who = g.npcs.filter((n) => this.free(n) && n.task !== 'errand' && n.pos.distanceTo(s.fire) < 40).slice(0, 5);
       who.forEach((n) => { n.task = 'errand'; n.target = null; n.errand = { to: n.pos.clone(), look: at.clone(), t: 25, fear: 0.4 }; });
       const a = who[0];
@@ -488,7 +515,7 @@ export class Signs1 {
     const out: string[] = [];
     if (this.has('sov1:told:ring')) out.push('"The black ring on the slope. The grass does not grow back. The deer walk round it."');
     if (this.has('sov1:told:kill')) out.push('"The deer with the straight cut is still there. The wolves will not go near it. Wolves eat everything."');
-    if (this.lastSight() >= 0) out.push('"The still man on the ridge. He has no fire. He has no tribe. He looks only at you."');
+    if (this.lastSight() >= 0) out.push('"The still man out past the fire. He has no fire. He has no tribe. He looks only at you."');
     return out;
   }
 }
