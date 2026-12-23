@@ -42,7 +42,7 @@ import { Post } from './post';
 import { TalkCam, Shot } from './talk';
 import { TRIBE_LINES } from './tribelines';
 import { Signs1 } from './sovereign1';
-import { Signs2 } from './sovereign2';
+import { CARRIED, Signs2 } from './sovereign2';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
@@ -2159,7 +2159,7 @@ export class Game {
     const arm = this.armName, weapon = arm === 'club' ? 'club' : i.spear ? 'spear' : null;
     if (this.aim) { M.setHeld(this.player, this.aim.what); return; }
     const carry = this.signs2.carrying;
-    if (carry) { M.setHeld(this.player, carry === 'fire' ? 'torch' : 'meat'); return; }
+    if (carry) { M.setHeld(this.player, CARRIED[carry]); return; }
     if (this.epoch >= 4) { // iron, from here on
       M.setHeld(this.player, this.armed && (this.siege?.alarm || !(i.bogiron || i.iron)) ? 'sword' : i.iron ? 'iron' : i.bogiron ? 'bogiron'
         : weapon ?? (i.bread ? 'bread' : i.grain ? 'sheaf' : i.stick ? 'stick' : null));

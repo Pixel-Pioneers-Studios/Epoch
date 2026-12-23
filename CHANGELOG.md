@@ -5,6 +5,7 @@ What changed in Epoch, newest first.
 ## 2026-12-23
 
 ### Changed
+- Epoch II: the village now has a spear shaft on a trestle, a stone-lined water hole and a tall grain basket, and Sovereign can spoil each: the shaft cut dead flat with its pointed half stood upright at the end of a straight groove, the water fouled under a scum with a ruled edge and its stones stacked by a square pit, the grain poured in a thin line to a perfect cone. The village finds each and tells you; follow the trail, bring back what he left and put it right.
 - Epoch I: the dead deer's blood pool under its throat is larger, so it shows round the neck instead of hiding under it.
 - Sovereign no longer forgets what he learned when you die and go on: the tricks he has seen, the moves that drove him off and what he spoiled are all kept, and in Epoch II a meat rack or fire he spoiled before you died is still spoiled when you go on.
 - Loading an older Epoch V save no longer leaves carts parked in front of the store door, where they could wall the ox team in: they are wheeled round to the side of the store.

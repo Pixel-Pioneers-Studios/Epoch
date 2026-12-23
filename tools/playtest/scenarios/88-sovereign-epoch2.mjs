@@ -20,6 +20,9 @@ shows both hit and both put right.`,
       pt.step(2);
       for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
       const S = G.signs2, rack = S.rackAt();
+      // The spear trestle, the water hole and the grain basket have their own scenario (91): kept guarded here, so this
+      // one sees only the rack and the fire.
+      S.near.spear = S.near.water = S.near.stores = 1e5;
       return { epoch: G.epoch, day: G.day, next: S.nextDay(), rack: rack?.toArray(), fire: G.world.firePos.toArray(), d: rack && Math.round(rack.distanceTo(G.world.firePos)) };
     });
     t.note(setup);
@@ -86,8 +89,20 @@ shows both hit and both put right.`,
 
     const mfix = await t.page((pt, meat) => {
       const G = pt.G, S = G.signs2;
-      // Walk there as a player would; somebody stopping you to talk is answered (Esc) and you walk on.
-      const go = (p, reach, max = 40) => { let r = -1; for (let i = 0; i < 5 && r < 0; i++) { for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); } pt.leave(); r = pt.walkTo(p, { reach, max, blocked: true }); } for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); } return r; };
+      const go = (p, reach, max = 40) => {
+        let r = -1;
+        for (let i = 0; i < 6 && r < 0; i++) {
+          for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); }
+          pt.leave();
+          if (i) {
+            const dx = p[0] - G.ppos.x, dz = p[2] - G.ppos.z, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 2.2 : -2.2;
+            pt.walkTo([G.ppos.x - dz / l * s - dx / l, 0, G.ppos.z + dx / l * s - dz / l], { reach: 0.6, max: 5, blocked: true });
+          }
+          r = pt.walkTo(p, { reach, max, blocked: true });
+        }
+        for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); }
+        return r;
+      };
       const n0 = pt.toasts.length;
       go(meat.tell, 3);
       const seen = G.done.has('sov2:seen:meat');
@@ -144,8 +159,20 @@ shows both hit and both put right.`,
 
     const ffix = await t.page((pt, fire) => {
       const G = pt.G, S = G.signs2, f = G.world.firePos;
-      // Walk there as a player would; somebody stopping you to talk is answered (Esc) and you walk on.
-      const go = (p, reach, max = 40) => { let r = -1; for (let i = 0; i < 5 && r < 0; i++) { for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); } pt.leave(); r = pt.walkTo(p, { reach, max, blocked: true }); } for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); } return r; };
+      const go = (p, reach, max = 40) => {
+        let r = -1;
+        for (let i = 0; i < 6 && r < 0; i++) {
+          for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); }
+          pt.leave();
+          if (i) {
+            const dx = p[0] - G.ppos.x, dz = p[2] - G.ppos.z, l = Math.hypot(dx, dz) || 1, s = i % 2 ? 2.2 : -2.2;
+            pt.walkTo([G.ppos.x - dz / l * s - dx / l, 0, G.ppos.z + dx / l * s - dz / l], { reach: 0.6, max: 5, blocked: true });
+          }
+          r = pt.walkTo(p, { reach, max, blocked: true });
+        }
+        for (let j = 0; j < 5 && G.talking(); j++) { pt.say('escape'); pt.step(0.4); }
+        return r;
+      };
       // Back in the village (the straight walk from out past the rack runs into the houses), you come up to the hearth.
       const k = 6 / Math.hypot(fire.end[0] - f.x, fire.end[2] - f.z);
       pt.teleport(f.x + (fire.end[0] - f.x) * k, f.z + (fire.end[2] - f.z) * k);

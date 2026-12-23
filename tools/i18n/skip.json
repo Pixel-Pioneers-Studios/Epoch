@@ -27,5 +27,6 @@
  "sov2:seen:{0}",
  "sov2:told:{0}",
  "sov2:end:{0}",
- "sov2:{0}"
+ "sov2:{0}",
+ "[epoch] no room beside the store for the cart in its yard at ({0}, {1})"
 ]
