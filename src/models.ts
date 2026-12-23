@@ -1472,6 +1472,8 @@ export function beastStride(r: BeastRig, run: number, trot = 0): number {
 export interface BeastPose {
   /** 0..1 each: head down to the grass; lying with its legs folded under it; a dog's stiff stare at something; one bark. */
   graze?: number; lie?: number; alert?: number; bark?: number;
+  /** A dog squared up to something: head low and level, the neck stretched out at it. */
+  bristle?: number;
   /** A tail going hard: a dog that is pleased to see you. */
   wag?: number;
   /** 0..1: the walk quickened to a trot. */
@@ -1486,7 +1488,7 @@ export interface BeastPose {
  */
 export function animateBeast(r: BeastRig, t: number, moving: number, run: number, dt: number, p: BeastPose = {}): void {
   const k = 1 - Math.exp(-dt * 12), slow = 1 - Math.exp(-dt * 4), b = BEAST[r.kind], now = performance.now() / 1000;
-  const lie = p.lie ?? 0, alert = p.alert ?? 0, bark = p.bark ?? 0, graze = p.graze ?? 0;
+  const lie = p.lie ?? 0, alert = p.alert ?? 0, bark = p.bark ?? 0, graze = p.graze ?? 0, bristle = r.kind === 'dog' ? p.bristle ?? 0 : 0;
   // At a trot the legs go in pairs, corner to corner.
   const trot = p.trot ?? 0, cross = (Math.PI / 2) * trot;
   const at = [Math.PI / 2, Math.PI * 1.5, -cross, Math.PI - cross], leap = [0, -0.35, Math.PI * 0.9, Math.PI * 0.9 - 0.35];
@@ -1512,9 +1514,9 @@ export function animateBeast(r: BeastRig, t: number, moving: number, run: number
   // Down to the grass: most of it from the neck, the rest from the poll. A nod with every stride at a walk.
   const reach = r.kind === 'ox' ? 0.95 : r.kind === 'goat' ? 1.35 : 1.1, chew = Math.sin(now * 2.6 + r.root.id) * 0.06;
   const nod = Math.sin(t * 2) * 0.05 * (1 - run) * moving;
-  const neck = graze * reach + chew * graze + nod + 0.2 * run * moving + (r.kind === 'dog' ? lie * 0.25 : 0) - alert * 0.12 - bark * 0.28 + (moving || graze || alert ? 0 : Math.sin(now * 0.5 + r.root.id) * 0.06);
+  const neck = graze * reach + chew * graze + nod + 0.2 * run * moving + (r.kind === 'dog' ? lie * 0.25 : 0) - alert * 0.12 - bark * 0.28 + bristle * 0.38 + (moving || graze || alert ? 0 : Math.sin(now * 0.5 + r.root.id) * 0.06);
   r.neck.rotation.x += (neck - r.neck.rotation.x) * (bark ? k : slow);
-  r.head.rotation.x += (graze * 0.25 - bark * 0.35 + (moving || graze ? 0 : chew * 0.5) - r.head.rotation.x) * k;
+  r.head.rotation.x += (graze * 0.25 - bark * 0.35 - bristle * 0.3 + (moving || graze ? 0 : chew * 0.5) - r.head.rotation.x) * k;
   const look = p.look ?? (moving || graze > 0.5 || alert ? 0 : Math.sin(now * 0.29 + r.root.id * 1.7) * 0.45);
   r.neck.rotation.y += (look * 0.6 - r.neck.rotation.y) * slow;
   r.head.rotation.y += (look * 0.4 - r.head.rotation.y) * slow;

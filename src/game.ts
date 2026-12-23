@@ -1460,6 +1460,7 @@ export class Game {
       fire: i ? (hearth ? { pos: hearth.root.getWorldPosition(new THREE.Vector3()), size: 0.5 } : null) : lit ? { pos: this.world.firePos, size: this.fuel / 100 } : null,
       surface: this.surface, dark: 1 - this.daylight(), cold: this.chill, rain: i ? 0 : this.days.wet,
       hush: this.epoch === 1 && !this.met,
+      quiet: this.sovereignForm.quiet,
       city: this.city5 && !i ? {
         harbour: this.city5.quay, sick: this.city5.plague.on && !this.city5.broken ? Math.min(1, 0.35 + this.city5.plague.down().length / 14) : 0,
         crowd: this.villagers.filter((v) => v.rig.root.visible && v.pos.distanceToSquared(this.ppos) < 700).map((v) => v.pos),
@@ -1492,6 +1493,7 @@ export class Game {
       grain: this.fields.filter((f) => f.sown && f.growth > 0.85).map((f) => f.pos),
       night: play && this.isNight(),
       away: this.chill > 0.4,
+      quiet: this.sovereignForm.quiet,
     }, this.camera.position);
   }
 

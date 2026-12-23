@@ -44,6 +44,8 @@ export interface SoundCtx {
   threat: boolean;
   /** Alone in the first land, nobody met yet: no tune, only wind and birds. The flute comes in with the first people. */
   hush: boolean;
+  /** No bird sings here (around Sovereign). */
+  quiet?: { at: THREE.Vector3; r: number } | null;
   /** Out of doors in the White City: where the ships lie, who is about near you, and how sick the city is (0..1). */
   city?: { harbour: THREE.Vector3; crowd: THREE.Vector3[]; sick: number } | null;
 }
@@ -373,14 +375,16 @@ export class Sound {
     const n = this.next;
     if (x.mode !== 'play' && x.mode !== 'title') return;
     const around = (r0: number, r1: number, h: number) => { const a = Math.random() * 7, r = rand(r0, r1); return new THREE.Vector3(at.x + Math.cos(a) * r, at.y + h, at.z + Math.sin(a) * r); };
+    // Around him the birds have stopped, and the song is missing from that side; stand near him and there is none at all, not even far off.
+    const q = x.quiet, far = (p: THREE.Vector3) => !q || Math.hypot(p.x - q.at.x, p.z - q.at.z) > q.r + 12, sings = (p: THREE.Vector3) => far(p) && far(at);
     if (x.inside === 'cave') { if ((n.drip -= dt) <= 0) { n.drip = rand(1.5, 6); this.play('drip', { vol: rand(0.1, 0.3), rate: rand(0.8, 1.2) }); } }
     if (!x.inside && day > 0.3 && x.cold < 0.3) {
-      if ((n.bird -= dt) <= 0) { n.bird = rand(1.2, 7); this.play('chirp', { at: around(9, 32, 6), vol: rand(0.25, 0.6), carry: 9, rate: rand(0.85, 1.15) }); }
-      if ((n.caw -= dt) <= 0) { n.caw = rand(18, 55); const p = around(30, 60, 14); for (let i = 0; i < 1 + Math.random() * 3; i++) this.play('caw', { at: p, vol: 0.6, carry: 14, delay: i * 0.6 }); }
+      if ((n.bird -= dt) <= 0) { n.bird = rand(1.2, 7); const p = around(9, 32, 6); if (sings(p)) this.play('chirp', { at: p, vol: rand(0.25, 0.6), carry: 9, rate: rand(0.85, 1.15) }); }
+      if ((n.caw -= dt) <= 0) { n.caw = rand(18, 55); const p = around(30, 60, 14); if (sings(p)) for (let i = 0; i < 1 + Math.random() * 3; i++) this.play('caw', { at: p, vol: 0.6, carry: 14, delay: i * 0.6 }); }
     }
     if (x.city && x.mode === 'play' && x.city.harbour.distanceTo(at) < 60) {
       const h = x.city.harbour, by = (r: number, up: number) => new THREE.Vector3(h.x + rand(-r, r), h.y + up, h.z + rand(-r, r));
-      if (day > 0.3 && (n.gull -= dt) <= 0) { n.gull = rand(5, 16); const p = by(16, 12); for (let i = 0; i < 1 + Math.random() * 3; i++) this.play('gull', { at: p, vol: 0.5, carry: 14, delay: i * rand(0.35, 0.6), rate: rand(0.92, 1.1) }); }
+      if (day > 0.3 && (n.gull -= dt) <= 0) { n.gull = rand(5, 16); const p = by(16, 12); if (sings(p)) for (let i = 0; i < 1 + Math.random() * 3; i++) this.play('gull', { at: p, vol: 0.5, carry: 14, delay: i * rand(0.35, 0.6), rate: rand(0.92, 1.1) }); }
       if ((n.creak -= dt) <= 0) { n.creak = rand(4, 9); this.play('creak', { at: by(5, 0), vol: 0.35, carry: 8, rate: rand(0.5, 0.7) }); } // hulls against the pier
     }
     const pack = x.beasts.filter((b) => b.kind === 'wolf' && b.state !== 'off' && b.state !== 'dead');

@@ -9,12 +9,19 @@ import { shiftU } from './shift';
  *
  * He stands too still: once placed he is never animated, no gait, no sway, no breath. He breathes no fog at dawn
  * either (breath.ts only clouds the people the game hands it).
+ *
+ * Birds go quiet around him: `quiet` is the ground they leave and the song that stops (birds.ts, sound.ts), and it
+ * lasts a few seconds after he has gone. Dogs that see him bark (beasts.ts, `seen`).
  */
+/** How far from him no bird stays or sings, and how long after he is gone the quiet holds. */
+export const QUIET_R = 28, QUIET_AFTER = 6;
 export class SovereignForm {
   rig: M.HumanRig | null = null;
   /** Seconds into a shift, and how long it lasts; -1 when none is playing. */
   private shiftT = -1;
   private shiftLen = 0;
+  private quietAt = new THREE.Vector3();
+  private quietT = 0;
 
   /** `people`: everybody he might stand among; he dresses as most of them do (a cloak or mantle over the rest, or not). */
   constructor(private parent: THREE.Object3D, private people: () => M.HumanRig[] = () => []) {}
@@ -49,7 +56,20 @@ export class SovereignForm {
   /** His human form breaks for `sec` seconds: it goes over fast, holds, and closes again. */
   shift(sec = 1.6): void { this.shiftT = 0; this.shiftLen = sec; }
 
+  /** Where the birds have gone quiet, while he is here and for QUIET_AFTER seconds after. */
+  get quiet(): { at: THREE.Vector3; r: number } | null {
+    return this.quietT > 0 ? { at: this.quietAt, r: QUIET_R } : null;
+  }
+
+  /** Where he stands, if he is out in the world to be seen. */
+  get at(): THREE.Vector3 | null {
+    const r = this.rig?.root;
+    return r && r.visible && r.parent === this.parent ? r.position : null;
+  }
+
   update(dt: number): void {
+    const at = this.at;
+    if (at) { this.quietAt.copy(at); this.quietT = QUIET_AFTER; } else this.quietT = Math.max(0, this.quietT - dt);
     if (this.shiftT < 0) return;
     this.shiftT += dt;
     const k = this.shiftT / this.shiftLen;

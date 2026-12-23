@@ -6,8 +6,12 @@ What changed in Epoch, newest first.
 
 ### Added
 - At dawn you can see people's breath in the cold air, a small cloud every few seconds.
+- Birds will not stay near a certain stranger: they leave the ground and trees around him and fall silent, and the song
+  comes back a few seconds after he has gone. Dogs that see him square up, head low, and bark at him from a few metres off,
+  staying by their owners.
 
 ### Fixed
+- A dog backing away from a wolf now really backs away. Before, it crept slowly towards it.
 - In the city, the ox team no longer gets stuck by the store when other carts are parked round its door, and is no
   longer still yoked and out on the road at night. Carts and new buildings now keep off the ground in front of the store door.
 - People sent somewhere through the city streets (to the burning house of tablets, or to fetch water for the sick) no longer

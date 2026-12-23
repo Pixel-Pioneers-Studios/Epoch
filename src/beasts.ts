@@ -24,6 +24,8 @@ const LAST_TRIP = 0.45;
 const DAY_WALK = 45;
 /** How far off a dog knows of trouble. */
 const NOSE = 45;
+/** How far off a dog sees Sovereign standing in the open (sovereignform.ts): it has no scent of him, only the look. */
+const EYE = 35;
 const HITCH = 3;
 const _s = new THREE.Vector3(), _d = new THREE.Vector3();
 
@@ -51,7 +53,7 @@ class Animal {
   constructor(readonly kind: M.BeastKind, readonly rig: M.BeastRig, readonly pos: THREE.Vector3, readonly kid = false) {}
 }
 class Goat extends Animal { /** Coming along at somebody's heel, and on which side of them. */ led: Villager | null = null; side = 1; pushed = 0; stray: THREE.Vector3 | null = null; off = new THREE.Vector3(); }
-class Dog extends Animal { owner: Npc | Villager | null = null; alert = 0; bark = 0; next = 0; burst = 0; hush = 0; side = Math.random() * TAU; told = false; }
+class Dog extends Animal { owner: Npc | Villager | null = null; alert = 0; bark = 0; next = 0; burst = 0; hush = 0; /** Seconds it keeps on at Sovereign after losing sight of him. */ saw = 0; side = Math.random() * TAU; told = false; }
 
 type TeamState = 'loose' | 'yoking' | 'toField' | 'load' | 'toStore' | 'unload';
 
@@ -529,7 +531,8 @@ export class Beasts {
     const own = d.owner, inside = !!own && (('inside' in own && !!own.inside) || !own.rig.root.visible);
     const by = own && !inside ? own.pos : g.world.firePos, you = flat(d.pos, g.ppos), yours = you < 22 && !g.interior && g.mode === 'play';
     // Once roused it keeps hold of the scent a little further out, so a wolf on the edge of it does not switch the dog on and off.
-    const nose = d.alert > 0.4 ? NOSE + 10 : NOSE, foe = this.nearest(d.pos, danger, nose) ?? this.nearest(by, danger, nose);
+    const nose = d.alert > 0.4 ? NOSE + 10 : NOSE, him = this.seen(d, dt);
+    const foe = this.nearest(d.pos, danger, nose) ?? this.nearest(by, danger, nose) ?? him;
     d.alert += ((foe ? 1 : 0) - d.alert) * Math.min(1, dt * 5);
     d.bark = Math.max(0, d.bark - dt * 5);
     if ((d.bolt -= dt) > 0) {
@@ -544,12 +547,32 @@ export class Beasts {
       const guard = yours && flat(g.ppos, foe) < flat(by, foe) ? g.ppos : by, gap = flat(guard, foe) || 1;
       const out = Math.min(4 + i * 0.8, gap * 0.45), side = (i - 1) * 1.4, ux = (foe.x - guard.x) / gap, uz = (foe.z - guard.z) / gap;
       const hold = new THREE.Vector3(guard.x + ux * out - uz * side, 0, guard.z + uz * out + ux * side), near = flat(d.pos, foe);
+      // Him it will not go near at all, wherever its person walks: it keeps a wide ring round him and barks from there.
+      const ring = foe === him ? 6 : 0, hd = flat(hold, foe);
+      if (hd < ring) { const k = ring / (hd || 1); hold.set(foe.x + (hold.x - foe.x) * k, 0, foe.z + (hold.z - foe.z) * k); }
       // Too near: it gives ground backwards, still facing it, and only turns and runs with it all but on top of it.
+      // (Him it holds off at `ring`, well outside this, so it does not shuttle between the two.)
       const was = d.face, back = near < 4.5 && near > 1.8;
-      const there = near < 4.5
-        ? this.go(d, new THREE.Vector3(d.pos.x - ux * 3, 0, d.pos.z - uz * 3), back ? 2 : 3.4, 0.2, dt)
-        : this.go(d, hold, flat(d.pos, hold) > 3 ? 5.2 : 1.6, 0.8, dt);
-      if (back) { d.face = was; if (!there) d.sp = -Math.abs(d.sp); }
+      let ax = foe === him ? (d.pos.x - foe.x) / (near || 1) : -ux, az = foe === him ? (d.pos.z - foe.z) / (near || 1) : -uz;
+      // Backed against a wall by him, it gets out along it rather than standing there.
+      if (foe === him) for (const k of [0, 0.8, -0.8, 1.5, -1.5]) {
+        const a = Math.atan2(ax, az) + k, x = d.pos.x + Math.sin(a) * 3, z = d.pos.z + Math.cos(a) * 3;
+        if (g.world.nav.open(x, z) && Math.hypot(x - foe.x, z - foe.z) > near + 1) { ax = Math.sin(a); az = Math.cos(a); break; }
+      }
+      // On the wrong side of him: round him at the edge of that ring, not past him.
+      if (ring) {
+        const ad = Math.atan2(d.pos.x - foe.x, d.pos.z - foe.z), off = Math.atan2(Math.sin(Math.atan2(hold.x - foe.x, hold.z - foe.z) - ad), Math.cos(Math.atan2(hold.x - foe.x, hold.z - foe.z) - ad));
+        if (Math.abs(off) > 0.7) { const a = ad + Math.sign(off) * 0.7, r = Math.max(ring + 1.5, near); hold.set(foe.x + Math.sin(a) * r, 0, foe.z + Math.cos(a) * r); }
+      }
+      // Backing is a step straight back, still facing it (turning to walk off and turning back again went nowhere).
+      let there = false;
+      if (back) {
+        const x = d.pos.x + ax * 2 * dt, z = d.pos.z + az * 2 * dt;
+        if (g.world.nav.open(x, z)) { d.pos.x = x; d.pos.z = z; d.sp = -2; } else there = true;
+        d.face = was;
+      } else there = near < 4.5
+        ? this.go(d, new THREE.Vector3(d.pos.x + ax * 3, 0, d.pos.z + az * 3), 3.4, 0.2, dt)
+        : this.go(d, hold, flat(d.pos, hold) > 3 ? 5.2 : 1.6, ring ? 2 : 0.8, dt); // near enough its place by him to stand and face him
       if (there || back) d.face = turn(d.face, Math.atan2(foe.x - d.pos.x, foe.z - d.pos.z), dt * 9);
       // A run of barks, then a stiff silence, listening.
       if (d.hush > 0) d.hush -= dt;
@@ -558,11 +581,11 @@ export class Beasts {
         g.sound.play('bark', { at: d.pos, vol: 0.9, carry: 18, rate: 0.92 + i * 0.09 });
         if (++d.burst >= 9) { d.burst = 0; d.hush = rand(4, 9); g.sound.play('growl', { at: d.pos, vol: 0.4, carry: 6, rate: 1.5 }); }
       }
-      if (!g.done.has('dogs') && g.mode === 'play' && !g.interior && you < 45) {
+      if (foe !== him && !g.done.has('dogs') && g.mode === 'play' && !g.interior && you < 45) {
         g.done.add('dogs');
         g.ui.toast(`${own && 'name' in own ? `${own.name}'s dog` : 'The dog'} is up, stiff-legged, barking to the ${compassWords({ x: foe.x - d.pos.x, z: foe.z - d.pos.z })}. <b>It has smelled something you have not seen yet.</b>`, 'now');
       }
-      this.place(d, dt, { alert: d.alert, bark: d.bark, look: 0 });
+      this.place(d, dt, { alert: d.alert, bark: d.bark, look: 0, bristle: d.alert });
       return;
     }
     d.burst = 0; d.hush = 0;
@@ -577,6 +600,16 @@ export class Beasts {
     const still = !d.target && !this.crowd.some((p) => flat(p, d.pos) < 0.6), friend = still && yours && you < 4;
     if (friend) d.face = turn(d.face, Math.atan2(g.ppos.x - d.pos.x, g.ppos.z - d.pos.z), dt * 2.5);
     this.place(d, dt, { lie: still && !friend && (night || d.wait > 6) ? 1 : 0, wag: friend ? 1 : 0, look: friend ? 0 : undefined });
+  }
+
+  /** Sovereign, if this dog can see him: in the open, near enough, and nothing built in between. A tribesman standing there is nothing to it. */
+  private seen(d: Dog, dt = 0): THREE.Vector3 | null {
+    const at = this.g.sovereignForm?.at;
+    if (!at || flat(d.pos, at) > (d.alert > 0.4 ? EYE + 7 : EYE)) { d.saw = 0; return null; }
+    // Round a corner for a moment, it knows he is still there and keeps on: it does not fall quiet and start again.
+    if (this.g.world.nav.clearLine(d.pos.x, d.pos.z, at.x, at.z)) d.saw = 3;
+    else d.saw = Math.max(0, d.saw - dt);
+    return d.saw > 0 ? at : null;
   }
 
   /* ------------------------------------------------------------ the ox team */

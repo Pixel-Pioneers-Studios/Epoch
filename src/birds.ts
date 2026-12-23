@@ -80,6 +80,8 @@ export interface BirdCtx {
   night: boolean;
   /** Deep in an ice age: they have all gone south. */
   away: boolean;
+  /** Somewhere no bird will stay (Sovereign, sovereignform.ts): they leave it and will not come down in it. */
+  quiet?: { at: THREE.Vector3; r: number } | null;
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _s = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -126,6 +128,7 @@ export class Birds {
   private pools = {} as Record<Species, { sit: Pool; fly: Pool }>;
   private craneT = rand(25, 60);
   private t = 0;
+  private quiet: { at: THREE.Vector3; r: number } | null = null;
 
   /** Told when a flock takes fright: where, and whether they are big birds. */
   onFlush: ((at: THREE.Vector3, big: boolean) => void) | null = null;
@@ -196,7 +199,8 @@ export class Birds {
     const w = this.world, n = Math.max(f.birds.length, 12);
     f.state = state;
     f.t = state === 'soar' ? rand(18, 35) : state === 'perch' ? rand(12, 30) : f.sp === 'heron' ? rand(50, 110) : rand(22, 50);
-    const ok = (x: number, z: number) => !from || Math.hypot(x - from.x, z - from.z) > 22;
+    const q = ctx?.quiet;
+    const ok = (x: number, z: number) => (!from || Math.hypot(x - from.x, z - from.z) > 22) && (!q || Math.hypot(x - q.at.x, z - q.at.z) > q.r + 6);
     const near = (x: number, z: number) => !!ctx?.you && Math.hypot(x - ctx.you.x, z - ctx.you.z) < SPECIES[f.sp].shy * 1.8;
     const out: { p: THREE.Vector3; rest: Rest }[] = [];
     if (f.sp === 'gull' || f.sp === 'heron') {
@@ -224,7 +228,7 @@ export class Birds {
       const list = pool.length ? pool : trees;
       const c = reach > 1e8 ? list.reduce((a, b) => (Math.hypot(b.x - f.home.x, b.z - f.home.z) < Math.hypot(a.x - f.home.x, a.z - f.home.z) ? b : a)) : list[Math.floor(Math.random() * list.length)];
       f.at.copy(c);
-      const some = [...trees].sort((a, b) => a.distanceToSquared(c) - b.distanceToSquared(c)).slice(0, Math.min(5, Math.ceil(n / 3)));
+      const some = [...trees].filter((t) => t === c || !q || Math.hypot(t.x - q.at.x, t.z - q.at.z) > q.r + 2).sort((a, b) => a.distanceToSquared(c) - b.distanceToSquared(c)).slice(0, Math.min(5, Math.ceil(n / 3)));
       for (let i = 0; i < n; i++) {
         const t = some[i % some.length], k = Math.floor(i / some.length), a = k * 2.4, r = k ? 0.22 + 0.1 * k : 0;
         out.push({ p: new THREE.Vector3(t.x + Math.cos(a) * r, t.y - 0.06 - r * 0.9, t.z + Math.sin(a) * r), rest: 'perch' });
@@ -264,6 +268,9 @@ export class Birds {
       f.t = rand(18, 35);
       const lake = f.sp === 'gull';
       f.at.set(f.home.x + rand(-8, 8), 0, f.home.z + rand(-8, 8));
+      // Not circling over the quiet place: out past the edge of it.
+      const q = ctx?.quiet, qd = q ? Math.hypot(f.at.x - q.at.x, f.at.z - q.at.z) : 1e9;
+      if (q && qd < q.r + 18) f.at.set(q.at.x + ((f.at.x - q.at.x) / (qd || 1)) * (q.r + 18), 0, q.at.z + ((f.at.z - q.at.z) / (qd || 1)) * (q.r + 18));
       f.birds.forEach((b, i) => {
         b.r = (lake ? 11 : 7) + (i % 4) * 2.4 + Math.random() * 2;
         b.h = (lake ? WATER_Y + 8 : heightAt(f.at.x, f.at.z) + 15) + (i % 5) * 1.5;
@@ -321,6 +328,7 @@ export class Birds {
 
   /** A flock comes down on seed left lying at `at` and cleans it up, whoever is standing there. */
   swoop(at: THREE.Vector3): void {
+    if (this.quiet && Math.hypot(at.x - this.quiet.at.x, at.z - this.quiet.at.z) < this.quiet.r) return;
     for (const sp of ['crow', 'sparrow'] as const) {
       const f = this.flocks.filter((x) => x.sp === sp).sort((a, b) => a.birds[0].pos.distanceTo(at) - b.birds[0].pos.distanceTo(at))[0];
       if (f) this.descend(f, at);
@@ -381,7 +389,7 @@ export class Birds {
       this.craneT = rand(110, 220);
       this.cranes(ctx.you);
     }
-    const near = { d: 99 };
+    const near = { d: 99 }, q = this.quiet = ctx.quiet ?? null;
     for (let i = this.flocks.length - 1; i >= 0; i--) {
       const f = this.flocks[i];
       if (f.state === 'cruise') {
@@ -402,7 +410,15 @@ export class Birds {
       }
       f.bold -= dt; f.cooldown -= dt; f.fright -= dt;
       const scare = this.danger(f, ctx, near);
-      if (scare && f.bold <= 0 && f.fright <= 0) {
+      // Near him they go, all of them, however bold, and quietly: no alarm calls, only wings.
+      const shun = q && f.fright <= 0 && (Math.hypot(f.at.x - q.at.x, f.at.z - q.at.z) < q.r || f.birds.some((b) => b.mode === 'sit' && Math.hypot(b.pos.x - q.at.x, b.pos.z - q.at.z) < q.r));
+      if (shun) {
+        f.fright = 1.2; f.bold = 0;
+        if (f.birds.some((b) => b.mode === 'sit')) this.onFlush?.(f.birds[0].pos, f.sp !== 'sparrow');
+        this.move(f, ctx.night ? 'roost' : f.sp === 'gull' ? 'soar' : f.sp === 'heron' ? 'feed' : Math.random() < 0.65 ? 'perch' : 'feed', ctx, q.at);
+        if (ctx.night) f.t = 1e9;
+        f.cooldown = 2;
+      } else if (scare && f.bold <= 0 && f.fright <= 0) {
         f.fright = 1.2;
         this.onFlush?.(f.birds[0].pos, f.sp !== 'sparrow');
         this.move(f, ctx.night ? 'roost' : f.sp === 'gull' ? 'soar' : f.sp === 'heron' ? 'feed' : Math.random() < 0.65 ? 'perch' : 'feed', ctx, scare);
@@ -550,6 +566,15 @@ export class Birds {
 
   /** For the playtester: bird `i` of a species, and what the flocks are up to. */
   find(sp: Species, i = 0): Bird | undefined { return this.flocks.filter((f) => f.sp === sp && f.state !== 'cruise').flatMap((f) => f.birds)[i]; }
+  /** For the playtester: birds sitting, or on their way down to sit, within `r` of `p`. */
+  near(p: THREE.Vector3, r: number): number {
+    let n = 0;
+    for (const f of this.flocks) if (f.state !== 'cruise' && f.state !== 'soar') for (const b of f.birds) {
+      const at = b.mode === 'sit' ? b.pos : b.p3;
+      if (Math.hypot(at.x - p.x, at.z - p.z) < r) n++;
+    }
+    return n;
+  }
   /** Anywhere a bird should never be: in the ground, out of the world, or nowhere. */
   lost(): string[] {
     const out: string[] = [];
