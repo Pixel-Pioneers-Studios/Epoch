@@ -8,6 +8,8 @@ What changed in Epoch, newest first.
 - At dawn you can see people's breath in the cold air, a small cloud every few seconds.
 
 ### Fixed
+- In the city, the ox team no longer gets stuck by the store when other carts are parked round its door, and is no
+  longer still yoked and out on the road at night. Carts and new buildings now keep off the ground in front of the store door.
 - People sent somewhere through the city streets (to the burning house of tablets, or to fetch water for the sick) no longer
   stop dead at some street corners and stand there. The scribe now always runs to the burning house of tablets, as the
   message says.
