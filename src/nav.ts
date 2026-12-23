@@ -27,6 +27,8 @@ interface Trip {
   short: boolean;
   /** Calls since it was worked out, and since the straight line was last looked along. */
   age: number; look: number;
+  /** Worked out with leave to pass the `standing` thing. */
+  free: boolean;
 }
 
 export class Nav {
@@ -34,6 +36,13 @@ export class Nav {
   private trips = new WeakMap<object, Trip>();
   /** Things that come and go: the fire, a city wall with holes in it. */
   extra: ((x: number, z: number, body: number) => boolean) | null = null;
+  /**
+   * Something big that stands still for a while and then moves on (the ox team and its cart): shut on the people's map,
+   * except for whoever works at it (`free`), who has to get in close.
+   */
+  standing: { shut: (x: number, z: number, body: number) => boolean; free: (who: object) => boolean } | null = null;
+  /** Who `steer` is finding the way for right now. */
+  private who: object | null = null;
 
   // Scratch for the search: `seen` holds the number of the search that last touched a cell, so nothing needs clearing.
   private seen = new Int32Array(N * N);
@@ -76,7 +85,8 @@ export class Nav {
   }
 
   private shut(c: number, size: Size): boolean {
-    return this.maps[size][c] === 1 || (!!this.extra && this.extra(this.x(c), this.z(c), BODY[size]));
+    return this.maps[size][c] === 1 || (!!this.extra && this.extra(this.x(c), this.z(c), BODY[size]))
+      || (size === 0 && !!this.standing && !(this.who && this.standing.free(this.who)) && this.standing.shut(this.x(c), this.z(c), BODY[0]));
   }
 
   /** Whether there is room to stand at (x, z). */
@@ -197,13 +207,18 @@ export class Nav {
    * as anybody can get (the place is inside something, or cut off). Call it every frame they walk.
    */
   steer(who: object, at: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3, size: Size = 0): boolean {
+    this.who = who;
+    try { return this.steerFor(who, at, to, out, size); } finally { this.who = null; }
+  }
+
+  private steerFor(who: object, at: THREE.Vector3, to: THREE.Vector3, out: THREE.Vector3, size: Size): boolean {
     let t = this.trips.get(who);
-    const far = Math.hypot(to.x - at.x, to.z - at.z);
+    const far = Math.hypot(to.x - at.x, to.z - at.z), free = size === 0 && !!this.standing?.free(who);
     const moved = t ? Math.hypot(to.x - t.gx, to.z - t.gz) : Infinity;
-    if (!t || moved > Math.max(0.6, far * 0.12) || ++t.age > 240) {
+    if (!t || moved > Math.max(0.6, far * 0.12) || ++t.age > 240 || t.free !== free) {
       // Looked at again now and then: a hut may have gone up meanwhile. Not all on the same frame.
       const plan = this.clearLine(at.x, at.z, to.x, to.z, size) ? { way: [], short: false } : this.path(at.x, at.z, to.x, to.z, size);
-      t = { gx: to.x, gz: to.z, ...plan, age: Math.floor(Math.random() * 60), look: 0 };
+      t = { gx: to.x, gz: to.z, ...plan, age: Math.floor(Math.random() * 60), look: 0, free };
       this.trips.set(who, t);
     }
     const w = t.way;
