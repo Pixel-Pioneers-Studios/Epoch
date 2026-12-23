@@ -42,6 +42,7 @@ import { TRIBE_LINES } from './tribelines';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
+import { Sovereign, type SovereignRecord } from './sovereign';
 import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
@@ -208,6 +209,8 @@ export interface SaveData {
   layout?: Built[];
   /** Epoch V: how the raid and the drought of the epoch before turned out, which its city still shows. */
   past4?: Past4;
+  /** What Sovereign has learned about you (src/sovereign.ts). Saves from before him have none: an empty record. */
+  sovereign?: SovereignRecord;
 }
 export interface Past4 { letters: number; well: number; refugees: number; fired: boolean; lineLost: boolean; might: number }
 /**
@@ -744,6 +747,8 @@ export class Game {
   envy = 0;
   /** Lights left in the 2879 plasma lighter. It never recharges. */
   lighterCharge = LIGHTER_MAX;
+  /** Sovereign's record: which tricks have saved you, what he counters, what drove him off, what he spoiled. Kept in every save. */
+  sovereign = new Sovereign();
   /** Carried (true) or left in the pack (false). The pack stays in Epoch I's valley, and the lighter with it. */
   lighterOn = true;
   rival: Rival | null = null;
@@ -1111,6 +1116,7 @@ export class Game {
     this.path = path;
     this.awe = awe;
     this.trust = 10;
+    this.sovereign = new Sovereign(); // a new game; a save sets its own record after this
     this.mode = 'play';
     this.tryLock(); // start() runs inside a click, so the grab is allowed
     this.ui.show('hud');
@@ -6134,6 +6140,7 @@ export class Game {
       progress: [...this.progressHist], roles: this.npcs.map((n) => n.role), awe: this.awe * 0.85, dressed: this.dressed,
       lighter: this.lighterOn ? this.lighterCharge : 0, place: LAND_OF[to], might: this.might * 0.85, edge: this.edge, playTime: this.playTime,
       past4: to === 5 ? { letters: this.letters, well: this.well, refugees: this.refugees, fired: this.fired, lineLost: this.lineLost, might: this.might } : undefined,
+      sovereign: this.sovereign.save(),
     };
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -6336,6 +6343,7 @@ export class Game {
       epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
       progress: this.progressHist, roles: this.inherited, awe: this.awe, dressed: this.dressed, place: here.id, might: this.might, edge: this.edge, playTime: this.playTime,
       lighter: this.lighterOn ? this.lighterCharge : 0, layout: this.layout.slice(0, this.layoutStart), past4: this.past4,
+      sovereign: this.sovereign.save(),
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode: no saves */ }
   }
@@ -6413,6 +6421,7 @@ export class Game {
         epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
         progress: [...this.progressHist], roles: [...this.inherited], awe: this.awe, dressed: this.dressed, place: here.id,
         lighter: this.lighterOn ? this.lighterCharge : 0, layout: [...this.layout], past4: this.past4,
+        sovereign: this.sovereign.save(),
       },
       player: { x: pos.x, z: pos.z, face: this.interior ? this.returnFace : this.pface, pitch: this.pitch, hp: this.hp, dressed: this.dressed },
       day: this.day, phase: this.phase,
@@ -6477,6 +6486,7 @@ export class Game {
     this.hp = s.player.hp;
     this.bitten = s.bitten ?? -1;
     this.doctor.torn = s.torn ?? [];
+    this.sovereign = new Sovereign(s.base.sovereign);
 
     // The fire pit.
     this.fire.logs.visible = this.fireBuilt;
@@ -6652,6 +6662,7 @@ export class Game {
       this.might = save.might ?? this.might;
       this.edge = save.edge ?? 0;
       this.playTime = save.playTime ?? this.playTime;
+      this.sovereign = new Sovereign(save.sovereign);
       this.save();
     }
   }
