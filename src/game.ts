@@ -1692,6 +1692,8 @@ export class Game {
   private onNightfall(): void {
     if (this.siege?.onNightfall()) return;
     if (this.fireLit) {
+      // A night you saw the still man out past the fire, nobody feels the dark holds no terror: that waits for a night without him.
+      if (this.epoch === 1 && this.signs1.seenDay === this.day) { if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 5); return; }
       if (!this.litNight && this.epoch === 1) this.ui.toast('Night falls, but the tribe gathers around the fire. For the first time, the dark holds no terror.');
       else if (this.epoch === 1 && this.day % 3 === 0) this.ui.toast(['Night falls. The tribe banks up the fire and settles in round it.', 'Dark comes down over the valley. Somebody tells a story by the fire, mostly with their arms.', 'Night. The fire cracks, and the little ones fall asleep against whoever is nearest.'][Math.floor(this.day / 3) % 3]);
       this.litNight = true;
@@ -3620,7 +3622,8 @@ export class Game {
     return v;
   }
 
-  private updateLabel(n: Npc): void {
+  /** Not private: a playtest picture framed from elsewhere places the names again for its own camera. */
+  updateLabel(n: Npc): void {
     const el = n.label;
     if (this.mode !== 'play' || this.talking() || !n.rig.root.visible || n.rig.root.parent !== this.outdoor) { el.style.display = 'none'; return; }
     // Just over their own head, wherever it is: standing, crouched or kneeling.
