@@ -487,6 +487,198 @@ def brands(name, seed):
     return done(name, parts, ao=(8, 0.2, 0.5))
 
 
+def chord(ob, c):
+    """Clip a flat disc to a dead-straight edge at three.js x = c."""
+    for v in ob.data.vertices:
+        if v.co.x > c:
+            v.co.x = c
+    ob.data.update()
+    return ob
+
+
+def low_fork(x, seed, h=0.62):
+    """A short stake with a fork at the top, cut for a shaft to lie in while it is worked."""
+    p = cyl(0.028, 0.036, h, 6)
+    at(p, x, h / 2, 0, rz=x * 0.04)
+    wood(p, seed=seed + x)
+    out = [p]
+    for s in (-1, 1):
+        f = cyl(0.014, 0.02, 0.13, 5)
+        at(f, x + s * 0.03, h + 0.05, 0, rz=-s * 0.5)
+        wood(f, seed=seed + x + s)
+        out.append(f)
+    return out
+
+
+def spearhead(x, y, z, ry=0, rz=0):
+    """A knapped flint point bound on with sinew."""
+    h = cyl(0.0, 0.032, 0.16, 6)
+    at(h, x, y, z, ry=ry, rz=rz, s=(1, 1, 0.35))
+    lumps(h, 0.004, 30, x)
+    solid(h, 0x6e6a62, 0.18, 14)
+    b = cyl(0.022, 0.022, 0.07, 7)
+    return [h, b]
+
+
+def shafttrestle(name, seed):
+    """Where the hunters are taught to make a spear: a long straight shaft laid across two forked stakes, its flint point
+    bound on, and the pale curls of bark and wood scraped off it lying underneath."""
+    rnd = random.Random(seed)
+    parts = low_fork(-0.6, seed) + low_fork(0.6, seed)
+    shaft = cyl(0.017, 0.019, 2.0, 7)
+    at(shaft, 0.1, 0.66, 0, rz=math.pi / 2)
+    wood(shaft, 0x8a6a44, 0xb08c5c, along="x")
+    parts.append(shaft)
+    head, bind = spearhead(1.18, 0.66, 0, rz=-math.pi / 2)
+    at(bind, 1.07, 0.66, 0, rz=math.pi / 2)
+    solid(bind, 0xb8a07a, 0.1, 30)
+    parts += [head, bind]
+    for i in range(14):
+        c = cyl(0.008, 0.008, 0.05 + rnd.random() * 0.05, 4)
+        at(c, (rnd.random() - 0.5) * 1.4, 0.01, (rnd.random() - 0.5) * 0.5, ry=rnd.random() * 6, rz=math.pi / 2)
+        solid(c, 0xd8c09a, 0.1, 9)
+        parts.append(c)
+    return done(name, parts, ao=(8, 0.2, 0.5))
+
+
+def shafttrestle_cut(name, seed):
+    """The same after he has been at it: the butt half of the shaft fallen under the stakes, its end cut off dead flat
+    and pale. The half with the point is gone."""
+    parts = low_fork(-0.6, seed) + low_fork(0.6, seed)
+    half = cyl(0.017, 0.019, 1.0, 7)
+    at(half, -0.35, 0.02, 0.12, ry=0.15, rz=math.pi / 2)
+    wood(half, 0x8a6a44, 0xb08c5c, along="x")
+    parts.append(half)
+    parts.append(cut_face(0.019, -0.35 + 0.5 * math.cos(0.15), 0.02, 0.12 - 0.5 * math.sin(0.15), ry=0.15, rz=math.pi / 2))
+    return done(name, parts, ao=(8, 0.2, 0.5))
+
+
+def shafthead(name, seed):
+    """The pointed half of the shaft, pushed point down into the ground dead upright, the flat cut on top."""
+    s = cyl(0.017, 0.017, 0.85, 7)
+    at(s, 0, 0.42, 0)
+    wood(s, 0x8a6a44, 0xb08c5c, along="y")
+    return done(name, [s, cut_face(0.017, 0, 0.85, 0)], ao=(6, 0.2, 0.5))
+
+
+def rim_stones(n, skip=()):
+    out = []
+    for i in range(n):
+        if i in skip:
+            continue
+        a = i / n * math.tau
+        s = sph(0.13, 8, 6)
+        lumps(s, 0.03, 5, i)
+        at(s, math.cos(a) * 0.92, 0.04, math.sin(a) * 0.92, ry=a, s=(1.3, 0.7, 1))
+        solid(s, 0x8a8478, 0.15, 6, i)
+        out.append(s)
+    return out
+
+
+def waterhole(name, seed):
+    """The village's water hole: a hollow dug down to the seep, lined round with stones, clear water standing in it."""
+    bank = cyl(0.95, 1.05, 0.04, 20)
+    at(bank, 0, 0.0, 0)
+    solid(bank, 0x4a3a28, 0.15, 5)
+    water = cyl(0.84, 0.84, 0.01, 24)
+    at(water, 0, 0.035, 0)
+    solid(water, 0x3a5a5e, 0.08, 3)
+    return done(name, [bank, water] + rim_stones(12), ao=(8, 0.2, 0.4))
+
+
+def waterhole_foul(name, seed):
+    """The same, fouled: half its lining pulled out, the water gone grey-brown with mud and dung churned in, and over it a
+    scum that ends in an edge as straight as a cord, as if somebody had laid a board on the water."""
+    bank = cyl(0.95, 1.05, 0.04, 20)
+    at(bank, 0, 0.0, 0)
+    solid(bank, 0x4a3a28, 0.15, 5)
+    water = cyl(0.84, 0.84, 0.01, 24)
+    at(water, 0, 0.035, 0)
+    solid(water, 0x4e4232, 0.12, 6)
+    scum = chord(cyl(0.83, 0.83, 0.006, 32), 0.18)
+    at(scum, 0, 0.045, 0)
+    solid(scum, 0x6a5a36, 0.22, 9)
+    return done(name, [bank, water, scum] + rim_stones(12, skip=(0, 1, 2, 3, 10, 11)), ao=(8, 0.2, 0.4))
+
+
+def rimstone(name, seed):
+    s = sph(0.13, 8, 6)
+    lumps(s, 0.03, 5, seed)
+    at(s, 0, 0.06, 0, s=(1.3, 0.7, 1))
+    solid(s, 0x8a8478, 0.15, 6, seed)
+    return done(name, [s], ao=(6, 0.15, 0.4))
+
+
+def weave(ob, seed):
+    a, b = lin(0xc8a868), lin(0x7a5a30)
+
+    def f(co, n):
+        p = v3(co)
+        ang = math.atan2(p.z, p.x)
+        row = math.floor(p.y / 0.035)
+        k = (math.floor(ang * 12 / math.pi) + row) % 2
+        return tuple(a.lerp(b, 0.1 + 0.7 * k + 0.1 * noise.noise(co * 20)))
+    B.paint(ob, f)
+    return ob
+
+
+def grainbasket(name, seed):
+    """The village's grain store: a tall coiled basket on a ring of flat stones, a hide tied over its mouth."""
+    body = cyl(0.36, 0.3, 0.75, 48, rings=22)
+    at(body, 0, 0.45, 0)
+    weave(body, seed)
+    lid = cyl(0.33, 0.39, 0.05, 18)
+    at(lid, 0, 0.845, 0)
+    solid(lid, 0x9a7650, 0.15, 6)
+    cord = cyl(0.37, 0.37, 0.02, 18, caps=False)
+    at(cord, 0, 0.79, 0)
+    solid(cord, 0xb8a07a, 0.08, 20)
+    parts = [body, lid, cord]
+    for i in range(6):
+        a = i / 6 * math.tau
+        st = box(0.22, 0.06, 0.16, bevel=0.02)
+        at(st, math.cos(a) * 0.3, 0.03, math.sin(a) * 0.3, ry=-a)
+        solid(st, 0x8a8478, 0.12, 6, i)
+        parts.append(st)
+    return done(name, parts, ao=(10, 0.3, 0.5))
+
+
+def grainbasket_cut(name, seed):
+    """The same, opened: the hide over its mouth cut through in one straight line, both halves laid back, the cord cut flat
+    as glass, and the basket inside empty to the bottom."""
+    body = cyl(0.36, 0.3, 0.75, 48, rings=22)
+    at(body, 0, 0.45, 0)
+    weave(body, seed)
+    inside = cyl(0.33, 0.33, 0.01, 16)
+    at(inside, 0, 0.12, 0)
+    solid(inside, 0x2a2016, 0.1, 6)
+    parts = [body, inside]
+    for s in (-1, 1):
+        h = chord(cyl(0.39, 0.39, 0.03, 32), 0.0)
+        at(h, s * 0.5, 0.015, 0.1 * s, ry=(0 if s < 0 else math.pi))
+        solid(h, 0x7a5a3a, 0.12, 6)
+        parts.append(h)
+    for i in range(6):
+        a = i / 6 * math.tau
+        st = box(0.22, 0.06, 0.16, bevel=0.02)
+        at(st, math.cos(a) * 0.3, 0.03, math.sin(a) * 0.3, ry=-a)
+        solid(st, 0x8a8478, 0.12, 6, i)
+        parts.append(st)
+    return done(name, parts, ao=(10, 0.3, 0.5))
+
+
+def grainheap(name, seed):
+    """The grain, poured out into a cone as true as a spun pot: no hand pours like that."""
+    c = cyl(0.0, 0.34, 0.26, 32, rings=4)
+    at(c, 0, 0.13, 0)
+    a, b = lin(0xc8a868), lin(0x9a7a42)
+
+    def f(co, n):
+        return tuple(a.lerp(b, 0.5 + 0.5 * noise.noise(co * 60)))
+    B.paint(c, f)
+    return done(name, [c], ao=(6, 0.2, 0.4))
+
+
 def stake(name, seed, h):
     """One sharpened log: bark, an axe-cut point, pale wood at the cut."""
     log = P.tapered(uid("log"), (0, 0, 0), (0, 0, h), 0.15, 0.13, segs=7, rings=4, wobble=0.02, seed=seed)
@@ -1479,6 +1671,15 @@ def main():
     meatrack_cut("meatrack_cut", 811)
     meatstrip("meatstrip", 812)
     brands("brands", 813)
+    shafttrestle("shafttrestle", 814)
+    shafttrestle_cut("shafttrestle_cut", 814)
+    shafthead("shafthead", 815)
+    waterhole("waterhole", 816)
+    waterhole_foul("waterhole_foul", 816)
+    rimstone("rimstone", 817)
+    grainbasket("grainbasket", 818)
+    grainbasket_cut("grainbasket_cut", 818)
+    grainheap("grainheap", 819)
     stake("stake0", 820, 2.3)
     stake("stake1", 821, 2.6)
     quern("quern", 830)

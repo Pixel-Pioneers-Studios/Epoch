@@ -5380,22 +5380,49 @@
  "\"The still man out past the fire. He has no fire. He has no tribe. He looks only at you.\"": [
   "sovereign1.ts"
  ],
+ "You scrape his lines out of the ash, lay the brands back in the hearth and blow on them. A flame stands up. <b>It is the same fire.</b>": [
+  "sovereign2.ts"
+ ],
  "You gather up the brands. Their ends are still red inside the black. <b>Carry them back to the hearth before they die.</b>": [
   "sovereign2.ts"
  ],
  "You gather up the meat, and the strips along the way back. Grass and grit on them, but it will brush off. <b>Hang them up again.</b>": [
   "sovereign2.ts"
  ],
- "You scrape his lines out of the ash, lay the brands back in the hearth and blow on them. A flame stands up. <b>It is the same fire.</b>": [
+ "You work the shaft out of the ground. The point is whole, the binding tight. Only the cut is wrong: flat and pale, as if the wood had never been one piece. <b>Take it back to the trestle.</b>": [
+  "sovereign2.ts"
+ ],
+ "You lift the stones out of his row one by one. The pit beside them is square to the last finger. <b>Take them back to the water hole.</b>": [
+  "sovereign2.ts"
+ ],
+ "You scoop the grain up in your hands and your lap, cone and line, every grain of it. <b>Pour it back into the basket.</b>": [
   "sovereign2.ts"
  ],
  "You lash the two halves of the pole together across the fork and hang the strips again. <b>The knot will hold. The cut will always show.</b>": [
+  "sovereign2.ts"
+ ],
+ "You lay the two halves end to end on the trestle, wrap the joint tight with sinew and pitch, and sight down it. <b>Straight. A splice they can learn from: the shaft will still throw.</b>": [
+  "sovereign2.ts"
+ ],
+ "You bail out the muck with your hands until the seep runs clean, and set the stones back round the edge. <b>By evening it stands clear again.</b>": [
+  "sovereign2.ts"
+ ],
+ "You pour the grain back into the basket, tie the two halves of the hide together over its mouth and knot the cord. <b>None of it is lost. The cut will always show.</b>": [
   "sovereign2.ts"
  ],
  "{0} holds their hands to it. \"Our fire. Not a new one. He did not kill it, then.\"": [
   "sovereign2.ts"
  ],
  "{0} runs a hand down a strip. \"All of it back. Next time somebody sleeps by the rack.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} lifts the mended shaft and weighs it. \"It throws. But I will cut my own next time, and keep it by me.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} cups some water and smells it, then drinks. \"Clean. We will put a stone over it at night.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} pushes an arm into the basket to the elbow. \"All of it. He did not want the grain. He wanted us to count it.\"": [
   "sovereign2.ts"
  ],
  "Lay the brands back in the hearth": [
@@ -5410,7 +5437,25 @@
  "Gather up the meat": [
   "sovereign2.ts"
  ],
+ "Pull up the cut shaft": [
+  "sovereign2.ts"
+ ],
+ "Pick up the stones": [
+  "sovereign2.ts"
+ ],
+ "Scoop up the grain": [
+  "sovereign2.ts"
+ ],
  "Lash the pole and hang the meat again": [
+  "sovereign2.ts"
+ ],
+ "Splice the shaft and bind it": [
+  "sovereign2.ts"
+ ],
+ "Bail out the muck and line the water hole again": [
+  "sovereign2.ts"
+ ],
+ "Pour the grain back and tie the hide over it": [
   "sovereign2.ts"
  ],
  "<b>The fire is out, and its wood is gone.</b> The ash in the hearth is raked flat and combed in grooves as straight and as even as a ruled line, and from it a furrow of ash runs out over the grass, straight as a stretched cord, with prints beside it: square heels, chevron tread. <b>The fire went that way.</b>": [
@@ -5419,10 +5464,28 @@
  "<b>The rack is down.</b> The pole lies under it in two pieces, cut through in the middle. The cut is flat as still water and pale: one stroke, with nothing that a flint can do. The meat is gone, and out across the grass lies one strip, then another, then another, <b>each the same four paces from the last.</b>": [
   "sovereign2.ts"
  ],
+ "<b>The spear shaft is cut in two.</b> Half of it lies under the trestle, its end as flat and pale as a split pebble, not chopped, not sawn, not broken. The half with the point is gone. From the trestle a groove runs out through the turf, <b>one line, straight as a stretched cord.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The water hole is fouled.</b> Half its stones are gone, the water is brown and stinks of dung, and the scum on it stops in an edge as straight as a board laid on the water. A smear of the same muck runs off over the grass, <b>straight, the width of a hand, never wider.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The grain basket is open.</b> The hide over it is cut through in one straight line, both halves laid back, the cord cut flat. The basket is empty to the bottom. From its foot a line of grain runs off over the ground, <b>thin, unbroken, and ruled.</b>": [
+  "sovereign2.ts"
+ ],
  "<b>The fire's brands, laid out in a row.</b> Four of them, a hand apart, their burnt ends in a line you could rule. They have scorched the grass under them, and that mark ends in an edge as straight as the rest. <b>They are still alight inside.</b>": [
   "sovereign2.ts"
  ],
  "<b>The rest of the meat, in a heap.</b> Not eaten, not even bitten. Whoever did this did not want it. <b>They wanted you to come and get it.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The other half of the shaft, standing.</b> Pushed point down into the ground, upright as a plumb line, the flat cut on top facing the sky. <b>It is not hidden. It was put here to be found.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>A pit, dug square.</b> Its sides are dead straight and its corners are right angles, and the muck in the water came out of it. Beside it the stones from the water hole stand in a row, <b>each the same distance from the next.</b>": [
+  "sovereign2.ts"
+ ],
+ "<b>The grain, poured into a cone.</b> A perfect one, smooth all round, true as a spun pot. Not a grain is missing. <b>Nobody pours like that.</b>": [
   "sovereign2.ts"
  ],
  "{0} comes to you, ashen. \"{1}. The fire is dead. Somebody pulled it out of the hearth and combed the ash in lines. Lines! Nobody will light it again in there. Not after his hands.\"": [
@@ -5431,16 +5494,43 @@
  "{0} comes to you. \"The meat rack. The pole is cut in two, clean as water. And the meat is dragged off over the grass, a strip, four steps, a strip. Like counting.\"": [
   "sovereign2.ts"
  ],
+ "{0} comes to you, holding the cut half. \"{1}. The shaft you were teaching us. Somebody cut it, one stroke, flat. We cannot even make a stone that sharp.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} comes to you, wiping their mouth. \"The water hole. Somebody put filth in it, and the stones are pulled out. Do not drink. The children nearly drank.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} comes to you, white. \"The grain. The basket is cut open and empty. All of it, poured out on the ground in a line. Who pours grain on the ground?\"": [
+  "sovereign2.ts"
+ ],
  "{0} crouches at the raked hearth and will not touch the ash. \"Not wind. Not rain. Somebody combed it. Somebody who wanted us to see.\"": [
   "sovereign2.ts"
  ],
  "{0} crouches by the cut pole and puts a thumb on the flat of it. \"No flint cuts like that. No tooth. Smooth like water.\"": [
   "sovereign2.ts"
  ],
+ "{0} crouches at the trestle and turns the cut half over. \"Flat. Like the cut on the rack. The same hand.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} crouches at the water hole and pulls back from the smell. \"Look at the scum. It stops in a line. Water does not do that.\"": [
+  "sovereign2.ts"
+ ],
+ "{0} crouches by the basket and lifts one half of the hide. \"One cut, end to end. And he did not take the grain. Why not take it?\"": [
+  "sovereign2.ts"
+ ],
  "\"Somebody sleeps by the fire now, every day. Since the lines in the ash.\"": [
   "sovereign2.ts"
  ],
  "\"The rack pole is tied where it was cut. Nobody's knife is that flat. Nobody's.\"": [
+  "sovereign2.ts"
+ ],
+ "\"The hunters keep their shafts in the hut now. Even the half-made ones.\"": [
+  "sovereign2.ts"
+ ],
+ "\"We smell the water before we drink it now. Every time. Since the scum with the straight edge.\"": [
+  "sovereign2.ts"
+ ],
+ "\"He poured our grain into a heap and did not take a handful. That frightens me more than a thief.\"": [
   "sovereign2.ts"
  ],
  "\"You have no mud on feet. Where cave?\"": [
