@@ -265,7 +265,7 @@ export class Signs1 {
       o.updateMatrixWorld(true);
       const bone = (n: string) => r.root.getObjectByName(n)?.getWorldPosition(new THREE.Vector3());
       const throat = (bone('head') ?? s.kill).clone().lerp(bone('neck') ?? s.kill, 0.4), f = s.killFace, nx = throat.x, nz = throat.z;
-      o.add(decal(BLOOD_TEX(), 1.2, 0.9, nx, nz, f));
+      o.add(decal(BLOOD_TEX(), 1.8, 1.4, nx, nz, f));
     }
     this.g.outdoor.add(o);
     this.props.set(k, o);
