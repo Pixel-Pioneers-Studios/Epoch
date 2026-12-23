@@ -360,9 +360,11 @@ export class Beasts {
       for (const [sx, sz, r] of this.still) if ((x - sx) ** 2 + (z - sz) ** 2 < (r + body) ** 2) return true;
       return false;
     },
-    // The driver only for the last steps to their place at the team: from further off they go round it like anyone.
+    // The driver once beside the team or near their place at it; from further off they go round it like anyone. Beside
+    // it, sent round, they could be led round the whole store from the tail of the cart to the oxen's heads when it stands
+    // by a wall, or stand short of a grazing ox whose bulk shuts the gap; makeWay keeps them off the bodies as they pass.
     free: (who: object): boolean => who === this.team || (this.oxen as object[]).includes(who)
-      || (who === this.driver && !!this.driver.work && flat(this.driver.pos, this.driver.work.to) < 1.2),
+      || (who === this.driver && !!this.driver.work && (flat(this.driver.pos, this.driver.work.to) < 4 || flat(this.driver.pos, this.team.pos) < HITCH + 3)),
   };
   /**
    * Townspeople plan their way round the oxen and the cart when the team stands, instead of walking straight at it and
@@ -649,15 +651,18 @@ export class Beasts {
     out.set(t.pos.x + sn * f + c * s * 1.9, 0, t.pos.z + c * f - sn * s * 1.9);
     // Not on the storehouse steps, nor against a wall, nor on top of each other.
     const free = (x: number, z: number) => this.g.world.isClear(x, z, 1.3) && (s < 0 || Math.hypot(x - t.rest[0].x, z - t.rest[0].z) > 2.4) && Math.hypot(x - t.pos.x, z - t.pos.z) > 3.4;
-    // Nor just behind a house: every morning they would be led the long way round it. (If nowhere is a short walk, the first free place.)
+    // Nor just behind a house: every morning they would be led the long way round it. When the pole points at a wall (the
+    // store door, where the day's last load came off), ahead is that house, so the search goes on round beside and behind
+    // the cart; if nowhere is a short walk, the shortest walk found.
     const yoke = this.yokePlace(s, new THREE.Vector3()), at = out.clone();
-    let first = true, asked = 0;
-    for (let i = 0; i < 90 && asked < 15; i++) {
+    let best = Infinity, asked = 0;
+    for (let i = 0; i < 260 && asked < 24; i++) {
       const a = t.face + i * 2.4, q = Math.sqrt(i) * 0.9, x = at.x + Math.sin(a) * q, z = at.z + Math.cos(a) * q;
       if (!free(x, z)) continue;
-      if (first) { first = false; out.set(x, 0, z); }
       asked++;
-      if (this.walk(x, z, yoke.x, yoke.z, 1) < Math.hypot(x - yoke.x, z - yoke.z) + 5) return out.set(x, 0, z);
+      const straight = Math.hypot(x - yoke.x, z - yoke.z), walk = this.walk(x, z, yoke.x, yoke.z, 1);
+      if (walk < straight + 5) return out.set(x, 0, z);
+      if (walk < best) { best = walk; out.set(x, 0, z); }
     }
     return out;
   }
