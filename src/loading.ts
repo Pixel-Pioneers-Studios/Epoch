@@ -21,8 +21,10 @@ const at: Record<Part, number> = { models: 0, sounds: 0, world: 0 };
 export function progress(part: Part, f: number, what?: string): void {
   at[part] = Math.max(at[part], Math.min(1, f));
   const all = (Object.keys(PARTS) as Part[]).reduce((s, p) => s + PARTS[p] * at[p], 0);
-  $('load-fill').style.transform = `scaleX(${all.toFixed(3)})`;
-  if (what) $('load-what').textContent = what;
+  // Models fetched later (Sovereign's) report here after the loading screen is gone.
+  const fill = document.getElementById('load-fill'), label = document.getElementById('load-what');
+  if (fill) fill.style.transform = `scaleX(${all.toFixed(3)})`;
+  if (what && label) label.textContent = what;
 }
 
 const total = Object.values(__MODELS__).reduce((s, m) => s + m.size, 0);

@@ -4,6 +4,9 @@ What changed in Epoch, newest first.
 
 ## 2026-12-23
 
+### Changed
+- The game starts a little faster: one 3 MB model (the stranger's) is no longer fetched until he first appears.
+
 ### Added
 - At dawn you can see people's breath in the cold air, a small cloud every few seconds.
 - Birds will not stay near a certain stranger: they leave the ground and trees around him and fall silent, and the song

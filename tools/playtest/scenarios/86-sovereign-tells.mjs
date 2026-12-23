@@ -6,8 +6,10 @@ From Epoch II a dog that sees him faces him, head low, and barks in runs, from n
 it stops once he is gone, and a person of the tribe standing in the same place gets no bark at all.`,
   query,
   async run(t) {
-    await t.page((pt) => {
+    await t.page(async (pt) => {
       if (pt.G.mode === 'title' || !pt.G.npcs.length && !pt.G.villagers.length) pt.newGame();
+      // His models load on the first place; do it now, so the load does not run while a dog or a flock is being judged.
+      await pt.G.sovereignForm.place(0, 0, 0); pt.G.sovereignForm.remove();
       const G = pt.G; G.askT = 1e9; G.hp = 1e6; G.seen = G.met = G.contacted = true;
       G.npcSpeaksFirst = () => {};
       G.preds.forEach((p) => G.predOff(p)); G.updatePredators = () => {}; // in Epoch II the pack would come down again
@@ -20,7 +22,7 @@ it stops once he is gone, and a person of the tribe standing in the same place g
     });
 
     /* ------------------------------------------------ birds */
-    const birds = await t.page((pt) => {
+    const birds = await t.page(async (pt) => {
       const G = pt.G, B = G.birds, S = G.sovereignForm;
       // By a flock on the ground or in the trees, in the open.
       const sit = B.flocks.filter((f) => f.state === 'feed' || f.state === 'perch').flatMap((f) => f.birds).filter((b) => b.mode === 'sit' && G.world.isClear(b.pos.x + 4, b.pos.z, 1));
@@ -28,7 +30,7 @@ it stops once he is gone, and a person of the tribe standing in the same place g
       if (!b) return { none: true, flocks: B.flocks.map((f) => f.state) };
       const x = b.pos.x + 4, z = b.pos.z;
       const before = B.near(new pt.THREE.Vector3(x, 0, z), 28);
-      S.place(x, pt.ground(x, z), z, 0);
+      await S.place(x, pt.ground(x, z), z, 0);
       pt.teleport(x + 2.5, z + 1.5);
       pt.step(1);
       const at = S.at.clone(), h0 = pt.heard.length;
@@ -78,7 +80,7 @@ it stops once he is gone, and a person of the tribe standing in the same place g
     if (!tribe) return;
     t.check('the dog takes no notice of them', tribe.barks === 0 && tribe.alert < 0.2, tribe);
 
-    const dog = await t.page((pt, T) => {
+    const dog = await t.page(async (pt, T) => {
       const G = pt.G, S = G.sovereignForm;
       // Where that person stood, if the dog still has it in view; otherwise open ground near its person in plain view
       // of the dog and of its person, who stays put. If this dog's person is somewhere shut in, another dog.
@@ -95,7 +97,7 @@ it stops once he is gone, and a person of the tribe standing in the same place g
       if (!s) return { none: true };
       const seenAtStart = sees(s.x, s.z);
       pt.teleport(own.pos.x + 3, own.pos.z - 2);
-      S.place(s.x, pt.ground(s.x, s.z), s.z, Math.atan2(d.pos.x - s.x, d.pos.z - s.z));
+      await S.place(s.x, pt.ground(s.x, s.z), s.z, Math.atan2(d.pos.x - s.x, d.pos.z - s.z));
       const at = S.at.clone(), h0 = pt.heard.length;
       // Judged only while it knows he is there (saw: it has had him in view in the last 3 s): round a corner it has nothing to face.
       // Its person stays where they are (talking to you, say), so what is judged is the dog.

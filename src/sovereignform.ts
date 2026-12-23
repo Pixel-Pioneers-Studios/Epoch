@@ -26,8 +26,22 @@ export class SovereignForm {
   /** `people`: everybody he might stand among; he dresses as most of them do (a cloak or mantle over the rest, or not). */
   constructor(private parent: THREE.Object3D, private people: () => M.HumanRig[] = () => []) {}
 
-  /** Put him at (x, y, z), facing `yaw` (radians, 0 = +Z). Made the first time, in this land's clothes. */
-  place(x: number, y: number, z: number, yaw = 0): M.HumanRig {
+  /** Bumped by `remove`, so a `place` still waiting for his models knows it was cancelled. */
+  private gen = 0;
+
+  /**
+   * Put him at (x, y, z), facing `yaw` (radians, 0 = +Z). Made the first time, in this land's clothes. His models are fetched
+   * on the first call (not at startup), so await it; he is not added to the world until he is whole. When he is already
+   * loaded, everything happens before the first await: the world has him as soon as `place` returns.
+   * Resolves to null if `remove` was called while he loaded.
+   */
+  place(x: number, y: number, z: number, yaw = 0): Promise<M.HumanRig | null> {
+    if (M.sovereignLoaded()) return Promise.resolve(this.put(x, y, z, yaw));
+    const gen = this.gen;
+    return M.loadSovereign().then(() => (gen === this.gen ? this.put(x, y, z, yaw) : null));
+  }
+
+  private put(x: number, y: number, z: number, yaw: number): M.HumanRig {
     if (!this.rig) {
       this.rig = M.makeHuman({ skin: 0xa8805e, fur: 0x8d6440, hair: 0x1d1814, sovereign: true });
       this.rig.root.name = 'sovereign';
@@ -44,6 +58,7 @@ export class SovereignForm {
 
   /** Take him away (and make him again next time: a new land has other clothes). */
   remove(): void {
+    this.gen++;
     if (!this.rig) return;
     this.rig.root.removeFromParent();
     this.rig = null;

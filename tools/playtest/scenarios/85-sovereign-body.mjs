@@ -5,27 +5,30 @@ export const body = (query) => ({
 person by him moves; they breathe fog at dawn and he does not; and his shift plays and closes again.`,
   query,
   async run(t) {
-    const set = await t.page((pt) => {
+    const set = await t.page(async (pt) => {
       if (pt.G.mode === 'title' || !pt.G.npcs.length && !pt.G.villagers.length) pt.newGame();
       const G = pt.G; G.askT = 1e9; G.hp = 1e6; G.seen = G.met = G.contacted = true;
       pt.setPhase(0.02);
       const who = [...G.npcs, ...G.villagers].find((n) => n.rig.root.parent && n.rig.root.visible);
       const p = who.pos, side = who.rig.root.rotation.y + Math.PI / 2;
       const x = p.x + Math.sin(side) * 1.1, z = p.z + Math.cos(side) * 1.1;
-      const S = G.sovereignForm, rig = S.place(x, pt.ground(x, z), z, who.rig.root.rotation.y);
+      const S = G.sovereignForm, fetched = () => performance.getEntriesByType('resource').some((e) => /sovereign\.glb/.test(e.name));
+      const atStart = fetched(), firstT = performance.now();
+      const rig = await S.place(x, pt.ground(x, z), z, who.rig.root.rotation.y);
       pt.teleport(p.x + 4, p.z + 3);
       pt.step(0.2);
       const face = (r) => JSON.stringify(['jaw', 'nose', 'browL', 'browR', 'lidL'].map((k) => r.face[k] && [r.face[k].scale.toArray(), r.face[k].rotation.toArray().slice(0, 3)].flat().map((v) => +(+v).toFixed(4))));
-      const first = face(rig);
+      const first = face(rig), loadMs = performance.now() - firstT;
       S.remove();
-      const again = S.place(x, pt.ground(x, z), z, who.rig.root.rotation.y);
+      const again = await S.place(x, pt.ground(x, z), z, who.rig.root.rotation.y), after = fetched();
       const parts = [];
       again.root.traverse((o) => { if (o.isMesh) parts.push(o.name); });
       return { model: again.root.userData.lod?.model, parts, first, second: face(again),
-        tribeFace: face(who.rig), name: who.name ?? 'villager', epoch: G.epoch };
+        tribeFace: face(who.rig), name: who.name ?? 'villager', epoch: G.epoch, atStart, after, loadMs };
     });
     t.note(set);
     t.check('his own model is loaded, in this age\'s clothes', /^sovereign5?$/.test(set.model) && (set.epoch === 5) === (set.model === 'sovereign5') && set.parts.includes('body'), set);
+    t.check('sovereign.glb is not fetched at startup, only on his first place', set.atStart === false && set.after === true, { atStart: set.atStart, after: set.after });
     t.check('the seam of 2879 gear is on him', set.parts.includes('seam') && set.parts.includes('seamglow'), set.parts);
     t.check('the same face each time he is made, and not a tribe face', set.first === set.second && set.first !== set.tribeFace, set);
     // One face in every age: the same numbers the other ages print (85-sovereign-body2..5 check against this too).

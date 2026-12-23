@@ -101,13 +101,51 @@ let humanSeed = 0;
  * (plain Groups whose rotation means the same thing it did on the old procedural rig: rotation about
  * the character's own axes at the joint), so all animation code keeps poking legL/kneeR/armR/head. */
 
-const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'sovereign', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth', 'ox', 'goat', 'dog'] as const;
+const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth', 'ox', 'goat', 'dog'] as const;
 /** The same people in the clothes of 430 BCE (art/build_clothes.py): made at load from the ones above, see `reclothe`. */
-const DRESSED = { tribe_m5: ['tribe_m', 'clothes_m'], tribe_f5: ['tribe_f', 'clothes_f'], traveler_hide5: ['traveler_hide', 'clothes_you'], sovereign5: ['sovereign', 'clothes_m'] } as const;
-type ProtoName = (typeof PROTOS)[number] | keyof typeof DRESSED;
+const DRESSED = { tribe_m5: ['tribe_m', 'clothes_m'], tribe_f5: ['tribe_f', 'clothes_f'], traveler_hide5: ['traveler_hide', 'clothes_you'] } as const;
+/** Loaded the first time he is placed, not at startup (3 MB for a man who is in few scenes): see `loadSovereign`. */
+const LAZY = { sovereign5: ['sovereign', 'clothes_m'] } as const;
+type ProtoName = (typeof PROTOS)[number] | keyof typeof DRESSED | 'sovereign' | keyof typeof LAZY;
 const protos = new Map<ProtoName, THREE.Object3D>();
 
 interface Loader { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.Group }> }
+
+let loaderOf: Loader | null = null, fileOf: ((name: string) => Promise<ArrayBuffer>) | null = null;
+let sovereignLoad: Promise<void> | null = null;
+
+/** Unpack one body model and share its geometry and skin. */
+async function loadProto(loader: Loader, file: (name: string) => Promise<ArrayBuffer>, n: ProtoName): Promise<void> {
+  const g = await loader.parseAsync(await file(`${n}.glb`), '');
+  g.scene.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      const m = o as THREE.SkinnedMesh;
+      m.geometry.userData.shared = true;
+      m.userData.matName = (m.material as THREE.Material).name;
+      // The one thing with a picture on it: skin (art/makehuman). Everybody made from this model shares it.
+      const map = (m.material as THREE.MeshStandardMaterial).map;
+      if (map && !skinMaps.has(n)) { map.anisotropy = 4; skinMaps.set(n, map); }
+    }
+  });
+  protos.set(n, g.scene);
+}
+
+/** True once Sovereign's two models (plain and woven) are unpacked: `makeHuman({ sovereign: true })` needs this. */
+export function sovereignLoaded(): boolean { return protos.has('sovereign') && protos.has('sovereign5'); }
+
+/** Fetch and unpack Sovereign's models, the first time only (a second call waits for the same load). */
+export function loadSovereign(): Promise<void> {
+  if (sovereignLoaded()) return Promise.resolve();
+  if (!sovereignLoad) {
+    const loader = loaderOf, file = fileOf;
+    if (!loader || !file) return Promise.reject(new Error('models not loaded yet'));
+    sovereignLoad = (async () => {
+      await loadProto(loader, file, 'sovereign');
+      for (const [name, [body, clothes]] of Object.entries(LAZY)) reclothe(name as ProtoName, body, (await loader.parseAsync(await file(`${clothes}.glb`), '')).scene);
+    })().catch((e) => { sovereignLoad = null; throw e; });
+  }
+  return sovereignLoad;
+}
 
 /** Unpack every model from its file (`file` gives the bytes: see loading.ts). Must finish before the Game is constructed. */
 export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer>): Promise<void> {
@@ -120,20 +158,9 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
   const props = Promise.all(['props.glb', 'structures.glb', 'epoch4.glb', 'epoch5.glb', 'birds.glb', 'harness.glb'].map(async (f) => loadProps(loader, await file(f))));
   // city.glb: the parts of 2879's streets (art/build_city.py).
   const city = file('city.glb').then(async (d) => loadKit((await loader.parseAsync(d, '')).scene));
-  await Promise.all(PROTOS.map(async (n) => {
-    const g = await loader.parseAsync(await file(`${n}.glb`), '');
-    g.scene.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        const m = o as THREE.SkinnedMesh;
-        m.geometry.userData.shared = true;
-        m.userData.matName = (m.material as THREE.Material).name;
-        // The one thing with a picture on it: skin (art/makehuman). Everybody made from this model shares it.
-        const map = (m.material as THREE.MeshStandardMaterial).map;
-        if (map && !skinMaps.has(n)) { map.anisotropy = 4; skinMaps.set(n, map); }
-      }
-    });
-    protos.set(n, g.scene);
-  }));
+  loaderOf = loader;
+  fileOf = file;
+  await Promise.all(PROTOS.map((n) => loadProto(loader, file, n)));
   await Promise.all(Object.entries(DRESSED).map(async ([name, [body, clothes]]) => {
     reclothe(name as ProtoName, body, (await loader.parseAsync(await file(`${clothes}.glb`), '')).scene);
   }));
