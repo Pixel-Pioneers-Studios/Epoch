@@ -35,15 +35,18 @@ hauling sacks from field to store and back, never through the wall.`,
     // Morning after morning, from the driver going out to the oxen to the cart rolling, as in 59-ox-team. Planned through
     // the standing cart, the driver walked into its side and was held there until the yoke went on without them (38 s).
     const mornings = await t.page((pt) => {
-      const G = pt.G, b = G.beasts, T = b.team, waits = [];
+      const G = pt.G, b = G.beasts, T = b.team, waits = [], starts = [];
       for (let m = 0; m < 3; m++) {
         pt.setPhase(0.5); pt.until(() => T.state === 'loose', 300); pt.setPhase(0.62); pt.until(() => b.oxen.every((o) => o.lie > 0.9), 60); pt.step(5);
+        const start = T.state; // the morning only counts if the team was loose at dawn
         pt.setPhase(0.065); let s = 0, y = null;
         for (; s < 120; s += 0.1) { pt.step(0.1); if (y === null && T.state === 'yoking') y = s; if (T.state === 'toField' && T.sp > 0.3) break; }
-        waits.push(+(s - (y ?? 0)).toFixed(1));
+        waits.push(y === null ? null : +(s - y).toFixed(1)); starts.push(start);
       }
-      return { waits };
+      return { waits, starts };
     });
-    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w < 30), mornings);
+    // A morning whose team was never loose (no 'yoking' state seen) used to be timed from zero and could read as a long yoking.
+    t.check('every morning starts with the oxen loose and sees the yoking', mornings.starts.every((x) => x === 'loose') && mornings.waits.every((w) => w !== null), { ...mornings, note: mornings.waits.some((w) => w === null) ? 'oxen never loose this morning (no yoking seen)' : undefined });
+    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w !== null && w < 30), mornings);
   },
 };
