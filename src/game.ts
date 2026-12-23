@@ -4545,9 +4545,38 @@ export class Game {
     for (let i = 0; i < 30; i++) {
       const a = Math.random() * TAU, r = 5 + Math.random() * 3;
       const x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r;
-      if (!this.world.isClear(x, z, 1.2)) continue;
+      if (!this.world.isClear(x, z, 1.2) || this.inCartYard(x, z)) continue;
       this.placeCart(x, z);
       return;
+    }
+  }
+
+  /**
+   * The ground in front of the store door, where the ox cart turns, stands to be unloaded and sets off from (beasts.ts).
+   * A cart parked there could wall it in: with the store behind and three carts round it there is no way out as wide as the pair.
+   * Checked where carts and buildings are placed, not marked on the ground: the oxen graze in it and the driver walks it.
+   */
+  inCartYard(x: number, z: number, r = 1.2): boolean {
+    const s = this.store;
+    if (!s) return false;
+    const out = s.door.clone().sub(s.pos).setY(0).normalize();
+    return Math.hypot(x - (s.door.x + out.x * 3), z - (s.door.z + out.z * 3)) < 4.3 + r;
+  }
+
+  /** Carts left standing in the yard (a town grown before it was kept clear) are wheeled round to the side of the store. */
+  clearCartYard(): void {
+    const base = this.store?.pos;
+    if (!base) return;
+    for (const c of this.carts) {
+      if (!c.visible || !this.inCartYard(c.position.x, c.position.z)) continue;
+      for (let i = 0; i < 60; i++) {
+        const a = Math.random() * TAU, r = 5 + Math.random() * 4, x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r;
+        if (!this.world.isClear(x, z, 1.2) || this.inCartYard(x, z)) continue;
+        this.world.unblock(c.position.x, c.position.z);
+        c.position.set(x, heightAt(x, z), z);
+        this.world.block(x, z, 1.0);
+        break;
+      }
     }
   }
 
@@ -5291,6 +5320,7 @@ export class Game {
       if (Math.hypot(x - this.world.meadow.x, z - this.world.meadow.z) < 16) continue;
       if (Math.hypot(x - this.world.flintArea.x, z - this.world.flintArea.z) < 9) continue;
       if (Math.abs(heightAt(x, z) - f.y) > 1.6) continue; // stay on the valley floor, off the hills
+      if (this.inCartYard(x, z, r)) continue; // the store's yard is built over by nobody
       if (this.world.isClear(x, z, r)) return [x, z];
     }
     return null;

@@ -619,6 +619,7 @@ export class Beasts {
       const c = g.carts[0];
       c.visible = false;
       g.world.unblock(c.position.x, c.position.z);
+      g.clearCartYard();
       t.wagon = M.makeWagon();
       t.wagon.load.visible = false;
       g.outdoor.add(t.wagon.root);
@@ -652,8 +653,8 @@ export class Beasts {
         const front = this.yokePlace(0, new THREE.Vector3()), left = flat(front, t.goal);
         // Done for the day, or trouble: stop where they are only if it is trouble; otherwise finish the trip first.
         if (this.alarm() || !this.driver) break;
-        // Dusk, and nothing on the cart yet: home with it empty.
-        if (t.state === 'toField' && !t.far && !this.day()) { this.toStore(next); break; }
+        // Dusk, and nothing on the cart yet: home with it empty. Even from a far field, once a trip out has gone on this long.
+        if (t.state === 'toField' && (!t.far || t.t > 90) && !this.day()) { this.toStore(next); break; }
         const there = () => {
           if (t.state === 'toField') return next('load');
           if (w && !w.load.visible) return next('loose'); // came home empty
