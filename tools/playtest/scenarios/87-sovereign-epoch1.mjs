@@ -4,7 +4,7 @@ export default {
 stutters and closes; the people by the fire stand and stare at it, and one says so. Each morning after, one trace, never laid
 where you are looking: a burnt ring where the gate was, boot prints that come to the edge of the firelight and go back, a deer
 killed with one straight cut and not eaten. Someone of the tribe finds each, crouches over it and comes to tell you; walking up
-to one tells you what it is. At dusk on day 5 (no raid that day) a still figure stands on the ridge facing the fire, the birds
+to one tells you what it is. At dusk on day 5 (no raid that day) a still figure stands some 50-90 m out, dark against the evening light, facing the fire, the birds
 leave the camp and stop singing, and he stands through dusk without a twitch. Run at him and he is gone well before you get there.`,
   async run(t) {
     await t.page(async (pt) => {
@@ -65,8 +65,10 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
         pt.step(4);
         const watched = S.props.has(k);
         // Turned away: it is.
-        G.yaw += Math.PI; pt.step(3);
-        return { watched, laid: S.props.has(k), day: S.dayOf(k), others: ['ring', 'prints', 'kill'].filter((o) => S.props.has(o)) };
+        // (It also waits while one of the tribe stands right by the spot: give them time to walk on.)
+        G.yaw += Math.PI; pt.step(3); pt.until(() => S.props.has(k), 40);
+        const by = G.npcs.filter((n) => !n.inside && n.pos.distanceTo(at) < 8).map((n) => `${n.name} ${n.task} ${n.pos.distanceTo(at).toFixed(1)}`);
+        return { watched, laid: S.props.has(k), day: S.dayOf(k), by, phase: +G.phase.toFixed(2), you: +Math.hypot(at.x - G.ppos.x, at.z - G.ppos.z).toFixed(1), others: ['ring', 'prints', 'kill'].filter((o) => S.props.has(o)) };
       }, [day, k]);
       t.note({ k, ...laid });
       t.check(`the ${k} is laid on day ${day}, and not while you are looking at the place`, !laid.watched && laid.laid && laid.day === day, laid);
@@ -134,13 +136,17 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       G.pface = G.yaw;
       pt.step(4);
       const staring = G.npcs.filter((n) => n.task === 'errand' && n.errand?.look?.distanceTo(s.ridge) < 2).length;
-      G._sight = { early, placed, camp, birds0, at0, rig, pose0, staring };
+      // How tall he stands on your screen from beside the fire, as a share of its height (he was a speck at 96 m).
+      G.draw(true);
+      const foot = at0 ? at0.clone().project(G.camera) : null, head = at0 ? at0.clone().setY(at0.y + 1.8).project(G.camera) : null;
+      const tall = foot ? +((head.y - foot.y) / 2).toFixed(3) : 0, onScreen = !!foot && Math.abs(foot.x) < 0.9 && Math.abs(head.y) < 0.9;
+      G._sight = { early, placed, camp, birds0, at0, rig, pose0, staring, tall, onScreen };
     });
     await t.shot('ridge-dusk', 'From behind you at the fire, at dusk: a still figure on the ridge against the sky', { focus: 'player', angle: Math.PI, dist: 3.5, height: 2.0, aim: 3 });
     await t.shot('ridge-close', 'Him on the ridge at dusk, facing the camp, too clean', { focus: 'sovereign', dist: 5, height: 1.9, angle: 0.4, aim: 1.2 });
     const sight = await t.page((pt) => {
       const G = pt.G, S = G.signs1, s = S.where();
-      const { early, placed, camp, birds0, at0, rig, pose0, staring } = G._sight;
+      const { early, placed, camp, birds0, at0, rig, pose0, staring, tall, onScreen } = G._sight;
       const h0 = pt.heard.length, qlog = [];
       for (let i = 0; i < 26; i++) { pt.step(1); const q = G.sovereignForm.quiet; qlog.push(q ? Math.round(Math.hypot(G.camera.position.x - q.at.x, G.camera.position.z - q.at.z) - q.r) : 'none'); }
       const pose1 = rig ? [rig.armL.rotation.x, rig.armR.rotation.x, rig.body.position.y].map((v) => +v.toFixed(4)) : null;
@@ -148,13 +154,15 @@ leave the camp and stop singing, and he stands through dusk without a twitch. Ru
       return {
         early, placed, dist: Math.round(s.ridge.distanceTo(s.fire)), birds0, songAt, qlog: qlog.join(','), t0: pt.heard[h0 - 1]?.t, birdsAfter: G.birds.near(camp, 30), song,
         moved: at0 && G.sovereignForm.at ? +at0.distanceTo(G.sovereignForm.at).toFixed(3) : -1, still: JSON.stringify(pose0) === JSON.stringify(pose1),
-        staring,
+        staring, tall, onScreen,
         toast: pt.toasts.slice(-3).map((x) => x.text), standing: S.standing, phase: +G.phase.toFixed(3),
       };
     });
     t.note(sight);
     t.check('he is not there before dusk, and is there at dusk on day 5', !sight.early && sight.placed, sight);
-    t.check('far off: on the ridge, a long way out from the fire', sight.dist > 80, sight);
+    // Out past where he lets you come (45 m): far enough that he can't be reached, near enough to read as a man.
+    t.check('far off: well out past the firelight, beyond where he lets you come', sight.dist > 50, sight);
+    t.check('from the fire he reads as a man standing: in view and at least 1/40 of the screen tall', sight.onScreen && sight.tall >= 0.025, sight);
     t.check('you see him and are told; the tribe turn and stare', sight.toast.some((x) => /somebody is standing/.test(x)) && sight.staring >= 2, sight);
     t.check('he does not move at all', sight.moved === 0 && sight.still && sight.standing, sight);
     t.check('the birds at the camp leave and stop singing', sight.birdsAfter === 0 && sight.song === 0, sight);
