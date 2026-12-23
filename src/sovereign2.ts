@@ -233,7 +233,23 @@ export class Signs2 {
     const g = this.g;
     if (this.open()) return false;
     const tell = this.at(t);
-    // The trail runs out from the thing, away from the fire and the huts, over open ground.
+    const end = this.trailEnd(t, tell);
+    this.setSpot(`end:${t}`, end);
+    g.done.add(`sov2:hitday@${g.day}`);
+    for (const d of [...g.done]) if (d.startsWith('sov2:hitday@') && d !== `sov2:hitday@${g.day}`) g.done.delete(d);
+    for (const d of [...g.done]) if (d.startsWith(`sov2:seen:${t}`) || d.startsWith(`sov2:told:${t}`) || d.startsWith(`sov2:end:${t}`) || d.startsWith(`sov2:carry:${t}`)) g.done.delete(d);
+    g.sovereign.hit(t, 2);
+    if (t === 'fire') {
+      g.fireLit = false;
+      g.fuel = 0;
+    }
+    this.lay(t, tell, end);
+    return true;
+  }
+
+  /** Where the trail from `t` runs out to: away from the fire and the huts, over open ground you can walk. */
+  private trailEnd(t: Target2, tell: THREE.Vector3): THREE.Vector3 {
+    const g = this.g;
     const f = g.world.firePos;
     let end: THREE.Vector3 | null = null, best = -1e9;
     const base = t === 'fire' ? 0 : Math.atan2(tell.z - f.z, tell.x - f.x);
@@ -253,18 +269,7 @@ export class Signs2 {
       const s = clear * 2 + hut * 0.4 + Math.hypot(x - f.x, z - f.z) * 0.2;
       if (s > best) { best = s; end = v3(x, z); }
     }
-    end ??= v3(tell.x + TRAIL, tell.z);
-    this.setSpot(`end:${t}`, end);
-    g.done.add(`sov2:hitday@${g.day}`);
-    for (const d of [...g.done]) if (d.startsWith('sov2:hitday@') && d !== `sov2:hitday@${g.day}`) g.done.delete(d);
-    for (const d of [...g.done]) if (d.startsWith(`sov2:seen:${t}`) || d.startsWith(`sov2:told:${t}`) || d.startsWith(`sov2:end:${t}`) || d.startsWith(`sov2:carry:${t}`)) g.done.delete(d);
-    g.sovereign.hit(t, 2);
-    if (t === 'fire') {
-      g.fireLit = false;
-      g.fuel = 0;
-    }
-    this.lay(t, tell, end);
-    return true;
+    return end ?? v3(tell.x + TRAIL, tell.z);
   }
 
   /** Put out on the ground what a hit leaves. */
@@ -486,10 +491,17 @@ export class Signs2 {
     const due = this.soon.filter((x) => x.t <= 0);
     this.soon = this.soon.filter((x) => x.t > 0);
     for (const x of due) x.fn();
-    // A hit still open (a save loaded in the middle of it) is out on the ground from the first frame.
+    // A hit still open (a save loaded in the middle of it) is out on the ground from the first frame. After a death the
+    // checkpoint brings back the world as the epoch began but his record as it was, hit included: the trail is laid
+    // again where he would have left it, and it counts from today.
     const open = this.open();
     if (open && !this.out) {
-      const end = this.spot(`end:${open}`);
+      let end = this.spot(`end:${open}`);
+      if (!end) {
+        end = this.trailEnd(open, this.at(open));
+        this.setSpot(`end:${open}`, end);
+        if (this.num('hitday') < 0) g.done.add(`sov2:hitday@${g.day}`);
+      }
       if (end) { this.seen = 0; this.lay(open, this.at(open), end); if (open === 'fire') { g.fireLit = false; g.fuel = 0; } }
     }
     if (!open && this.out) this.lift();

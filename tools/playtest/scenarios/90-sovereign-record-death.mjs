@@ -56,11 +56,14 @@ record goes with you. A checkpoint from before Sovereign loads with an empty rec
       empty(made.start.sovereign) && same(made.checkpoint.sovereign, made.rec) && same(rest(made.checkpoint), rest(made.start))
       && same(made.rec.armed, ['hide']) && made.rec.hits.length === 1, made);
     const died2 = await dieAndGoOn(t);
-    const back2 = await t.page((pt) => ({ mode: pt.G.mode, epoch: pt.G.epoch, dead: pt.G.dead, rec: pt.G.sovereign.rec, open: pt.G.sovereign.open().map((h) => h.t), fire: pt.G.sovereign.driveOff('fire') }));
+    const back2 = await t.page((pt) => { pt.step(1); const S2 = pt.G.signs2; return { mode: pt.G.mode, epoch: pt.G.epoch, dead: pt.G.dead, rec: pt.G.sovereign.rec, open: pt.G.sovereign.open().map((h) => h.t), fire: pt.G.sovereign.driveOff('fire'), laid: S2.out?.t ?? null, rack: S2.rack?.mesh.userData.prop ?? null }; });
     t.note({ died2, back2 });
     t.check('after a death in Epoch II and going on, the counted tricks, the armed counter, the used drive-off and the spoiled meat are all still his',
       died2.screen >= 0 && back2.mode === 'play' && back2.epoch === 2 && !back2.dead && same(back2.rec.saves, made.rec.saves)
       && same(back2.rec.armed, ['hide']) && back2.rec.encounters === 3 && same(back2.open, ['meat']) && back2.fire === false, { died2, back2 });
+    // The world comes back as the epoch began, but the meat he spoiled is not put right by dying: the cut rack and the trail are there again.
+    t.check('the meat he spoiled before you died is still spoiled when you go on: the cut rack and its trail are on the ground',
+      back2.laid === 'meat' && back2.rack === 'meatrack_cut', back2);
 
     // 2. Put right, then die again: the fix is counted too.
     const fixed = await t.page((pt) => { const S = pt.G.sovereign; return { ok: S.fix('meat'), checkpoint: JSON.parse(localStorage.getItem('epoch.save')).sovereign.hits }; });
@@ -99,11 +102,12 @@ record goes with you. A checkpoint from before Sovereign loads with an empty rec
       return { mode: G.mode, epoch: G.epoch, rec, loaded, after: JSON.parse(localStorage.getItem('epoch.save')) };
     });
     await dieAndGoOn(t);
-    const oldBack = await t.page((pt) => ({ epoch: pt.G.epoch, hits: pt.G.sovereign.rec.hits }));
+    const oldBack = await t.page((pt) => { pt.step(1); return { epoch: pt.G.epoch, hits: pt.G.sovereign.rec.hits, laid: pt.G.signs2.out?.t ?? null, lit: pt.G.fireLit, holds: pt.G.signs2.holds('fire') }; });
     t.note({ oldRec: old.rec, oldAfter: old.after.sovereign, oldBack });
     t.check('a checkpoint from before Sovereign loads with an empty record, then keeps his sabotage over a death',
       !('sovereign' in start) && old.mode === 'play' && old.epoch === 2 && empty(old.rec) && same(rest(old.after), rest(old.loaded))
-      && old.after.sovereign.hits.length === 1 && oldBack.epoch === 2 && oldBack.hits.length === 1 && oldBack.hits[0].t === 'fire',
+      && old.after.sovereign.hits.length === 1 && oldBack.epoch === 2 && oldBack.hits.length === 1 && oldBack.hits[0].t === 'fire'
+      && oldBack.laid === 'fire' && !oldBack.lit && oldBack.holds,
       { old, oldBack });
   },
 };
