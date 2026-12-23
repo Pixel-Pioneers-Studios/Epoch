@@ -1,4 +1,6 @@
 import type { Snapshot } from './game';
+import { LOCALE } from './lang';
+import { ERAS, eraTitle, isEpoch } from './epochs';
 
 /** Save slots in localStorage: one autosave, one quicksave and three manual slots. */
 export type SlotId = 'auto' | 'quick' | '1' | '2' | '3';
@@ -12,7 +14,7 @@ export const PENDING_LOAD = 'epoch.pendingLoad';
 
 function valid(s: unknown): s is Snapshot {
   const x = s as Snapshot | null;
-  return !!x && x.v === 2 && (x.epoch === 1 || x.epoch === 2 || x.epoch === 3 || x.epoch === 4)
+  return !!x && x.v === 2 && isEpoch(x.epoch)
     && (x.path === 'wanderer' || x.path === 'ascendant') && Array.isArray(x.npcs) && typeof x.inv === 'object';
 }
 
@@ -25,11 +27,11 @@ export function mend(raw: unknown): Snapshot | null {
   if (!raw || typeof raw !== 'object') return null;
   const x = raw as Record<string, unknown> & Partial<Snapshot>;
   const epoch = Number(x.epoch);
-  if (![1, 2, 3, 4].includes(epoch)) return null;
+  if (!isEpoch(epoch)) return null;
   const torn: string[] = [];
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
   const fix = <T>(what: string, ok: boolean, v: T): T | undefined => { if (ok) return undefined; torn.push(what); return v; };
-  x.epoch = epoch as Snapshot['epoch'];
+  x.epoch = epoch;
   if (x.path !== 'wanderer' && x.path !== 'ascendant') x.path = fix('your path', false, 'wanderer')!;
   if (x.v !== 2) x.v = 2;
   x.savedAt = num(x.savedAt, 0);
@@ -97,23 +99,20 @@ export function download(s: Snapshot): void {
   const blob = new Blob([JSON.stringify(s, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `epoch-${ROMAN[s.epoch]}-day${s.day}-${new Date(s.savedAt).toISOString().slice(0, 10)}.json`;
+  a.download = `epoch-${ERAS[s.epoch].roman}-day${s.day}-${new Date(s.savedAt).toISOString().slice(0, 10)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-
-export const ROMAN = ['', 'I', 'II', 'III', 'IV'];
-const ERA = ['', 'Spark', 'The First Harvest', 'Marks in Clay', 'The Sea Raiders'];
 
 export function describe(s: Snapshot): { title: string; detail: string } {
   const mins = Math.floor(s.playTime / 60);
   const time = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
   const when = new Date(s.savedAt);
   const today = when.toDateString() === new Date().toDateString();
-  const stamp = today ? when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : when.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const stamp = today ? when.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' })
+    : when.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' });
   return {
-    title: `Epoch ${ROMAN[s.epoch]} — ${ERA[s.epoch]}`,
+    title: eraTitle(s.epoch),
     detail: `Day ${s.day} · ${s.path === 'ascendant' ? 'Ascendant' : 'Wanderer'} · played ${time} · saved ${stamp}`,
   };
 }

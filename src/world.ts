@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, mulberry32, smoothstep, vnoise, passAt, passOwn, passWall, passPoint, passFloor, hasWay, PASS, type PassWay, CAVE_HILL, MEADOW, FLINT_AREA, ORE_AREA, FOREST, STEPPE, LAKE, WATER_Y, WORLD_HALF, WORLD_R, ARRIVAL, ARC, RIVER, inRiver, ashore } from './noise';
-import { here, onPlace, type TreeKind } from './place';
+import { here, onPlace, type TreeKind, seaside } from './place';
 import * as M from './models';
 import { Statics } from './statics';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -67,6 +67,9 @@ export function groundColor(x: number, z: number, y: number, c: THREE.Color, kin
   }
   c.lerp(G.dry, wDry).lerp(G.stone, wStone).lerp(G.dirt, wDirt).lerp(G.pine, wPine).lerp(G.steppe, wSteppe);
   c.lerp(G.rock, wRock).lerp(G.sand, wSand).lerp(G.mud, wMud).lerp(G.snow, wSnow);
+  let burnt = 0;
+  for (const b of here.burnt ?? []) burnt = Math.max(burnt, 1 - smoothstep(b.r * 0.72, b.r * 1.05, Math.hypot(x - b.x, z - b.z) + (vnoise(x * 0.22 + 3, z * 0.22) - 0.5) * b.r * 0.8));
+  if (burnt > 0) c.lerp(ASH.set(vnoise(x * 0.7, z * 0.7 + 8) > 0.62 ? 0x57504a : 0x17120f), burnt * 0.95);
   // In a pass the rock is the pass's own, the same in every land, so the two halves of the canyon match where they meet.
   const pa = passAt(x, z), own = pa ? passOwn(pa) : 0;
   if (own > 0) {
@@ -77,8 +80,9 @@ export function groundColor(x: number, z: number, y: number, c: THREE.Color, kin
     const rock = Math.max(wRock * 0.85, wStone * 0.55, own) * (1 - wSnow * (1 - own)), sand = Math.max(wSand, wMud) * (1 - own);
     kind.set(Math.max(wDirt, wStone * 0.45, wPine * 0.5) * (1 - rock) * (1 - sand), rock * (1 - sand), sand);
   }
-  return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow) * (1 - own);
+  return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow) * (1 - own) * (1 - burnt);
 }
+const ASH = new THREE.Color();
 const PASS_FLOOR = new THREE.Color(0x9a8d78), PASS_CLIFF = new THREE.Color(0x7d756b), PASS_ROCK = new THREE.Color();
 
 /** Inside a pass or its walls: nothing of the land grows or lies there (see noise.ts, PASS). */
@@ -151,9 +155,11 @@ export class World {
 
   /**
    * `slow`: build nothing yet, and let the caller run `steps()` a few at a time between frames (the next land, built while
-   * this one is still being played: see main.ts). Otherwise it is all built now.
+   * this one is still being played: see main.ts). Otherwise it is all built now. `parched`: paint it in Epoch IV's dry years
+   * from the start, so setDrought has nothing left to repaint at the switch.
    */
-  constructor(private scene: THREE.Object3D, slow = false) {
+  constructor(private scene: THREE.Object3D, slow = false, parched = false) {
+    this.parched = parched;
     this.statics = new Statics(scene);
     this.nav.extra = (x, z, body) => {
       const f = this.fireCollider;
@@ -442,18 +448,22 @@ export class World {
       col.needsUpdate = ground.needsUpdate = true;
       yield;
     }
+    this.painted = this.parched;
   }
 
   /** Epoch IV's dry years: the green goes out of the ground (the grass, once planted, has to be told to regrow). */
   /** Epoch IV's dry years. Each world keeps its own: the next land is built while this one is still played. */
   parched = false;
-  setDrought(on = true): void { this.parched = on; this.paintGround(); }
+  /** Whether the ground was last painted dry (null: not painted yet). */
+  private painted: boolean | null = null;
+  setDrought(on = true): void { this.parched = on; if (this.painted !== on) this.paintGround(); }
 
   /**
    * Where the elders sleep and you rest, behind the camp: the cave in the valley's hill, or the land's own house (Place.shelter).
    * Either way its way in is at the same spot (cavePos, a little south), so who goes in and out does not need to know which.
    */
   private buildShelter(): void {
+    for (const k of [...(here.keep ?? []), ...(here.mounds ?? [])]) this.addSoft(k.x, k.z, k.r);
     const sh = here.shelter, c = this.cavePos;
     if (sh.kind === 'cave') {
       const mx = c.x, mz = c.z - 1.2, base = heightAt(mx, mz) - 0.3;
@@ -590,6 +600,7 @@ export class World {
     if (Math.hypot(x - FLINT_AREA.x, z - FLINT_AREA.z) < (opts.flint ?? 0)) return false;
     if (Math.hypot(x, z) > 92 || WET(x, z, r + 1.5)) return false;
     if (Math.hypot(x - ARRIVAL.x, z - ARRIVAL.z) < 13) return false;
+    for (const k of [...(here.keep ?? []), ...(here.mounds ?? [])]) if (Math.hypot(x - k.x, z - k.z) < k.r + r) return false;
     for (const c of this.near(x, z, r + 9)) if (Math.hypot(c.x - x, c.z - z) < c.r + r + 0.6) return false;
     return true;
   }
@@ -741,8 +752,9 @@ export class World {
       const s = 0.7 + rng() * 0.7;
       put(`grass${i % 2}_lo`, x, heightAt(x, z), z, s, s, s, [0xffffff, 0xeae2c8, 0xd8dcb0][i % 3], rng() * 6);
     }
+    yield;
     const banks = here.river ? 700 : 0;
-    for (let i = 0; i < (here.id === 'coast' ? 0 : 260) + banks; i++) {
+    for (let i = 0; i < (seaside() ? 0 : 260) + banks; i++) {
       const a = rng() * Math.PI * 2, d = LAKE.r - 2 + rng() * 4, along = (rng() - 0.5) * 380, side = i % 2 ? 1 : -1;
       const x = i < banks ? RIVER.x(along) + side * (RIVER.half - 1.5 + rng() * 4) : LAKE.x + Math.cos(a) * d;
       const z = i < banks ? along : LAKE.z + Math.sin(a) * d;
@@ -751,16 +763,18 @@ export class World {
       put('reed_lo', x, Math.max(heightAt(x, z), WATER_Y - 0.6), z, s * 0.8, s * 1.2, s * 0.8, VARY[i % 3], rng() * 6);
     }
 
+    yield;
     // Bake everything into one mesh per 80 m tile, so cameras and shadow maps cull whole tiles they can't see.
     // (One instanced mesh across the map can't be culled, and every shadow pass would draw all of it.)
     const TILE = 80;
     const tiles = new Map<string, { solid: THREE.BufferGeometry[]; leaves: THREE.BufferGeometry[]; grass: THREE.BufferGeometry[] }>();
     const p = new THREE.Vector3();
+    let baked = 0;
     for (const [name, k] of Object.entries(kinds)) {
       const base = k.geo;
       const isGrass = /^(grass|reed)/.test(name);
       for (let i = 0; i < k.mats.length; i++) {
-        if (i % 150 === 149) yield;
+        if (++baked % 40 === 0) yield;
         const m = k.mats[i];
         p.setFromMatrixPosition(m);
         const key = `${Math.floor(p.x / TILE)},${Math.floor(p.z / TILE)}`;

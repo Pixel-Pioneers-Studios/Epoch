@@ -834,7 +834,8 @@ def furnace(name, seed):
     return done(name, [body, chim, inner], ao=(12, 0.5, 0.55))
 
 
-def cart(name, seed, loaded):
+def cart(name, seed, loaded, wheels=True):
+    """`wheels=False`: the bed alone, for the cart that moves (art/build_beasts.py), whose wheels turn."""
     rnd = random.Random(seed)
     parts = []
     for i in range(5):
@@ -847,6 +848,8 @@ def cart(name, seed, loaded):
         at(rail, x, 0.88, 0)
         wood(rail, along="z", seed=x)
         parts.append(rail)
+        if not wheels:
+            continue
         # Solid wheel of three planks with a hub.
         wh = cyl(0.48, 0.48, 0.1, 18)
         at(wh, x * 1.12, 0.48, 0, rz=math.pi / 2)
@@ -866,6 +869,8 @@ def cart(name, seed, loaded):
     at(axle, 0, 0.48, 0, rz=math.pi / 2)
     solid(axle, 0x3a2818)
     parts.append(axle)
+    if not wheels:
+        return done(name, parts, ao=(12, 0.4, 0.5))
     pole = cyl(0.04, 0.05, 1.7, 6)
     at(pole, 0, 0.5, 1.55, rx=math.pi / 2 - 0.25)
     wood(pole, along="z")

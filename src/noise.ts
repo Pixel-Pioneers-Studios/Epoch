@@ -125,7 +125,10 @@ export function passAt(x: number, z: number): PassSpot | null {
  * Whether this land has the pass at all: a way on only if there is a land to go on to, a way in only if anyone walked in.
  * The last land ends at its mountains, and the first was reached through time: no canyon there that goes nowhere.
  */
-export const hasWay = (way: PassWay): boolean => (way === 'out' ? !!nextLand(here.id) : reachedOnFoot(here.id));
+export const hasWay = (way: PassWay): boolean => {
+  const id = way === 'out' ? nextLand(here.id) : here.id;
+  return !!id && reachedOnFoot(id);
+};
 function passNear(way: PassWay, s: number, x: number): PassSpot | null {
   const lat = x - passWind(s);
   return Math.abs(lat) < 46 && s > -16 && s < PASS.L + 16 ? { way, s, lat } : null;
@@ -194,6 +197,7 @@ function baseHeight(x: number, z: number): number {
     const cd = Math.hypot(x - CAVE_HILL.x, z - CAVE_HILL.z);
     h += Math.max(0, 1 - Math.hypot(cd, 4) / 14) ** 2 * 14; // hill the cave is cut into, rounded at the top
   }
+  for (const m of here.mounds ?? []) h += (m.h - h) * (1 - smoothstep(m.top, m.r, Math.hypot(x - m.x, z - m.z)));
   if (here.river) {
     // Low banks of silt, then the bed; at a ford it is a bar of gravel just under the water.
     const rd = Math.abs(x - riverX(z)), bar = Math.max(...RIVER.fords.map((f) => 1 - smoothstep(4, 9, Math.abs(z - f))));

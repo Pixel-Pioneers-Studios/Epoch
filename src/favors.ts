@@ -46,6 +46,34 @@ const WAYS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west',
 const wayOf = (p: { x: number; z: number }) => WAYS[Math.round(Math.atan2(p.z, p.x) / (Math.PI / 4)) & 7];
 
 const FAVORS: Record<PlaceId, Favor[]> = {
+  aegean: [{
+    id: 'olive', who: (n) => n.role === 'farmer' || n.role === 'none', when: (g) => g.met,
+    ask: (n, way) => `${n.name} looks at the smoke while they talk to you. "There is an olive by our wall, ${way}. My grandfather's grandfather set it. They will have burnt it: they burn those first, because of how long they take. But you can burn an olive to the ground, and sometimes it does not know it is dead. Nobody here is allowed out of the gate. You seem to go where you like."`,
+    yes: 'I will look for it', agreed: (n) => `"If there is anything green," ${n.name} says, "cut it low, with some of the old wood on it. Keep it wet."`,
+    goal: 'Burnt olive', at: { near: 'farm', far: 16 },
+    build: (rng) => {
+      const o = new THREE.Group();
+      const wood = new THREE.MeshLambertMaterial({ color: 0x4a4038, flatShading: true }), leaf = new THREE.MeshLambertMaterial({ color: 0x8fa36a, side: THREE.DoubleSide });
+      for (let i = 0; i < 5; i++) { // the stump: a few black ribs, leaning out
+        const h = 0.7 + rng() * 0.7, m = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.27, h, 7), wood);
+        m.rotation.set((rng() - 0.5) * 0.5, 0, (rng() - 0.5) * 0.5);
+        o.add(put(m, Math.cos(i * 1.26) * 0.24, Math.sin(i * 1.26) * 0.24, m.rotation.y, h / 2 - 0.05));
+      }
+      for (let i = 0; i < 6; i++) { const b = M.makeRock(rng, 0.2 + rng() * 0.16, 0x6b655d); b.scale.y *= 0.3; o.add(put(b, (rng() - 0.5) * 3, (rng() - 0.5) * 3, rng() * 6, 0.01)); }
+      const shoot = new THREE.Group();
+      shoot.name = 'take';
+      shoot.add(put(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.6, 5), leaf), 0, 0, 0, 0.3));
+      for (let i = 0; i < 12; i++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.04), leaf); l.rotation.set(0.5, i * 2.4, 0.5); shoot.add(put(l, Math.cos(i * 2.4) * 0.08, -Math.sin(i * 2.4) * 0.08, i * 2.4, 0.14 + i * 0.04)); }
+      o.add(put(shoot, 0.52, 0.34));
+      return o;
+    },
+    label: 'Cut the green shoot',
+    found: 'Burnt to the root, and the axe marks still in it. You nearly walk away. Then, low down on the side that faces the hills: <b>a shoot as long as your hand, and eleven grey-green leaves.</b> It cannot have been there a week.',
+    back: (n) => [
+      { label: `Give ${n.name} the shoot, to plant inside the walls`, say: (m, g) => { g.divergence += 1; return `${m.name} counts the leaves, twice. They plant it by the fire, where everyone will have to walk round it, and stand there daring anybody to complain. "Forty years," they say, "and it will be a tree. Come back and see." <b>You can do that.</b> <b>(${TRUST(g, 10)})</b>`; } },
+      { label: `Tell ${n.name} it is alive, and that you left it where it is`, say: (m, g) => `You left it, you say, and heaped the ash round it. ${m.name} breathes out. "Then it is still ours. The wall can go, the house can go. That is where it stands." <b>(${TRUST(g, 7)})</b>` },
+    ],
+  }],
   valley: [{
     id: 'oldone', who: () => true, when: (g) => g.everLit,
     ask: (n, way) => `${n.name} comes close and talks low, so the others do not hear. "My mother's father. He goes out to the dry ground, ${way}. Three nights now. He does not come back." They point. Birds are turning in the sky over there. "His stone. The one always in his hand. You bring it? Then it sits by the fire with us, and he sits with us."`,

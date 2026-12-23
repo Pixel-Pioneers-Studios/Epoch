@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { num } from './lang';
 import { Game } from './game';
 import { World } from './world';
 import { loadCharacters } from './models';
@@ -6,10 +7,11 @@ import { Menu } from './menu';
 import { Sound } from './sound';
 import { drawTextures } from './textures';
 import { breathe, failed, loaded, modelFile, progress, tidy } from './loading';
-import { pendingJourney, showJourney, YEARS } from './journey';
-import { here, setPlace, PLACES, type PlaceId } from './place';
+import { pendingJourney, showJourney } from './journey';
+import { ERAS, isLater, LAST_EPOCH, yearsInto } from './epochs';
+import { here, setPlace, JOURNEY, PLACES, type PlaceId } from './place';
 import { PASS } from './noise';
-import { PENDING_LOAD, ROMAN, latestSlot, parseImport } from './saves';
+import { PENDING_LOAD, latestSlot, parseImport } from './saves';
 
 const INTRO_SEEN = 'epoch.introSeen';
 /** On the way to a new land: its map covers the loading. */
@@ -76,14 +78,20 @@ document.getElementById('next-epoch')!.onclick = () => game.nextEpoch();
 // An old start-of-epoch checkpoint (saved by every build before full saves): still offered when there is no full save.
 const save = Game.loadSave();
 const legacy = save ? {
-  label: `Epoch ${ROMAN[save.epoch]} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'}), from its start`,
+  label: `Epoch ${ERAS[save.epoch].roman} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'}), from its start`,
   go: () => {
-    if ((save.place ?? 'valley') === here.id) { hideTitle(); game.resume(save.epoch as 2 | 3 | 4, save.path, save); return; }
+    if ((save.place ?? 'valley') === here.id) { hideTitle(); fromStart(); return; }
     sessionStorage.setItem('epoch.retry', 'continue');
     game.skipExitSave = true;
     location.reload();
   },
 } : null;
+
+/** The start of the epoch you had got to, again. Where the way in is over the sea, that is the quay. */
+function fromStart(told = false): void {
+  game.resume(save!.epoch, save!.path, save!);
+  if (here.bySea && !told) game.arriveBySea();
+}
 
 const menu = new Menu(game, begin, playIntro, legacy);
 
@@ -139,14 +147,14 @@ function passYears(epoch: number, to: PlaceId): (k: number) => void {
   el.id = 'pass-years';
   el.innerHTML = '<p class="py-years"></p><p class="py-name"></p>';
   document.body.appendChild(el);
-  const [y0, y1] = YEARS[epoch] ?? [0, 0], years = el.querySelector('.py-years')!, name = el.querySelector('.py-name')!;
+  const [y0, y1] = yearsInto(epoch), years = el.querySelector('.py-years')!, name = el.querySelector('.py-name')!;
   name.textContent = PLACES[to].name;
   let gone = false;
   return (k: number) => {
     if (gone) return;
     if (k > 1.6) { gone = true; el.classList.remove('on'); setTimeout(() => el.remove(), 2000); return; }
     const e = Math.min(1, Math.max(0, k)), y = Math.round(y0 * (y1 / y0) ** (e * e * (3 - 2 * e)));
-    years.textContent = `${(y > 20000 ? Math.round(y / 1000) * 1000 : y).toLocaleString('en-US')} BCE`;
+    years.textContent = `${num(y > 20000 ? Math.round(y / 1000) * 1000 : y)} BCE`;
     el.classList.toggle('on', k > 0.05);
     el.classList.toggle('named', k > 0.85);
   };
@@ -157,49 +165,74 @@ function passYears(epoch: number, to: PlaceId): (k: number) => void {
  * built a little each frame while this one is still played. At the bend halfway, where both lands' canyons are the same rock,
  * this land's game is thrown away and a new one made round the new world, with you put down at the same step of its way in,
  * facing the same way under the same sky. Models, sounds and the renderer are kept. No map, nothing goes black.
+ * Where the way on is over the sea it is the same, with a ship for the canyon and thick fog for the bend (crossing.ts).
  */
 async function moveOn(): Promise<void> {
   const trip = pendingJourney(), save = Game.loadSave();
   sessionStorage.removeItem('epoch.retry');
   if (!trip || !save) { location.reload(); return; }
   const years = passYears(save.epoch, trip.to);
-  const along = () => (game.inWayOn()?.s ?? -1) / PASS.L;
-  // Into the canyon: start on the next land.
-  await until(() => { years(along()); return along() > 0.02; });
+  const sea = game.crossing;
+  const along = () => sea ? sea.way() : (game.inWayOn()?.s ?? -1) / PASS.L;
+  // Into the canyon, or cast off: start on the next land.
+  await until(() => { years(along()); return sea ? sea.stage === 'out' : along() > 0.02; });
+  // There is no walking back out of the fog: a reload in the middle of it goes on to the new land, over the map.
+  if (sea) { sessionStorage.setItem('epoch.retry', 'continue'); sessionStorage.setItem(JOURNEY, JSON.stringify(trip)); }
   const ms: Record<string, number> = {};
   const outdoor = new THREE.Group(), from = here.id;
   setPlace(trip.to);
-  const world = new World(outdoor, true);
+  const world = new World(outdoor, true, save.epoch === 4); // Epoch IV's land is in drought: paint it dry as it is built
   setPlace(from);
   let built = false;
   const dev = window as unknown as { landState?: string };
   if (import.meta.env.DEV) dev.landState = 'building';
-  void slowly(world.steps(), trip.to).then((b) => { ms.world = b.took; ms.worst = b.worst; built = true; if (import.meta.env.DEV) dev.landState = 'built'; });
+  // Then, if it has other lights than this one (Game.lightsFor), the shaders it will need, and it is drawn once out of sight
+  // for the buffers and pipelines its first frame would otherwise make (Game.drawAhead), half a second later so the shaders
+  // have finished linking. That takes ~12 ms off the coast's switch frame. Where the lights are the same it gained nothing
+  // in all and held one frame of the walk up to 25 ms (the hills), so it is not done there.
+  const lights = Game.lightsFor(save.epoch);
+  void slowly(world.steps(), trip.to).then(async (b) => {
+    ms.world = b.took; ms.worst = b.worst;
+    if (Game.lightsOf(game.scene) !== Game.lightsOf(lights)) {
+      const c = await slowly(game.compileFor(lights, outdoor), trip.to, 4);
+      ms.shaders = c.took; ms.worst = Math.max(ms.worst, c.worst);
+      for (let i = 0; i < 30; i++) await nextFrame();
+      const d = await slowly(game.drawAhead(lights, outdoor), trip.to, 4);
+      ms.drawn = d.took; ms.drawWorst = d.worst; ms.worst = Math.max(ms.worst, d.worst);
+    }
+    built = true;
+    if (import.meta.env.DEV) dev.landState = 'built';
+  });
   // Halfway, if it is ready (it nearly always is long before: the far end of the canyon is shut, so you cannot overshoot).
-  await until(() => { years(along()); return built && along() >= PASS.MID / PASS.L; });
+  await until(() => { years(along()); return built && (sea ? sea.ready() : along() >= PASS.MID / PASS.L); });
   if (import.meta.env.DEV) { // as built, before the new game lays its town over it (the playtester compares it with one built all at once)
     const w = window as unknown as { playtest?: { worldPrint(f: boolean, of: World): unknown }; landPrint?: unknown };
     setPlace(trip.to); w.landPrint = w.playtest?.worldPrint(false, world); setPlace(from);
   }
   let t = Date.now();
   const lap = (k: string) => { const n = Date.now(); ms[k] = n - t; t = n; };
-  const old = game, hand = old.handOver(), screen = old.dispose();
+  const old = game, deck = sea && old.shipOver(), hand = deck ? null : old.handOver(), screen = old.dispose();
   old.ui.wipe();
   setPlace(trip.to);
   lap('dispose');
   const g = new Game(document.getElementById('app')!, old.sound, screen, { outdoor, world });
   lap('game');
   use(g);
-  g.resume(save.epoch as 2 | 3 | 4, save.path, save); // its title comes up halfway through the canyon: the new age begins there
-  g.enterByPass(hand);
+  g.resume(save.epoch, save.path, save); // its title comes up halfway through the canyon: the new age begins there
+  if (hand) g.enterByPass(hand); else g.enterByShip(sea!, deck!);
+  if (sea) { sessionStorage.removeItem('epoch.retry'); sessionStorage.removeItem(JOURNEY); }
   lap('resume');
   g.warm();
   lap('warm');
   if (import.meta.env.DEV) dev.landState = 'switched';
-  if (import.meta.env.DEV) (window as unknown as { landBuild: unknown[] }).landBuild = [...((window as unknown as { landBuild?: unknown[] }).landBuild ?? []), { to: trip.to, ...ms }];
+  if (import.meta.env.DEV) { // the lights the shaders were built for ahead, and the ones the land has
+    const ahead = Game.lightsOf(lights), got = Game.lightsOf(g.scene);
+    (window as unknown as { landBuild: unknown[] }).landBuild = [...((window as unknown as { landBuild?: unknown[] }).landBuild ?? []), { to: trip.to, ...ms, lights: got === ahead || { ahead, got } }];
+  }
   // On to the mouth, and a little past it, with the years still counting down.
   const inWayIn = () => { const p = g.inWayIn(); return p ? p.s / PASS.L : 2; };
-  await until(() => { years(inWayIn()); return inWayIn() > 1.6; });
+  const on = sea ? () => sea.way() : inWayIn;
+  await until(() => { years(on()); return on() > 1.6; });
 }
 use(game);
 
@@ -213,22 +246,23 @@ const retry = sessionStorage.getItem('epoch.retry');
 sessionStorage.removeItem('epoch.retry');
 if (!pending && retry === 'continue' && save) {
   hideTitle();
-  game.resume(save.epoch as 2 | 3 | 4, save.path, save);
+  fromStart(!!(trip && arrived));
   if (trip && arrived) {
     game.paused = true;
-    void arrived().then(() => { game.paused = false; game.arriveByRoad(); });
+    void arrived().then(() => { game.paused = false; if (here.bySea) game.arriveBySea(); else game.arriveByRoad(); });
   }
 } else if (!pending && retry) {
   hideTitle();
   game.start();
 }
 
-// ?epoch=2 or ?epoch=3 (optionally &path=ascendant) skips straight there with a typical earlier run.
+// ?epoch=2 and up (optionally &path=ascendant) skips straight there with a typical earlier run. In development that
+// includes an epoch still being built, which the story does not lead to yet.
 const q = new URLSearchParams(location.search);
-const jump = q.get('epoch');
-if (jump === '2' || jump === '3' || jump === '4') {
+const jump = Number(q.get('epoch'));
+if (isLater(jump) && (jump <= LAST_EPOCH || import.meta.env.DEV)) {
   hideTitle();
-  game.resume(Number(jump) as 2 | 3 | 4, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
+  game.resume(jump, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
 }
 
 

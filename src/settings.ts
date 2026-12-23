@@ -1,5 +1,7 @@
 /** Player settings, kept in localStorage. Read anywhere with `settings`, change with `setSettings`. */
 export interface Settings {
+  /** Empty until it is chosen: the browser's own, if the game has it (lang.ts). */
+  language: '' | 'en' | 'es';
   /** How hard fights are (foes.ts HARDNESS). */
   difficulty: 'story' | 'survivor' | 'brutal';
   /** Mouse-look multiplier, 0.3..3. */
@@ -23,14 +25,17 @@ export interface Settings {
   /** `quiet`: bars, goals and belongings show when they change (or on Tab). `full`: always. */
   hud: 'quiet' | 'full';
   showControls: boolean;
+  /** Your controls, taught one at a time as each is first needed (tutor.ts). */
+  tutorial: boolean;
   showLabels: boolean;
   showCompass: boolean;
 }
 
 export const DEFAULTS: Settings = {
+  language: '',
   difficulty: 'survivor',
   sensitivity: 1, invertY: false, fov: 55, shake: true, resolution: 2, shadows: 'high', effects: 'high', autosave: 5,
-  volume: 0.8, sounds: 1, music: 0.8, hud: 'quiet', showControls: true, showLabels: true, showCompass: true,
+  volume: 0.8, sounds: 1, music: 0.8, hud: 'quiet', showControls: true, tutorial: true, showLabels: true, showCompass: true,
 };
 
 const KEY = 'epoch.settings';
@@ -58,4 +63,4 @@ export function setSettings(patch: Partial<Settings>): void {
   for (const fn of listeners) fn(settings);
 }
 
-export function resetSettings(): void { setSettings({ ...DEFAULTS }); }
+export function resetSettings(): void { setSettings({ ...DEFAULTS, language: settings.language }); }

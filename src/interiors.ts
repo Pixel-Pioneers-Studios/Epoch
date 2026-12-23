@@ -4,6 +4,7 @@ import { mulberry32 } from './noise';
 import { surface } from './surface';
 import type { Collider } from './world';
 import { frieze, paintScene } from './rockart';
+import { pebbles, potFrieze } from './pottery';
 
 /**
  * Interiors are built fresh when you walk in and fully disposed when you walk out.
@@ -12,7 +13,7 @@ import { frieze, paintScene } from './rockart';
 export const INTERIOR_ORIGIN = new THREE.Vector3(600, 0, 600);
 
 export type InteriorKind = 'cave' | 'hut';
-export type Painting = 'hands' | 'fire' | 'hunt' | 'god' | 'huts' | 'cloaks' | 'fields' | 'pots' | 'tablets' | 'copper';
+export type Painting = 'hands' | 'fire' | 'hunt' | 'god' | 'huts' | 'cloaks' | 'fields' | 'pots' | 'tablets' | 'copper' | 'ships' | 'nurse' | 'water' | 'vote' | 'shields';
 
 export interface Spot { id: 'exit' | 'rest' | 'paintings'; pos: THREE.Vector3; r: number }
 
@@ -218,10 +219,12 @@ export function buildHut(seed: number, hides = true): Interior {
  * Inside the house that stands where the valley had its cave (Place.shelter): the same three things to find, the way out,
  * the furs to rest on and the tribe's story painted on the wall, in a room of the land's own age. `round`: a sunk round
  * house of dry stone, plastered and painted inside (the Golden Hills); `mud`: a whitewashed brick hall with a bench along
- * the back (Between the Rivers); `stone`: a limestone room, plastered, with a timber ceiling (the Bright Coast). The front
+ * the back (Between the Rivers); `stone`: a limestone room, plastered, with a timber ceiling (the Bright Coast); `court`: a
+ * plastered room with a pebble floor and a painted frieze, open on its courtyard between two columns (the White City). The front
  * is left open, like the hut's, so the camera can see in.
  */
-export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[], hides = true): Interior {
+export function buildHall(land: 'round' | 'mud' | 'stone' | 'court', paintings: Painting[], hides = true): Interior {
+  const court = land === 'court', kind = court ? 'stone' : land; // the courtyard house is built like the stone one, and finished its own way
   const rng = mulberry32(kind === 'round' ? 211 : kind === 'mud' ? 212 : 213);
   const root = new THREE.Group();
   root.position.copy(INTERIOR_ORIGIN);
@@ -230,6 +233,7 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
   const plaster = kind === 'round' ? 0xb49a76 : kind === 'mud' ? 0xd6c7a6 : 0xe0d6c0;
   const floorC = kind === 'round' ? 0x6e5840 : kind === 'mud' ? 0x8a7050 : 0x9a8a70;
   const W2 = kind === 'round' ? 5.6 : 6.2, D2 = kind === 'round' ? 5.6 : 4.6, H = kind === 'round' ? 2.2 : 3.1;
+  if (court) for (const x of [-3.4, 3.4]) col(x, D2 - 0.2, 0.4);
 
   const floor = new THREE.Mesh(
     kind === 'round' ? new THREE.CircleGeometry(W2, 32) : new THREE.PlaneGeometry(W2 * 2, D2 * 2 + 2),
@@ -279,12 +283,13 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
       root.add(side);
     }
     if (kind === 'stone') { const m = wallMat.map!; m.repeat.set(3, 1); }
+    if (court) courtyard(root, rng, paintings, W2, D2, H);
     // The roof from below: reed matting (on the plain) or boards (on the coast) laid over the beams.
     const ceil = M.mesh(new THREE.BoxGeometry(W2 * 2 + 0.4, 0.08, D2 * 2 + 0.4), kind === 'mud' ? 0x8a7448 : 0x6e5434);
     ceil.position.y = H + 0.05;
     root.add(ceil);
     // A dado of darker plaster (or the stone's footing) round the foot of the walls.
-    const dado = M.mesh(new THREE.BoxGeometry(W2 * 2 - 0.1, 0.6, 0.05), kind === 'mud' ? 0x9c7a56 : 0xa89c84);
+    const dado = M.mesh(new THREE.BoxGeometry(W2 * 2 - 0.1, 0.6, 0.05), court ? 0x7c3a2c : kind === 'mud' ? 0x9c7a56 : 0xa89c84);
     dado.position.set(0, 0.3, -D2 + 0.23);
     root.add(dado);
     // Ceiling beams: palm trunks on the plain, cedar on the coast.
@@ -294,7 +299,7 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
       b.position.set(-W2 + 0.6 + i * ((W2 * 2 - 1.2) / 8), H - 0.1, 0);
       root.add(b);
     }
-    if (kind === 'stone') { // a plastered panel on the dressed stone, for the paintings
+    if (kind === 'stone' && !court) { // a plastered panel on the dressed stone, for the paintings
       const panel = M.mesh(new THREE.BoxGeometry(9.6, 1.7, 0.05), 0xe6dcc6);
       panel.position.set(0, 1.75, -D2 + 0.21);
       root.add(panel);
@@ -306,14 +311,15 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
     col(-W2 + 1.6, -D2 + 0.8, 0.8); col(-W2 + 3.2, -D2 + 0.8, 0.8);
     // Storage jars, and on the coast a couple of amphorae.
     for (let i = 0; i < 4; i++) {
-      const pot = M.makePot(rng, kind === 'stone' && i % 2 ? 1.5 : 1.2);
+      const pot = court ? M.make5(i % 2 ? 'jar_black' : 'jar_red') : M.makePot(rng, kind === 'stone' && i % 2 ? 1.5 : 1.2);
+      if (court) { pot.scale.setScalar(1.35 - (i >> 1) * 0.25); pot.rotation.y = i * 1.3; }
       pot.position.set(W2 - 0.7 - (i % 2) * 0.7, 0, -D2 + 0.8 + Math.floor(i / 2) * 0.8);
       root.add(pot);
     }
     col(W2 - 1.0, -D2 + 1.2, 1.0);
   }
 
-  root.add(doorLight(0, D2 + 0.4, 10));
+  root.add(doorLight(0, D2 + 0.4, court ? 22 : 10));
   const fire = hearth(rng, kind === 'round' ? 2.0 : 1.6, kind === 'round' ? 0.8 : 0.4, 0.6, 24);
   if (kind !== 'round') {
     // A raised clay hearth with a rim, not a ring of stones on the floor.
@@ -332,7 +338,7 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
   root.add(bedGroup);
 
   // The tribe's story, painted on the plaster of the back wall.
-  const shown = paintings.slice(0, kind === 'round' ? 4 : 5);
+  const shown = court ? [] : paintings.slice(0, kind === 'round' ? 4 : 5);
   shown.forEach((p, i) => {
     const tex = new THREE.CanvasTexture(paintScene(p, rng, i === shown.length - 1 ? 0.05 : 0.25));
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -362,6 +368,39 @@ export function buildHall(kind: 'round' | 'mud' | 'stone', paintings: Painting[]
     fires: [fire],
     bg: new THREE.Color(0x0d0906),
   };
+}
+
+/** What makes the stone room the courtyard house's: a pebble floor, plaster, the frieze along the back wall, and columns where it opens. */
+function courtyard(root: THREE.Group, rng: () => number, paintings: Painting[], W2: number, D2: number, H: number): void {
+  const tex = (cv: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W2 * 2, D2 * 2 + 1), new THREE.MeshLambertMaterial({ map: tex(pebbles(rng)) }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.012;
+  floor.receiveShadow = true;
+  root.add(floor);
+  for (const [w, d, x, z] of [[W2 * 2 - 0.4, 0.04, 0, -D2 + 0.22], [0.04, D2 * 2, -W2 + 0.22, 0], [0.04, D2 * 2, W2 - 0.22, 0]]) {
+    const coat = M.mesh(new THREE.BoxGeometry(w, H - 0.6, d), 0xe8ddc6);
+    coat.position.set(x, 0.6 + (H - 0.6) / 2, z);
+    coat.receiveShadow = true;
+    root.add(coat);
+    if (d > 1) { const foot = M.mesh(new THREE.BoxGeometry(0.05, 0.6, d), 0x7c3a2c); foot.position.set(x, 0.3, z); root.add(foot); }
+  }
+  const wide = W2 * 2 - 0.6, high = 1.24;
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(wide, high), new THREE.MeshLambertMaterial({ map: tex(potFrieze(paintings.slice(-6), rng, wide / high)) }));
+  art.position.set(0, 1.78, -D2 + 0.26);
+  root.add(art);
+  for (const y of [1.78 - high / 2 - 0.04, 1.78 + high / 2 + 0.04]) {
+    const rail = M.mesh(new THREE.BoxGeometry(wide + 0.1, 0.07, 0.07), 0x241a14);
+    rail.position.set(0, y, -D2 + 0.27);
+    root.add(rail);
+  }
+  for (const x of [-3.4, 3.4]) {
+    const shaft = M.mesh(new THREE.CylinderGeometry(0.2, 0.26, H - 0.35, 18), 0xe4dcc8), cap = M.mesh(new THREE.BoxGeometry(0.72, 0.14, 0.72), 0xd8ceb6), neck = M.mesh(new THREE.CylinderGeometry(0.34, 0.21, 0.16, 18), 0xe4dcc8);
+    shaft.position.set(x, (H - 0.35) / 2, D2 - 0.2);
+    neck.position.set(x, H - 0.28, D2 - 0.2);
+    cap.position.set(x, H - 0.13, D2 - 0.2);
+    root.add(shaft, neck, cap);
+  }
 }
 
 /** Laid stone for a wall, drawn once a kind: rough rounded fieldstones (`rough`) or dressed blocks in courses. Repeats across. */

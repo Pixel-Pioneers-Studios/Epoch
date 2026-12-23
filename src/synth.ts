@@ -180,6 +180,14 @@ export const RECIPES = {
       return mix(o, rustle(r, 0.18, 14, 400, 1700, 0.012), 0.5, 0.012); // the wet part
     },
   },
+  // A point going in: a short tear and a dull stop, with less of the thump of a club.
+  stab: {
+    takes: 3, peak: 0.85, make: (r) => {
+      const o = mix(buf(0.45), shape(filter(noise(r, 0.12), 'bp', (t) => 2600 - 9000 * t, 1.1), (t) => hitEnv(t, 0.002, 0.03)), 1);
+      mix(o, thump(r, 0.3, 96 + r() * 14, 0.045, 0.6), 0.8, 0.012);
+      return mix(o, rustle(r, 0.22, 18, 350, 1500, 0.012), 0.6, 0.02);
+    },
+  },
   hurt: { takes: 3, peak: 0.85, make: (r) => mix(thump(r, 0.5, 62, 0.11, 0.7), shape(filter(noise(r, 0.3), 'bp', 600, 0.9), (t) => hitEnv(t, 0.002, 0.04)), 0.9) },
   bite: {
     takes: 2, peak: 0.9, make: (r) => {
@@ -285,6 +293,30 @@ export const RECIPES = {
       return seamless(o, 0.5);
     },
   },
+  /** The heat, rasping: many of them, swelling and thinning together. */
+  cicadas: {
+    takes: 1, loop: true, peak: 0.35, make: (r) => {
+      const n = 12.5, o = buf(n);
+      for (let c = 0; c < 5; c++) {
+        const f = 4300 + r() * 1900, hz = 62 + r() * 46, p = r() * TAU, vol = 0.4 + r() * 0.6, swell = 2 + Math.floor(r() * 3);
+        const x = filter(noise(r, n), 'bp', f, 7);
+        for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i] += x[i] * vol * (0.25 + 0.75 * Math.max(0, Math.sin(TAU * hz * t)) ** 2) * (0.55 + 0.45 * Math.sin((TAU * swell * t) / 12 + p)); }
+      }
+      return seamless(o, 0.5);
+    },
+  },
+  /** A street full of people, too far off to make out a word. */
+  murmur: {
+    takes: 1, loop: true, peak: 0.45, make: (r) => {
+      const n = 11, o = buf(n);
+      for (let k = 0; k < 92; k++) {
+        const d = 0.13 + r() * 0.2, base = (r() < 0.45 ? 185 : 112) * (0.88 + r() * 0.3), f1 = 330 + r() * 420, f2 = 850 + r() * 950;
+        mix(o, throat(r, d, (t) => base * (1.05 - 0.5 * t), [[f1, 5, 1], [f2, 7, 0.4]], (t) => ease(0, 0.04, t) * (1 - ease(d * 0.55, d, t)), { breath: 0.15, soft: 0.7 }), 0.2 + r() * 0.8, r() * (n - 0.4));
+      }
+      return seamless(filter(o, 'lp', 1700), 1);
+    },
+  },
+  gull: { takes: 3, peak: 0.45, make: (r) => { const k = 0.92 + r() * 0.16; return valley(throat(r, 0.6, (t) => k * along([[0, 720], [0.08, 1180], [0.3, 1020], [0.6, 640]], t), [[1500, 3, 1], [2700, 4, 0.6], [4100, 5, 0.2]], (t) => ease(0, 0.04, t) * (1 - ease(0.35, 0.6, t)), { rough: 0.25, roughHz: 40, breath: 0.12 }), 1, 0.16); } },
   drip: { takes: 3, peak: 0.4, make: (r) => mix(buf(0.4), bubble(r, 900 + r() * 900), 1) },
   chirp: {
     takes: 5, peak: 0.35, make: (r) => {
@@ -323,6 +355,10 @@ export const RECIPES = {
   yelp: { takes: 3, peak: 0.6, make: (r) => { const k = 0.9 + r() * 0.2; return valley(throat(r, 0.34, (t) => k * along([[0, 620], [0.06, 1150], [0.2, 820], [0.34, 520]], t), [[1200, 2.5, 1], [2300, 3, 0.5]], (t) => ease(0, 0.015, t) * (1 - ease(0.14, 0.34, t)), { breath: 0.15 }), 0.8, 0.08); } },
   catGrowl: { takes: 2, peak: 0.75, make: (r) => { const n = 2.3; return throat(r, n, (t) => 46 + 7 * Math.sin(t * 2.2 + r() * 0.01), [[210, 2, 1], [520, 2.5, 0.8], [1250, 3, 0.25]], (t) => ease(0, 0.4, t) * (1 - ease(1.4, n, t)), { rough: 0.85, roughHz: 17, breath: 0.8 }); } },
   roar: { takes: 2, peak: 0.95, make: (r) => { const n = 1.7; return valley(throat(r, n, (t) => 70 + 85 * Math.sin(clamp(t / 1.1) * Math.PI), [[430, 1.8, 1], [950, 2, 0.9], [2100, 2.5, 0.4]], (t) => ease(0, 0.09, t) * (1 - ease(0.8, n, t)), { rough: 0.6, roughHz: 30, breath: 1.1, soft: 0.2 }), 1.4, 0.16); } },
+  bark: { takes: 4, peak: 0.75, make: (r) => { const k = 0.9 + r() * 0.2; return valley(throat(r, 0.24, (t) => k * along([[0, 260], [0.04, 520], [0.12, 400], [0.24, 210]], t), [[620, 2, 1], [1300, 2.5, 0.9], [2500, 3, 0.35]], (t) => ease(0, 0.012, t) * (1 - ease(0.09, 0.24, t)), { rough: 0.45, roughHz: 60, breath: 0.5, soft: 0.15 }), 0.9, 0.1); } },
+  bleat: { takes: 4, peak: 0.45, make: (r) => { const n = 0.65 + r() * 0.35, k = 0.85 + r() * 0.35; return throat(r, n, (t) => k * (330 + 26 * Math.sin(TAU * 8.5 * t) - 60 * (t / n)), [[720, 3, 1], [1650, 4, 0.75], [2900, 5, 0.3]], (t) => ease(0, 0.06, t) * (1 - ease(n * 0.65, n, t)) * (0.72 + 0.28 * Math.sin(TAU * 8.5 * t)), { breath: 0.2, soft: 0.25 }); } },
+  low: { takes: 3, peak: 0.6, make: (r) => { const n = 1.7 + r() * 0.6, k = 0.9 + r() * 0.2; return valley(throat(r, n, (t) => k * along([[0, 88], [0.35, 118], [n * 0.7, 126], [n, 92]], t), [[(t) => 260 + 260 * ease(0.1, 0.7, t), 2.5, 1], [880, 3, 0.45], [1900, 4, 0.12]], (t) => ease(0, 0.18, t) * (1 - ease(n * 0.7, n, t)), { rough: 0.2, breath: 0.15 }), 1, 0.12); } },
+  creak: { takes: 4, peak: 0.35, make: (r) => { const n = 0.3 + r() * 0.25, f = 170 + r() * 120; return throat(r, n, (t) => f * (0.35 + 0.12 * t), [[f * 3.1, 9, 1], [f * 5.3, 10, 0.6], [f * 9, 9, 0.25]], (t) => ease(0, 0.05, t) * (1 - ease(n * 0.5, n, t)), { rough: 0.6, roughHz: 45, breath: 0.1, soft: 0.1 }); } },
   snort: { takes: 2, peak: 0.45, make: (r) => shape(filter(noise(r, 0.4), 'bp', (t) => 1500 - 1500 * t, 1.1), (t) => hitEnv(t, 0.012, 0.07) + 0.4 * hitEnv(t - 0.15, 0.01, 0.06)) },
 
   /* people */
@@ -338,6 +374,20 @@ export const RECIPES = {
         const d = 0.13 + r() * 0.13, f1 = 330 + r() * 420, f2 = 850 + r() * 1000, p = base * (1.08 - k * 0.06 + r() * 0.1);
         mix(o, throat(r, d, (t) => p * (1 - 0.35 * t), [[f1, 6, 1], [f2, 8, 0.45], [2500, 8, 0.12]], (t) => ease(0, 0.03, t) * (1 - ease(d * 0.6, d, t)), { breath: 0.12, soft: 0.6 }), 1, at);
         at += d + 0.015 + r() * 0.05;
+      }
+      return o;
+    },
+  },
+  /** Two or three together, from the bottom of the chest. */
+  cough: {
+    takes: 5, peak: 0.55, make: (r) => {
+      const o = buf(1.3), n = 2 + Math.floor(r() * 2), k = 0.85 + r() * 0.4;
+      let at = 0;
+      for (let i = 0; i < n; i++) {
+        const d = 0.2 + r() * 0.08, v = 1 - i * 0.22;
+        mix(o, shape(filter(noise(r, d), 'bp', (t) => (1250 - 2200 * t) * k, 0.9), (t) => hitEnv(t, 0.004, 0.045)), v, at);
+        mix(o, throat(r, d, (t) => (170 - 260 * t) * k, [[620 * k, 3, 1], [1350 * k, 4, 0.5]], (t) => hitEnv(t, 0.012, 0.06), { rough: 0.5, roughHz: 34, breath: 0.6 }), v * 0.9, at + 0.012);
+        at += d + 0.08 + r() * 0.12;
       }
       return o;
     },
@@ -374,6 +424,20 @@ export const RECIPES = {
       mix(o, filter(noise(r, n), 'bp', f * 2, 1.5), 0.3);
       mix(o, shape(filter(noise(r, 0.2), 'bp', 1800, 1), (t) => hitEnv(t, 0.01, 0.035)), 0.5);
       return shape(o, (t) => ease(0, 0.07, t) * (1 - 0.25 * ease(0.1, 0.6, t)) * (1 - ease(1.4, n, t)));
+    },
+  },
+  /** Two reed pipes in one mouth, not quite agreeing. */
+  aulos: {
+    takes: 2, peak: 0.45, make: (r) => {
+      const n = 3.4, o = buf(n), x = buf(n);
+      let a = 0, b = 0;
+      for (let i = 0; i < x.length; i++) {
+        const t = i / RATE, v = 1 + 0.006 * ease(0.6, 1.4, t) * Math.sin(TAU * 4.4 * t) - 0.02 * Math.exp(-t / 0.07);
+        a += (440 * v) / RATE; b += (441.3 * v) / RATE;
+        x[i] = ((a % 1) < 0.36 ? 1 : -0.56) + ((b % 1) < 0.42 ? 0.7 : -0.5);
+      }
+      for (const [f, q, v] of [[880, 1.2, 1], [1500, 2.5, 0.35], [440, 1.5, 0.7]]) mix(o, filter(x, 'bp', f, q), v);
+      return shape(filter(o, 'lp', 2600), (t) => ease(0, 0.12, t) * (1 - 0.3 * ease(0.2, 1, t)) * (1 - ease(1.8, n, t)));
     },
   },
   drum: { takes: 3, peak: 0.9, make: (r) => mix(mix(buf(1.1), thump(r, 1.1, 54 + r() * 3, 0.2, 0.25)), ring(0.5, [[131, 0.3, 0.09], [187, 0.16, 0.05]]), 0.7) },

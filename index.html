@@ -19,20 +19,22 @@
   <body>
     <div id="app"></div>
     <div id="labels"></div>
+    <div id="drops"></div>
 
     <div id="hud" class="hidden">
       <div id="clock"></div>
       <div id="objectives"></div>
       <div id="stats"></div>
       <div id="prompt"></div>
+      <div id="tutor" role="status" aria-live="polite"></div>
       <div id="holdbar" class="hidden"><div id="holdfill"></div></div>
       <div id="inventory"></div>
-      <div id="help"><span class="k"><kbd>WASD</kbd> move</span> <span class="k"><kbd>Shift</kbd> sprint</span> <span class="k"><kbd>Space</kbd> <span id="space-help">jump</span></span> <span class="k"><kbd>Q</kbd> crouch</span> <span class="k"><kbd>Click</kbd> throw / strike</span> <span class="k"><kbd>E</kbd> interact</span> <span class="k"><kbd>V</kbd> treat wounds</span> <span class="k"><kbd>F</kbd> use 2879 tech</span> <span class="k"><kbd>C</kbd> <span id="craft-help">craft</span></span> <span class="k"><kbd>H</kbd> send hunt</span> <span class="k"><kbd>Scroll</kbd> zoom</span> <span class="k"><kbd>Tab</kbd> show everything</span> <span class="k"><kbd>Esc</kbd> pause</span></div>
+      <div id="help"><span class="k"><kbd>WASD</kbd> move</span> <span class="k"><kbd>Shift</kbd> sprint</span> <span class="k"><kbd>Space</kbd> <span id="space-help">jump</span></span> <span class="k"><kbd>Q</kbd> crouch</span> <span class="k"><kbd>Click</kbd> strike</span> <span class="k"><kbd>Right click</kbd> aim and throw</span> <span class="k"><kbd>E</kbd> interact</span> <span class="k"><kbd>V</kbd> treat wounds</span> <span class="k"><kbd>F</kbd> use 2879 tech</span> <span class="k"><kbd>C</kbd> <span id="craft-help">craft</span></span> <span class="k"><kbd>H</kbd> send hunt</span> <span class="k"><kbd>Scroll</kbd> zoom</span> <span class="k"><kbd>Tab</kbd> show everything</span> <span class="k"><kbd>Esc</kbd> pause</span></div>
       <div id="compass"></div>
       <div id="crosshair" class="hidden"></div>
       <div id="crouch-tag" class="hidden">Crouching</div>
       <div id="threat"></div>
-      <div id="fight-help"><kbd>Click</kbd> strike <kbd>Hold</kbd> heavy blow <kbd>Space</kbd> spring aside <kbd>R</kbd> guard</div>
+      <div id="fight-help"><kbd>Click</kbd> strike <kbd>Hold</kbd> heavy blow <kbd>Space</kbd> spring aside <kbd>Right click</kbd> throw <kbd>R</kbd> guard (just in time: turn it aside)</div>
       <div id="feed"></div>
       <div id="toasts"></div>
       <div id="coach" class="hidden">
@@ -76,6 +78,7 @@
           <button id="pause-settings" class="menu-btn">Settings</button>
           <button id="pause-controls" class="menu-btn">Controls</button>
           <button id="pause-about" class="menu-btn">About</button>
+          <button id="pause-feedback" class="menu-btn">Send feedback</button>
           <button id="pause-quit" class="menu-btn">Quit to title</button>
         </div>
         <p id="pause-note" class="menu-note"></p>
@@ -101,6 +104,7 @@
           <button id="load-last" class="hidden">Load last save</button>
           <button id="retry">Try again from the start of this epoch</button>
         </div>
+        <button id="death-feedback" class="link-btn">Something felt wrong or unfair? Tell us</button>
       </div>
     </div>
 
@@ -125,6 +129,6 @@
     <div id="hurt"></div>
     <div id="fade"></div>
 
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>

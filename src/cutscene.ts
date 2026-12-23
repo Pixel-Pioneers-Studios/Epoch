@@ -7,6 +7,7 @@
  * Controls: Space/Enter/click = next shot, Esc or Skip = end.
  */
 import { settings } from './settings';
+import { num } from './lang';
 import * as THREE from 'three';
 import * as M from './models';
 import { Post } from './post';
@@ -1309,7 +1310,7 @@ const SHOTS: Shot[] = [
     card: (_t, k) => {
       const p = smooth(0.08, 0.86, k) ** 3;
       const y = Math.round(2879 - 802878 * p);
-      return y >= 1 ? `${y} CE` : `${(1 - y).toLocaleString('en-US')} BCE`;
+      return y >= 1 ? `${y} CE` : `${num(1 - y)} BCE`;
     },
     white: (t, k) => Math.max(1 - t / 0.6, smooth(0.86, 1, k)) },
 ];

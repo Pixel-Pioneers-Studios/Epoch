@@ -1,4 +1,5 @@
 import { PENDING_LOAD, latestSlot } from './saves';
+import { isEpoch, nextEra, type EpochNo } from './epochs';
 
 /**
  * The lands. People never stayed in one valley, and neither do yours: each epoch ends with them moving on, and the next
@@ -11,7 +12,7 @@ import { PENDING_LOAD, latestSlot } from './saves';
  * behind it to the north, and the passes stay put: they are where the lands join. A land has a way on only if there is a
  * land after it, and a way in only if people walked there (`nextLand`, `reachedOnFoot`).
  */
-export type PlaceId = 'valley' | 'crescent' | 'rivers' | 'coast';
+export type PlaceId = 'valley' | 'crescent' | 'rivers' | 'coast' | 'aegean';
 export type TreeKind = 'pine' | 'broad' | 'palm' | 'cypress' | 'olive';
 type XZ = { x: number; z: number };
 
@@ -57,10 +58,18 @@ export interface Place {
    * is a hill to cut one into. Every later land has a house of its own age instead (the cave never came with them).
    */
   shelter: Shelter;
+  /** People come here by ship: no canyon leads in, and none leads out of the land before it. */
+  bySea?: boolean;
+  /** Where fields and farms have been burnt: black earth, and nothing growing on it. */
+  burnt?: { x: number; z: number; r: number }[];
+  /** Flat-topped rises: `h` metres high out to `top` from the middle, down to the land's own level at `r`. */
+  mounds?: { x: number; z: number; r: number; top: number; h: number }[];
+  /** Ground kept clear for what the land's epoch builds there: no trees, and no house, field or path laid out on it. */
+  keep?: { x: number; z: number; r: number }[];
 }
 
 export interface Shelter {
-  kind: 'cave' | 'round' | 'mud' | 'stone';
+  kind: 'cave' | 'round' | 'mud' | 'stone' | 'court';
   /** What it is called in text: "the cave", "the round house". */
   name: string;
   /** Its model in structures.glb (none for the cave, which is cut into the hill). */
@@ -118,17 +127,34 @@ export const PLACES: Record<PlaceId, Place> = {
     // Dressed limestone on a rubble base, a timber-laced upper floor: a house of Ugarit.
     shelter: { kind: 'stone', name: 'stone house', model: 'hall_stone' },
   },
+  aegean: {
+    id: 'aegean', name: 'The White City', land: 'a dry plain between mountains and the sea', at: [23.7, 38], bySea: true,
+    journey: 'The ships went out for tin, and stayed out for everything. Wherever there was a harbour and a rock to put a wall round, they left people behind. One of those places had thin soil, good clay and a great deal to say for itself, and it grew until it ruled the sea that had made it.',
+    bumps: 0.7, rim: 6, hills: 12, peaks: 1, lake: sea, river: false,
+    // The harbour to the south-west, the farms out through the country gate to the east-south-east, the temple's rock to
+    // the north-west with the market under it, and the hill where they vote west of that. Olives south, marble north.
+    plan: { meadow: { x: 36, z: 26 }, flint: { x: 46, z: -6 }, ore: { x: 10, z: -50 }, steppe: { x: 122, z: 40, r: 36 }, forest: { x: 2, z: 48 } },
+    trees: [['olive', 0.6], ['cypress', 0.2], ['pine', 0.2]], thick: 0.4, snow: false,
+    ground: { grass: 0x8f8a52, grass2: 0x74744a, dry: 0xc2ae70, dirt: 0xa88a62, stone: 0xc4bba8, rock: 0xc0b8a8, steppe: 0xb8a56a, sand: 0xd6c9a4, mud: 0x8f8870, pine: 0x77754a },
+    shelter: { kind: 'court', name: 'courtyard house', model: 'hall_court' },
+    mounds: [{ x: -27, z: -28, r: 17, top: 9, h: 7 }, { x: -41, z: 6, r: 12, top: 6, h: 2.6 }],
+    burnt: [{ x: 78, z: 33, r: 13 }, { x: 74, z: 55, r: 10 }, { x: 60, z: 65, r: 13 }, { x: 92, z: 50, r: 9 }],
+    // The fever ward's ground, the colonnade by the market, the fountain house over its cistern.
+    keep: [{ x: 32, z: -34, r: 8 }, { x: 22, z: -4, r: 7 }, { x: 16, z: -15, r: 5.5 }],
+  },
 };
 
 /** Which land each epoch happens in. */
-export const LAND_OF: Record<number, PlaceId> = { 1: 'valley', 2: 'crescent', 3: 'rivers', 4: 'coast' };
+export const LAND_OF: Record<EpochNo, PlaceId> = { 1: 'valley', 2: 'crescent', 3: 'rivers', 4: 'coast', 5: 'aegean' };
 /** The land the people move on to after `id`, if there is one: the last land has nowhere further to go. */
 export const nextLand = (id: PlaceId): PlaceId | undefined => {
-  const e = Number(Object.keys(LAND_OF).find((k) => LAND_OF[Number(k)] === id));
-  return LAND_OF[e + 1];
+  const e = Object.keys(LAND_OF).map(Number).filter(isEpoch).find((k) => LAND_OF[k] === id), next = e && nextEra(e);
+  return next ? LAND_OF[next] : undefined;
 };
-/** Whether anyone ever walks into `id` from another land: the first land was reached through time, not a canyon. */
-export const reachedOnFoot = (id: PlaceId): boolean => id !== LAND_OF[1];
+/** Whether anyone ever walks into `id` from another land: the first land was reached through time and some by ship, not a canyon. */
+export const reachedOnFoot = (id: PlaceId): boolean => id !== LAND_OF[1] && !PLACES[id].bySea;
+/** Whether the water here is the sea, not a lake. */
+export const seaside = (): boolean => here.lake.r >= SEA;
 const known = (p: unknown): PlaceId | null => (typeof p === 'string' && p in PLACES ? p as PlaceId : null);
 
 /** Set when the people move on: the map of the road (src/journey.ts) is drawn while the next land is built. */
@@ -138,7 +164,7 @@ export const JOURNEY = 'epoch.journey';
 function choose(): PlaceId {
   const read = (s: string | null) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
   const q = new URLSearchParams(location.search);
-  const asked = known(q.get('place')) ?? (q.get('epoch') ? known(LAND_OF[Number(q.get('epoch'))]) : null);
+  const e = Number(q.get('epoch')), asked = known(q.get('place')) ?? (isEpoch(e) ? LAND_OF[e] : null);
   if (asked) return asked;
   try {
     const pending = read(sessionStorage.getItem(PENDING_LOAD));

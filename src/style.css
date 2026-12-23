@@ -98,7 +98,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .slot.empty { color: var(--dim); font-size: 12px; padding: 10px 16px; }
 #help { bottom: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); text-align: center; line-height: 2; font-size: 12px; color: var(--dim); text-shadow: 0 1px 4px #000; }
 #help kbd { margin: 0 3px 0 10px; }
-#toasts { top: 50px; left: 50%; transform: translateX(-50%); width: min(760px, 56vw); display: flex; justify-content: center; }
+#toasts { top: 50px; left: 50%; transform: translateX(-50%); width: min(760px, 56vw, max(420px, 100vw - 736px)); display: flex; justify-content: center; } /* clear of the goals on the left */
 #feed { left: 22px; bottom: 92px; width: 300px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 #feed .toast { text-align: left; font-size: 13px; padding: 8px 12px; }
 .toast { background: var(--glass); padding: 9px 16px; border-radius: 10px; font-size: 14px; text-align: center; animation: in 0.3s ease-out; transition: opacity 0.6s; line-height: 1.45; }
@@ -123,7 +123,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #dlg-opts em { color: #e88; font-style: normal; font-size: 12px; margin-left: 8px; }
 #dlg-opts kbd { margin-right: 6px; }
 
-#labels { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#labels, #drops { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.drop { position: absolute; left: 0; top: 0; font-size: 11px; letter-spacing: 0.04em; color: #ffe9c4; text-shadow: 0 1px 4px #000, 0 0 2px #000; white-space: nowrap; text-align: center; }
+.drop::after { content: ''; display: block; width: 7px; height: 7px; margin: 1px auto 0; border: solid #ffe9c4; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); filter: drop-shadow(0 1px 2px #000); }
 .label { position: absolute; left: 0; top: 0; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(0,0,0,0.45); white-space: nowrap; }
 
 /* ---------- opening cutscene */
@@ -193,6 +195,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
   border: 1.5px solid rgba(255, 245, 225, 0.85); box-shadow: 0 0 4px #000;
 }
+#crosshair.on { border-color: #ffb060; }
 #crosshair::after { content: ''; position: absolute; left: 5px; top: 5px; width: 2px; height: 2px; background: #fff; border-radius: 50%; }
 #crouch-tag {
   left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase;
@@ -217,6 +220,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 10, 10, 0.75));
 }
 #death h1 { color: #e88; }
+#sum-title { font-size: 44px; line-height: 1.15; letter-spacing: 0.08em; padding-left: 0.08em; text-wrap: balance; } /* some titles are long, and the results have to fit under them */
 #death-text { text-align: center; }
 
 .cs-card {
@@ -322,9 +326,9 @@ body:has(#sheet:not(.hidden)) #title > .panel, body:has(#sheet:not(.hidden)) #pa
 body.fight #fight-help.teach { opacity: 1; }
 body.fight:not(.peek) :is(#clock, #help, #inventory, #compass) { opacity: 0; }
 body.fight:not(.peek):not(.siege) #objectives { opacity: 0; }
-body.unlanded :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #feed, #stats, #prompt, #threat, #crosshair), body.unlanded #labels { opacity: 0 !important; }
-body.dead :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #feed, #toasts, #prompt, #threat, #stats, #crosshair), body.dead #labels { opacity: 0 !important; }
-body.talk :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #feed, #toasts, #prompt, #threat), body.talk #labels { opacity: 0 !important; }
+body.unlanded :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #feed, #stats, #prompt, #tutor, #threat, #crosshair), body.unlanded #labels, body:is(.unlanded, .dead, .talk) #drops { opacity: 0 !important; }
+body.dead :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #feed, #toasts, #prompt, #tutor, #threat, #stats, #crosshair), body.dead #labels { opacity: 0 !important; }
+body.talk :is(#clock, #objectives, #inventory, #help, #fight-help, #compass, #feed, #toasts, #prompt, #tutor, #threat), body.talk #labels { opacity: 0 !important; }
 /* Something is about to come at you from where you are not looking. */
 #threat { left: 50%; top: 50%; width: 0; height: 0; opacity: 0; transition: opacity 0.15s; }
 #threat.on { opacity: 1; }
@@ -356,3 +360,16 @@ body.calm:not(.peek) #help .k:nth-child(n+7) { display: none; }
 #pass-years .py-years { margin: 0; color: var(--amber); font-size: 15px; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
 #pass-years .py-name { margin: 6px 0 0; font: 400 34px var(--serif); color: var(--ink); opacity: 0; transition: opacity 2s ease; }
 #pass-years.named .py-name { opacity: 1; }
+
+/* The tutorial: one control at a time (tutor.ts). */
+#tutor { position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; transition: opacity 0.35s; }
+.tutor-row { display: flex; gap: 12px; align-items: center; background: var(--glass); padding: 11px 20px; border-radius: 999px; font-size: 17px; white-space: nowrap; animation: tutor-in 0.25s ease-out; }
+.tutor-row kbd { font-size: 15px; padding: 3px 10px; }
+.tutor-row.urgent { font-size: 21px; outline: 2px solid var(--amber); }
+.tutor-row.done { opacity: 0.8; }
+.tutor-row i { color: var(--amber); font-style: normal; }
+#tutor small { color: var(--dim); font-size: 11px; text-shadow: 0 1px 4px #000; }
+@keyframes tutor-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .tutor-row { animation: none; } }
+body.tutored:not(.peek) #help { opacity: 0; }
+.link-btn { display: block; margin-inline: auto; background: none; border: 0; color: var(--dim); text-decoration: underline; cursor: pointer; margin-top: 14px; font: inherit; font-size: 13px; }

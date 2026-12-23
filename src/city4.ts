@@ -5,10 +5,12 @@
  * `Siege` owns one of these and calls it from its own setup, update and interactions. What has happened is kept on
  * Game (`house`, `fired`, `refugees`, `well`, `letters`, `might`, `command`) so that saves pick it up by name.
  */
+import { toLocal } from './crossing';
 import * as THREE from 'three';
 import * as M from './models';
 import { heightAt, smoothstep, ARC, BAY, LAKE, WATER_Y } from './noise';
 import { WALL_R, type Siege } from './epoch4';
+import { here } from './place';
 import type { Cand, Errand, Game, Npc } from './game';
 
 const TAU = Math.PI * 2;
@@ -24,6 +26,12 @@ const DRAW_TIME = 24;   // seconds between people coming to the well
 export const HOUSE = { whole: 0, burning: 1, saved: 2, ash: 3, raked: 4 } as const;
 /** `Game.refugees`. */
 export const REF = { none: 0, waiting: 1, in: 2, fed: 3, away: 4 } as const;
+
+/** What the closing years build besides houses, by the name a save keeps it under (Game.placeMade). */
+export const MADE = {
+  council: M.makeCouncil, barracks: M.makeBarracks, trophy: M.makeTrophy, stele: M.makeStele,
+  forge: () => { const b = M.makeBloomery(); (b.userData.mouth as THREE.Object3D).visible = true; return b; },
+};
 
 interface Refugee {
   rig: M.HumanRig; pos: THREE.Vector3; face: number; walkT: number; path: THREE.Vector3[]; wait: number;
@@ -159,12 +167,21 @@ export class City4 {
     return h.length ? h[Math.floor(Math.random() * h.length)].door : this.g.world.camp;
   }
 
+  /** Epoch V: nobody is waiting at the wall, and the well is only a well. */
+  retire(): void {
+    for (const r of this.refugees) r.rig.root.removeFromParent();
+    this.refugees = [];
+    this.wellHint.visible = false;
+    if (this.g.well === 3) this.showWell(false);
+    this.light.intensity = 0;
+  }
+
   burning(): boolean { return this.g.house === HOUSE.burning; }
 
   /* ------------------------------------------------------------ people doing things */
 
   /** Send the `n` nearest people with nothing better to do to stand around `at`. */
-  private call(at: THREE.Vector3, n: number, ring: number, e: Partial<Errand>, pick?: (o: Npc) => boolean): Npc[] {
+  call(at: THREE.Vector3, n: number, ring: number, e: Partial<Errand>, pick?: (o: Npc) => boolean): Npc[] {
     const g = this.g;
     const free = g.npcs.filter((o) => o.task === 'wander' && o !== g.dialogueNpc && !o.inside && o.rig.root.visible && o !== g.rival?.n && (pick ? pick(o) : true))
       .sort((a, b) => a.pos.distanceTo(at) - b.pos.distanceTo(at)).slice(0, n);
@@ -635,6 +652,7 @@ export class City4 {
 
   update(dt: number): void {
     const g = this.g;
+    if (this.siege.retired) return;
     this.updateHouse(dt);
     if (this.siege.alarm || g.dead) return;
     this.updateRefugees(dt);
@@ -674,9 +692,8 @@ export class City4 {
       g.grow(wrap);
       return wrap;
     };
-    const near = (o: () => THREE.Object3D, min: number, max: number, sizes: [number, number][]) => {
-      for (const [r, k] of sizes) { const sp = g.hutSpot(min, max, r); if (sp) { put(o(), sp[0], sp[1], r * 0.9, k); return true; } }
-      return false;
+    const near = (what: keyof typeof MADE, min: number, max: number, sizes: [number, number][]) => {
+      for (const [r, k] of sizes) { const sp = g.hutSpot(min, max, r); if (sp) { g.placeMade(what, sp[0], sp[1], r, k); return; } }
     };
     // First the big things, while there is still room for them.
     ev.push([0.4, () => {
@@ -691,17 +708,17 @@ export class City4 {
     if (g.house >= HOUSE.ash && this.site && g.fired) {
       ev.push([2.6, () => { const h = this.site!; h.ruin.visible = false; h.whole.visible = true; g.grow(h.whole); }]);
     }
-    if (soldiers >= 2) ev.push([1, () => { near(M.makeCouncil, 9, 50, [[6, 1], [5, 0.82], [4.2, 0.68], [3.5, 0.56]]); }]);
+    if (soldiers >= 2) ev.push([1, () => { near('council', 9, 50, [[6, 1], [5, 0.82], [4.2, 0.68], [3.5, 0.56]]); }]);
     if (g.might >= 40) {
-      ev.push([1.4, () => { near(M.makeBarracks, 12, 52, [[6, 1], [4.8, 0.8], [3.9, 0.65]]); }]);
-      ev.push([9.5, () => { near(M.makeTrophy, 6, 20, [[1.6, 1.3], [1.2, 1]]); }]);
+      ev.push([1.4, () => { near('barracks', 12, 52, [[6, 1], [4.8, 0.8], [3.9, 0.65]]); }]);
+      ev.push([9.5, () => { near('trophy', 6, 20, [[1.6, 1.3], [1.2, 1]]); }]);
     }
-    if (g.letters) ev.push([8.4, () => { near(M.makeStele, 5, 18, [[1.6, 1.25], [1.2, 1]]); }]);
+    if (g.letters) ev.push([8.4, () => { near('stele', 5, 18, [[1.6, 1.25], [1.2, 1]]); }]);
     if (g.has('builder')) ev.push([3.4, () => s.mend()]);
     if (g.has('ironsmith')) {
-      for (let i = 0; i < 3; i++) ev.push([5.8 + i * 0.8, () => { near(() => { const b = M.makeBloomery(); (b.userData.mouth as THREE.Object3D).visible = true; return b; }, 10, 48, [[1.4, 1]]); }]);
+      for (let i = 0; i < 3; i++) ev.push([5.8 + i * 0.8, () => { near('forge', 10, 48, [[1.4, 1]]); }]);
     }
-    for (let i = 0; i < (g.has('builder') ? 16 : 6); i++) ev.push([4 + i * 0.55, () => { near(() => M.makeHouse(g.rng), 14, 54, [[2.4, 1]]); }]);
+    for (let i = 0; i < (g.has('builder') ? 16 : 6); i++) ev.push([4 + i * 0.55, () => { const sp = g.hutSpot(14, 54, 2.4); if (sp) g.placeHouse(sp[0], sp[1]); }]);
     const farmers = g.npcs.filter((n) => n.role === 'farmer').length;
     for (let i = 0; i < 8 + farmers * 5; i++) {
       ev.push([2 + i * 0.4, () => { const sp = g.fieldSpot(false, 40 + (i % 12) * 2); if (sp) g.addField(sp.x, sp.z); }]);
@@ -710,7 +727,7 @@ export class City4 {
     for (let i = 0; i < people; i++) ev.push([3 + i * 0.6, () => g.addVillager(this.door())]);
 
     // The harbour, where the raiders came ashore.
-    if (g.has('ironsmith')) {
+    if (g.has('ironsmith') && here.id === 'coast') {
       const inward = Math.atan2(s.breach.x - LAKE.x, s.breach.z - LAKE.z); // yaw from the lake toward the city
       const shore = (da: number, r: number) => new THREE.Vector3(LAKE.x + Math.sin(inward + da * ARC) * r, 0, LAKE.z + Math.cos(inward + da * ARC) * r);
       const off = (da: number, r: number) => new THREE.Vector3(BAY.x + Math.sin(inward + da) * r, 0, BAY.z + Math.cos(inward + da) * r);
@@ -728,8 +745,22 @@ export class City4 {
       }
     }
     // And the city across the bay. It watched this one, and learned.
-    ev.push([12.6, () => { const [rx, rz] = LAKE.r > 60 ? [-42, 152] : [-72, 128]; w.clearLand(rx, rz, 29); put(M.makeRival(), rx, rz, 0, g.might >= 40 ? 1.12 : 0.95, 2.4, 4.6); }]);
+    if (here.id === 'coast') ev.push([12.6, () => { const [rx, rz] = LAKE.r > 60 ? [-42, 152] : [-72, 128]; w.clearLand(rx, rz, 29); put(M.makeRival(), rx, rz, 0, g.might >= 40 ? 1.12 : 0.95, 2.4, 4.6); }]);
     return ev.sort((a, b) => a[0] - b[0]);
+  }
+
+  /** The pier by the breach (the years after the raid build it, if anybody can work iron; the way on needs it either way), and which side of it is free. */
+  harbour(): { at: { x: number; z: number }; yaw: number; side: 1 | -1 } {
+    const s = this.siege, g = this.g, inward = Math.atan2(s.breach.x - LAKE.x, s.breach.z - LAKE.z), da = -0.22, a = inward + da * ARC, r = LAKE.r + 1.5;
+    const at = { x: LAKE.x + Math.sin(a) * r, z: LAKE.z + Math.cos(a) * r }, yaw = inward + da + Math.PI, by = this.traders.find((t) => !t.sail);
+    if (!g.has('ironsmith') || !by) {
+      const o = M.makePier();
+      o.position.set(at.x, WATER_Y + 0.75, at.z);
+      o.rotation.y = yaw;
+      g.outdoor.add(o);
+      g.world.statics.add(o);
+    }
+    return { at, yaw, side: by && toLocal(at, yaw, by.o.position).x < 0 ? 1 : -1 };
   }
 
   private traders: { o: THREE.Object3D; sail: boolean; x: number; z: number; yaw: number }[] = [];

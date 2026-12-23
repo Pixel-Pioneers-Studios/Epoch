@@ -2,8 +2,8 @@ import type * as THREE from 'three';
 import { WORLD_R, tooDeep } from './noise';
 
 /**
- * How anybody gets anywhere on foot. The world keeps two maps of where a body fits, one for people and one for the
- * bigger beasts, in cells of 0.75 m. `steer` says which way to head for a place right now: straight at it when nothing
+ * How anybody gets anywhere on foot. The world keeps three maps of where a body fits: for people, for the bigger beasts
+ * and for a pair of oxen side by side, in cells of 0.75 m. `steer` says which way to head for a place right now: straight at it when nothing
  * is in between, or else along the shortest way round, worked out once and then followed.
  *
  * (Route in routes.ts is for a crowd with one destination, which is cheaper there: one map for all of them.)
@@ -12,8 +12,8 @@ const CELL = 0.75;
 const N = Math.ceil((WORLD_R * 2) / CELL) + 3;
 const HALF = (N - 1) / 2;
 /** How much room each needs on either side of its middle. */
-const BODY = [0.42, 0.66] as const;
-export type Size = 0 | 1;
+const BODY = [0.42, 0.66, 0.98] as const;
+export type Size = 0 | 1 | 2;
 /** Cells looked at before settling for the nearest place found. A walk across the whole map round a hill is about 9000. */
 const PATIENCE = 24000;
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]] as const;

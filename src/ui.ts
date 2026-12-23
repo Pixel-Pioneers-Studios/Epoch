@@ -38,13 +38,20 @@ export class UI {
   private bigs: string[] = [];
   private bigNow: { el: HTMLElement; msg: string; at: number } | null = null;
   private held: [string, string][] = [];
+  /** How many urgent messages have come in during this conversation. */
+  private urgent = 0;
   private inTalk = false;
+  /** Another land has the screen now: whatever was still waiting to be said here stays unsaid. */
+  private gone = false;
 
   /** `big` waits its turn at the top; `now` goes straight there (danger); anything else joins the feed. */
   toast(msg: string, kind = ''): void {
+    if (this.gone) return;
     if (this.inTalk && kind !== 'now') { this.held.push([msg, kind]); return; }
     if (kind === 'big' || kind === 'now') {
-      if (kind === 'now') {
+      if (kind === 'now' && this.inTalk) {
+        this.bigs.splice(this.urgent++, 0, msg); // nobody has seen the earlier ones yet: they keep their order
+      } else if (kind === 'now') {
         const was = this.bigNow;
         if (was) {
           was.el.remove();
@@ -71,7 +78,7 @@ export class UI {
   }
 
   private nextBig(): void {
-    if (this.bigNow || this.inTalk || !this.bigs.length) return;
+    if (this.gone || this.bigNow || this.inTalk || !this.bigs.length) return;
     const msg = this.bigs.shift()!, el = document.createElement('div');
     el.className = 'toast big';
     el.innerHTML = msg;
@@ -89,6 +96,7 @@ export class UI {
     if (on === this.inTalk) return;
     this.inTalk = on;
     document.body.classList.toggle('talk', on);
+    this.urgent = 0;
     if (on) return;
     const held = this.held;
     this.held = [];
@@ -276,6 +284,9 @@ export class UI {
 
   /** Clear the screen of everything a game before this one left on it (a new land is a new game on the same page). */
   wipe(): void {
+    this.gone = true;
+    this.bigs = [];
+    this.held = [];
     for (const id of ['toasts', 'feed', 'stats', 'objectives']) $(id).innerHTML = '';
     for (const id of ['dialogue', 'coach', 'holdbar', 'summary', 'skip', 'death']) document.getElementById(id)?.classList.add('hidden');
     // A fight or a conversation in the last land would otherwise keep half the screen hidden in this one.

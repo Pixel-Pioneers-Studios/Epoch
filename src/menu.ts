@@ -1,10 +1,13 @@
 import type { Game, Snapshot } from './game';
 import { here } from './place';
+import { lang, LANGS } from './lang';
 import { settings, setSettings, resetSettings, Settings } from './settings';
 import {
   SlotId, SLOTS, SLOT_NAME, readSlot, deleteSlot, latestSlot, describe, download, parseImport, PENDING_LOAD,
 } from './saves';
 import CHANGELOG from '../CHANGELOG.md?raw';
+
+const ISSUES = 'https://github.com/Pixel-Pioneers-Studios/Epoch/issues/new';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -14,17 +17,20 @@ const CONTROLS: [string, string][] = [
   ['Shift', 'Sprint'],
   ['Space', 'Jump; in a fight, spring aside (or back, standing still)'],
   ['Q', 'Crouch'],
-  ['Click', 'Throw spear / strike (hold for a heavy blow)'],
+  ['Click', 'Strike (hold for a heavy blow)'],
+  ['Right click', 'Hold to aim a spear or a flint, let go to throw (click to think better of it); with a shield up in a raid, guard'],
   ['E', 'Interact (hold for longer actions)'],
   ['F', 'Use 2879 tech (they will see it)'],
   ['C', 'Craft'],
   ['V', 'Treat your wounds: salve, or a meal'],
-  ['R / Right click', 'Raise your guard (shield, or the shaft of a spear)'],
+  ['R', 'Raise your guard (shield, club, or the shaft of a spear). Just as a blow lands, it turns it aside'],
+  ['X', 'Change between spear and club'],
   ['H', 'Send a hunting party'],
   ['1 – 9', 'Answer in a conversation'],
   ['Tab', 'Hold to see every bar, goal and thing you carry'],
   ['Scroll', 'Zoom the camera'],
   ['Esc / P', 'Pause menu (Esc stops a lesson first)'],
+  ['T', 'Turn off the tutorial hints, while one is up'],
   ['F5', 'Quicksave'],
   ['F9', 'Quickload'],
 ];
@@ -80,6 +86,7 @@ export class Menu {
     $('pause-settings').onclick = () => this.settingsSheet();
     $('pause-controls').onclick = () => this.controlsSheet();
     $('pause-about').onclick = () => this.aboutSheet();
+    $('pause-feedback').onclick = $('death-feedback').onclick = () => this.feedback();
     $('pause-quit').onclick = () => this.confirm('Quit to the title screen?',
       settings.autosave ? 'Your progress is autosaved as you leave.' : 'Autosave is off: anything since your last save is lost.',
       'Quit', () => { this.game.autosave(false, true); this.reload(); });
@@ -296,6 +303,17 @@ export class Menu {
     this.reload();
   }
 
+  /** Texts are read as the game loads, so it loads again: at the title, or back in the same moment of play. */
+  private changeLanguage(to: Settings['language']): void {
+    if (to === lang) return;
+    const g = this.game, block = g.mode === 'play' ? g.saveBlock() : null;
+    if (block) { g.ui.toast(block); return; }
+    setSettings({ language: to });
+    // A link with ?lang= in it would win over the choice.
+    const q = new URL(location.href); q.searchParams.delete('lang'); history.replaceState(null, '', q);
+    if (g.mode === 'play') this.load(g.snapshot()); else this.reload();
+  }
+
   private reload(): void {
     this.game.skipExitSave = true;
     this.game.ui.fade(true);
@@ -322,6 +340,16 @@ export class Menu {
       t.innerHTML = CONTROLS.map(([k, v]) => `<div><span>${k.split(' / ').map((x) => `<kbd>${x}</kbd>`).join(' ')}</span><em>${v}</em></div>`).join('');
       this.sheet('Controls', t);
     });
+  }
+
+  /** A new issue on GitHub with where you are in the game filled in. Nothing is sent until the player posts it there. */
+  private feedback(): void {
+    const g = this.game, where = `Epoch ${g.epoch}, day ${g.day}${g.dead ? ', just died' : ''}`;
+    const q = new URLSearchParams({
+      title: `Feedback: ${where}`,
+      body: `**What happened, or what confused you?**\n\n\n**What did you expect?**\n\n\n---\n${where}, ${Math.round(g.playTime / 60)} min played, difficulty ${settings.difficulty}`,
+    });
+    window.open(`${ISSUES}?${q}`, '_blank', 'noopener');
   }
 
   /** What Epoch is, and every change to it, newest first (CHANGELOG.md). */
@@ -377,11 +405,23 @@ export class Menu {
         }
         return seg;
       };
-      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls' | 'shake') => choice(key, [[true, 'On'], [false, 'Off']]);
+      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls' | 'tutorial' | 'shake') => choice(key, [[true, 'On'], [false, 'Off']]);
+
+      const tongue = document.createElement('div');
+      tongue.className = 'seg';
+      for (const [k, name] of LANGS) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = name; b.lang = k;
+        b.classList.toggle('on', lang === k);
+        b.onclick = () => this.changeLanguage(k);
+        tongue.appendChild(b);
+      }
+      row('Language / Idioma', tongue, 'The page starts again, and you carry on where you were');
 
       head('Controls');
       row('Mouse sensitivity', slider('sensitivity', 0.3, 3, 0.05, (v) => `${v.toFixed(2)}×`));
       row('Invert vertical look', toggle('invertY'));
+      row('Tutorial', toggle('tutorial'), 'Hints for each control when you first need it. Off and on again starts it over');
       head('Display');
       row('Field of view', slider('fov', 45, 85, 1, (v) => `${v}°`));
       row('Camera shake', toggle('shake'), 'The jolt when a blow lands');

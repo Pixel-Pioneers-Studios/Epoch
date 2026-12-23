@@ -263,6 +263,43 @@ const FINDS: Record<PlaceId, Find[]> = {
       },
     },
   ],
+  aegean: [
+    {
+      id: 'spring', title: 'The healing spring', deg: -20, far: 100, room: 4, label: 'Gather what heals', build: herbs,
+      see: 'Water out of a crack in the rock, and strips of cloth tied to every branch round it. One for each person who came here sick. <b>Some of the knots are very new.</b>',
+      take: 'Thyme, honey from the wild hives, and clean water to wash with. The last of those does most of the work.', gain: salve(3),
+    },
+    {
+      id: 'farm', title: 'A burnt farm', deg: 62, far: 108, room: 5, label: 'Dig where the floor sounds hollow',
+      see: 'Four walls and no roof. The vines are cut off at the root, one by one, by somebody who knew exactly how long a vine takes to grow. <b>They took the doors with them when they left. Wood is expensive.</b>',
+      take: 'A jar set in the floor under a flat stone, still full. They meant to be back by the autumn.',
+      build: (rng) => {
+        const o = new THREE.Group();
+        for (let i = 0; i < 3; i++) o.add(put(M.makeRubble(i % 2 ? 1 : 0), Math.cos(i * 2.1) * 3.4, Math.sin(i * 2.1) * 3.4, i * 2.1));
+        for (let i = 0; i < 6; i++) o.add(put(M.makeRock(rng, 0.45, 0x3a3532), rng() * 6 - 3, rng() * 6 - 3));
+        o.add(put(M.makePot(rng, 1.4), 0.8, 0.4, 0, -0.35));
+        return o;
+      },
+      gain: (g) => { const n = Math.max(0, Math.min(6, g.grainCap() - g.granary)); g.granary += n; g.inv.salve++; return `+${n} grain for the store, +1 salve`; },
+    },
+    {
+      id: 'quarry', title: 'The marble cut', deg: -115, far: 118, room: 4, solid: 1.4, label: 'Take the mason\'s irons',
+      see: 'White stone, cut in steps like a staircase for giants. A column drum lies half finished with the chisel marks still sharp in it. <b>Everyone who worked here is on the wall now.</b>',
+      take: 'A roll of oiled leather with the good chisels in it, and the stone they were sharpened on.',
+      build: (rng) => {
+        const o = new THREE.Group();
+        for (let i = 0; i < 9; i++) o.add(put(M.makeRock(rng, 0.7 + rng() * 0.6, 0xe4dfd4), Math.cos(i * 0.7) * (1 + (i % 3)), Math.sin(i * 0.7) * (1 + (i % 3)), rng() * 6));
+        return o;
+      },
+      gain: edge,
+      gate: {
+        kind: 'rubble', label: 'Lever the blocks aside', act: 'pull',
+        shut: 'The last blocks they cut were left where they slid, right across the way in. Past them the stone is white as salt. <b>One person with a good iron bar could shift them.</b>',
+        need: (g) => (g.has('ironsmith') ? null : 'nobody shifts marble by hand: train an ironsmith, who will make you an iron bar'),
+        open: (g) => `You set ${g.npcs.find((n) => n.role === 'ironsmith')?.name ?? 'the ironsmith'}'s bar under the first block and lean. Marble is heavy, but it slides.`,
+      },
+    },
+  ],
 };
 
 const CAMPS: Record<PlaceId, Camp[]> = {
@@ -270,6 +307,7 @@ const CAMPS: Record<PlaceId, Camp[]> = {
   crescent: [{ id: 'a', deg: -120, far: 130, who: ['fighter', 'fighter', 'thrower'] }, { id: 'b', deg: 62, far: 138, who: ['fighter', 'brute', 'thrower', 'fighter'] }],
   rivers: [{ id: 'a', deg: -32, far: 140, who: ['fighter', 'fighter', 'thrower', 'brute'] }, { id: 'b', deg: 160, far: 140, who: ['fighter', 'fighter', 'fighter', 'thrower'] }],
   coast: [{ id: 'a', deg: -110, far: 124, who: ['fighter', 'fighter', 'thrower', 'brute'] }, { id: 'b', deg: 40, far: 144, who: ['fighter', 'fighter', 'brute', 'brute', 'thrower'] }],
+  aegean: [{ id: 'a', deg: -60, far: 132, who: ['fighter', 'fighter', 'thrower', 'brute'] }, { id: 'b', deg: 75, far: 146, who: ['fighter', 'fighter', 'brute', 'thrower', 'thrower'] }],
 };
 
 /** One piece of a gate's ring: a bush, a clump of reeds or a block, with the collider under it. */

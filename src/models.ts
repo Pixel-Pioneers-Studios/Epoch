@@ -5,6 +5,7 @@ import { surface, BODY_PARTS, SKINS, type Kind } from './surface';
 import { Body, skinMaps } from './bodies';
 import { loadKit } from './citykit';
 import { air } from './air';
+import { here } from './place';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
@@ -100,8 +101,10 @@ let humanSeed = 0;
  * (plain Groups whose rotation means the same thing it did on the old procedural rig: rotation about
  * the character's own axes at the joint), so all animation code keeps poking legL/kneeR/armR/head. */
 
-const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth'] as const;
-type ProtoName = (typeof PROTOS)[number];
+const PROTOS = ['traveler', 'traveler_hide', 'tribe_m', 'tribe_f', 'deer_stag', 'deer_doe', 'wolf', 'sabrecat', 'mammoth', 'ox', 'goat', 'dog'] as const;
+/** The same people in the clothes of 430 BCE (art/build_clothes.py): made at load from the ones above, see `reclothe`. */
+const DRESSED = { tribe_m5: ['tribe_m', 'clothes_m'], tribe_f5: ['tribe_f', 'clothes_f'], traveler_hide5: ['traveler_hide', 'clothes_you'] } as const;
+type ProtoName = (typeof PROTOS)[number] | keyof typeof DRESSED;
 const protos = new Map<ProtoName, THREE.Object3D>();
 
 interface Loader { parseAsync(data: ArrayBuffer, path: string): Promise<{ scene: THREE.Group }> }
@@ -111,8 +114,10 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
   const loader: Loader = new GLTFLoader();
   // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py);
+  // harness.glb: the yoke and the cart that moves (art/build_beasts.py);
   // epoch4.glb: the bloomery, the raiders' ships, arms and armour (art/build_epoch4.py); birds.glb: art/build_birds.py.
-  const props = Promise.all(['props.glb', 'structures.glb', 'epoch4.glb', 'birds.glb'].map(async (f) => loadProps(loader, await file(f))));
+  // epoch5.glb: the White City (art/build_epoch5.py).
+  const props = Promise.all(['props.glb', 'structures.glb', 'epoch4.glb', 'epoch5.glb', 'birds.glb', 'harness.glb'].map(async (f) => loadProps(loader, await file(f))));
   // city.glb: the parts of 2879's streets (art/build_city.py).
   const city = file('city.glb').then(async (d) => loadKit((await loader.parseAsync(d, '')).scene));
   await Promise.all(PROTOS.map(async (n) => {
@@ -128,6 +133,9 @@ export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer
       }
     });
     protos.set(n, g.scene);
+  }));
+  await Promise.all(Object.entries(DRESSED).map(async ([name, [body, clothes]]) => {
+    reclothe(name as ProtoName, body, (await loader.parseAsync(await file(`${clothes}.glb`), '')).scene);
   }));
   await props;
   await city;
@@ -218,7 +226,7 @@ const VARY = [0xffffff, 0xeef2e4, 0xf6f0dc, 0xe2eae0, 0xfff6e8];
 const BASE: Record<string, number> = {
   coat: 0x4a5e7c, pants: 0x363f52, boot: 0x24262d, pack: 0x2a3242, glow: 0x5ff3ff,
   eye: 0xffffff, deer: 0xffffff, deyes: 0xffffff, antler: 0xffffff, wolf: 0xffffff, cat: 0xffffff, fang: 0xffffff, peye: 0xffffff,
-  mammoth: 0xffffff, tusk: 0xffffff, skin: 0xb07a52, hair: 0x2a1e16, fur: 0x6e4a2e, cloak: 0x8a6a48,
+  mammoth: 0xffffff, ox: 0xffffff, goat: 0xffffff, dog: 0xffffff, horn: 0xffffff, tusk: 0xffffff, skin: 0xb07a52, hair: 0x2a1e16, fur: 0x6e4a2e, cloak: 0x8a6a48,
 };
 const charMats = new Map<string, THREE.Material>();
 /** Shared smooth-shaded materials; vertex colours carry the baked AO and paint, `color` tints. */
@@ -334,7 +342,7 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
   }
   let mine: LodRig | undefined;
   if (pairs.length) {
-    const person = name.startsWith('traveler') || name === 'tribe_m' || name === 'tribe_f';
+    const person = name.startsWith('traveler') || name.startsWith('tribe_');
     // Lit trim and screens are not a surface like the rest, and stay meshes of their own.
     const parts = person ? Object.values(meshes).filter((m) => BODY_PARTS.includes(m.userData.matName)) : [];
     const rig: LodRig = { root, pairs, far: false, parts, model: name, stale: true, d: 0, body: person ? new Body(sharedMats) : undefined };
@@ -378,6 +386,39 @@ function instance(name: ProtoName, tints: Record<string, number>, map: Record<st
   return { root, body, meshes, proxies, mount, lod: mine };
 }
 
+/** The hides off and woven clothes on: `body`'s model with the parts in `clothes` hung on its own bones. */
+function reclothe(name: ProtoName, body: ProtoName, clothes: THREE.Object3D): void {
+  const model = cloneSkinned(protos.get(body)!);
+  const off: THREE.Object3D[] = [];
+  let like: THREE.SkinnedMesh | undefined;
+  model.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isMesh) return;
+    if (['wrap', 'belt', 'footwraps', 'cloak'].includes(m.name.replace(/_lo$/, ''))) off.push(m);
+    else if (m.isSkinnedMesh && m.name === 'body') like = m;
+  });
+  if (!like) throw new Error(`${body}: no body to dress`);
+  for (const o of off) o.removeFromParent();
+  const at = new Map(like.skeleton.bones.map((b, i) => [b.name, i]));
+  const parts: THREE.SkinnedMesh[] = [];
+  clothes.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) parts.push(o as THREE.SkinnedMesh); });
+  for (const p of parts) {
+    // The same bones, but each file counts them in its own order.
+    const from = p.geometry.attributes.skinIndex, to = new Uint16Array(from.count * 4), order = p.skeleton.bones.map((b) => at.get(b.name) ?? 0);
+    for (let i = 0; i < to.length; i++) to[i] = order[from.getComponent(i >> 2, i & 3)];
+    p.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(to, 4));
+    p.geometry.userData.shared = true;
+    const m = new THREE.SkinnedMesh(p.geometry, p.material);
+    m.name = p.name;
+    m.userData.matName = (p.material as THREE.Material).name;
+    m.bind(like.skeleton, like.bindMatrix);
+    like.parent!.add(m);
+  }
+  const map = skinMaps.get(body);
+  if (map) skinMaps.set(name, map);
+  protos.set(name, model);
+}
+
 /** SkeletonUtils.clone, inlined so loading stays a single dynamic import. */
 function cloneSkinned(source: THREE.Object3D): THREE.Object3D {
   const srcLookup = new Map<THREE.Object3D, THREE.Object3D>();
@@ -410,7 +451,8 @@ export function makeHuman(o: {
   coat?: number; pants?: number; glow?: number; pack?: boolean; helmet?: number;
 }): HumanRig {
   const seed = ++humanSeed * 1.37;
-  const name: ProtoName = o.traveler ? (o.hides ? 'traveler_hide' : 'traveler') : o.female ? 'tribe_f' : 'tribe_m';
+  const woven = here.id === 'aegean' && (!o.traveler || !!o.hides);
+  const name: ProtoName = o.traveler ? (o.hides ? (woven ? 'traveler_hide5' : 'traveler_hide') : 'traveler') : `${o.female ? 'tribe_f' : 'tribe_m'}${woven ? '5' : ''}`;
   // The rig's L and R are the character's own left and right. The models' bone suffixes are not: characters face +Z, so
   // their right side is -X, which art/build_models.py calls `.L`. Arms and legs swap together, so every gait still
   // swings each arm against the leg on its own side.
@@ -422,6 +464,7 @@ export function makeHuman(o: {
     cornerL: 'corner.R', cornerR: 'corner.L', fingersL: 'fingers.R', fingersR: 'fingers.L', tipsL: 'tips.R', tipsR: 'tips.L',
   };
   const tints: Record<string, number> = { skin: o.skin, hair: o.hair, fur: o.fur || 0x6e4a2e };
+  if (woven) { tints.coat = HIDES.includes(o.fur) ? 0xd6c8a4 : o.fur; tints.boot = 0x7a5232; tints.pants = MANTLES[(o.fur + o.skin * 3 + (o.beard ? 1 : 0)) % MANTLES.length]; }
   if (o.coat !== undefined) tints.coat = o.coat;
   if (o.pants !== undefined) tints.pants = o.pants;
   if (o.glow !== undefined) tints.glow = o.glow;
@@ -434,7 +477,8 @@ export function makeHuman(o: {
     h.add(shell);
   }
   if (inst.meshes.beard) showPart(inst.meshes.beard, !!o.beard);
-  if (inst.meshes.cloak) showPart(inst.meshes.cloak, false);
+  const cloak = inst.meshes.cloak ?? inst.meshes.mantle;
+  if (cloak) showPart(cloak, false);
   const P = inst.proxies;
   // Held items sit on a grip inside the hand mount, so actions can turn a spear's point forward or a digging stick down.
   const hand = new THREE.Group();
@@ -450,7 +494,7 @@ export function makeHuman(o: {
   return {
     face, mien: newFace(seed),
     root: inst.root, body: inst.body, legL: P.legL, legR: P.legR, kneeL: P.kneeL, kneeR: P.kneeR, armL: P.armL, armR: P.armR,
-    elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak: inst.meshes.cloak, hair: inst.meshes.hair, shield, helm,
+    elbowL: P.elbowL, elbowR: P.elbowR, footL: P.footL, footR: P.footR, hand, chest: P.chest, head: P.head, seed, cloak, hair: inst.meshes.hair, shield, helm,
   };
 }
 
@@ -470,7 +514,7 @@ export function makeLightFigure(mat: THREE.Material): HumanRig {
     m.material = mat;
     m.castShadow = m.receiveShadow = false;
     m.layers.set(0);
-    m.visible = !lo && !['hair', 'beard', 'cloak'].includes(part);
+    m.visible = !lo && !['hair', 'beard', 'cloak', 'mantle'].includes(part);
   });
   return r;
 }
@@ -478,10 +522,15 @@ export function makeLightFigure(mat: THREE.Material): HumanRig {
 /** The bones of a face and hands: left alone on people too far off for them to show. */
 const FINE = ['jaw', 'nose', 'lidL', 'lidR', 'eyeL', 'eyeR', 'browL', 'browR', 'cornerL', 'cornerR', 'fingersL', 'fingersR', 'tipsL', 'tipsR'];
 
-/** Wrap a tribe member in a scraped-hide cloak (the hide-worker's lesson). */
+/** Colours a hide wrap comes in: nobody dyes wool these. */
+const HIDES = [0, 0x6e4a2e, 0x7a5a3c];
+/** Undyed, saffron, madder, sea blue, walnut: what the mantles are. */
+const MANTLES = [0xcdbf9e, 0xb98a3e, 0x8e4a38, 0x52697c, 0x7a6750];
+
+/** Wrap a tribe member in a scraped-hide cloak (the hide-worker's lesson), or the mantle of the time over their tunic. */
 export function addCloak(r: HumanRig, color = 0x8a6a48): void {
   if (!r.cloak) return;
-  r.cloak.material = charMat('cloak', color);
+  if (r.cloak.name !== 'mantle') r.cloak.material = charMat('cloak', color);
   showPart(r.cloak, true);
 }
 
@@ -493,7 +542,7 @@ export function addCloak(r: HumanRig, color = 0x8a6a48): void {
  */
 export type Act =
   | 'strike' | 'flint' | 'dig' | 'sow' | 'reap' | 'gather' | 'knap' | 'carve' | 'scrape' | 'grind' | 'cook'
-  | 'write' | 'pump' | 'hammer' | 'build' | 'mold' | 'toss' | 'pull' | 'orate' | 'eat' | 'drill';
+  | 'write' | 'pump' | 'hammer' | 'build' | 'mold' | 'toss' | 'pull' | 'orate' | 'eat' | 'drill' | 'count' | 'heart';
 
 /**
  * `crouch` (0..1) folds the legs and leans in for stalking; `air` (0..1) tucks the legs mid-jump;
@@ -514,6 +563,12 @@ export interface Pose {
   squat?: number;
   /** 0..1: behind a raised shield, weapon drawn back. */
   guard?: number;
+  /** 0..1: the arm back to throw, weight on the back foot; `cock` 0..1 is how far back it has gone. */
+  aim?: number; cock?: number;
+  /** 0..1: a spear held in both hands, the point toward whoever is in front. */
+  ready?: number;
+  /** 1 falling to 0: a blow just knocked aside, the weapon flung across with it. */
+  parry?: number;
   /** A one-shot 0..1: a spear thrust past the rim of the shield. */
   jabP?: number;
   /** 0..1: how much of the body is behind a swing or thrust: a deeper wind-up and a longer follow-through. */
@@ -524,6 +579,8 @@ export interface Pose {
   talk?: number;
   /** 0..1: both hands held out low and open, to show there is nothing in them. */
   open?: number;
+  /** 0..1: between the shafts of a cart, a hand on each, leaning into it. */
+  haul?: number;
   /** What they feel, when nothing they are doing says it already. */
   mood?: Mood;
   /** What they are looking at, in the world. */
@@ -536,6 +593,8 @@ interface Tg {
   legL: number; legR: number; kneeL: number; kneeR: number;
   armL: number; armR: number; elbowL: number; elbowR: number; armLz: number; armRz: number;
   chest: number; chestY: number; headX: number; grip: number; drop: number;
+  /** The left upper arm rolled in its socket, and a held shaft turned across the body: what brings both hands onto a spear. */
+  armLy: number; gripZ: number;
   /** Ankles (relative to the shin) and the whole body's lean from the feet. */
   footL: number; footR: number; lean: number;
 }
@@ -879,6 +938,18 @@ function actPart(act: Act, w: number, seed: number): Part {
         armL: -0.9 + 0.25 * g, armLz: 0.45 - 0.15 * osc(0.3), elbowL: -0.5 - 0.2 * g, chestY: 0.1 * osc(0.2),
       };
     }
+    case 'count': {
+      // One finger after another with the other hand; then a look up, and again from the first.
+      const t = w % 4.6, up = sm((t - 3.2) / 0.3) * (1 - sm((t - 4.3) / 0.3)), tap = chop(w * 1.6, 0.5, 0.15);
+      return {
+        chest: 0.06, headX: lerp(0.42, -0.08, up), armL: -0.75, elbowL: -1.6, armLz: -0.32,
+        armR: -0.8, elbowR: lerp(-1.5, -1.78, tap * (1 - up)), armRz: 0.42 + 0.05 * Math.min(4, Math.floor(t * 1.6)) * (1 - up),
+      };
+    }
+    case 'heart': {
+      const nod = 0.5 + 0.5 * osc(0.4);
+      return { chest: 0.1 + 0.1 * nod, headX: 0.1 + 0.18 * nod, armR: -0.62, elbowR: -2.1, armRz: 0.62, armL: 0.02, elbowL: -0.2 };
+    }
     case 'eat': {
       const t = (w + seed * 7) % 3.5;
       const up = t < 0.4 ? sm(t / 0.4) : t < 1.8 ? 1 : 1 - sm((t - 1.8) / 0.4);
@@ -913,7 +984,45 @@ function throwPart(p: number): Part {
   };
 }
 
-/** Two-handed thrust with the spear point forward, lunging off the front foot. */
+/** The arm back and the spear level beside the ear: where throwPart starts from. */
+function aimPart(cock: number): Part {
+  const chest = -0.05 - 0.12 * cock, armR = -2.3 - 0.25 * cock, elbowR = -1.45 + 0.25 * cock;
+  return {
+    chest, armR, elbowR, grip: aimGrip(1.45, chest, armR, elbowR), chestY: -0.25 - 0.25 * cock, gripZ: -0.25 - 0.25 * cock, headX: 0.03,
+    armL: -1.15 - 0.2 * cock, elbowL: -0.5 + 0.2 * cock, armLz: 0.1, armRz: -0.05,
+    legL: -0.35 - 0.12 * cock, kneeL: 0.2, legR: 0.2 + 0.1 * cock, kneeR: 0.15 + 0.1 * cock, drop: 0.03 + 0.02 * cock,
+  };
+}
+
+// The arms in these two were fitted by measurement (front palm within 8 cm of the shaft, the point level and dead ahead):
+// change one of a row's numbers and the hand comes off the spear.
+/** Facing them with a spear: the back hand at the hip, the front one along the shaft, the point at chest height. */
+function readyPart(): Part {
+  const chest = 0.16, armR = 0.55, elbowR = -1.65;
+  return {
+    chest, armR, elbowR, grip: aimGrip(1.99, chest, armR, elbowR), gripZ: -0.81, chestY: -0.55, headX: -0.06, armRz: 0.46,
+    armL: -0.73, elbowL: -0.3, armLz: -0.46, armLy: 0.19,
+    legL: -0.36, kneeL: 0.44, legR: 0.28, kneeR: 0.32, drop: 0.06,
+  };
+}
+
+/** A thrust with both hands: drawn back past the hip at 0.25, all the way out by 0.45, and hauled back. */
+function spearPart(p: number, heavy = 0): Part {
+  const h = heavy, k = (ready: number, back: number, out: number, backH = back, outH = out) => {
+    const b = lerp(back, backH, h), o = lerp(out, outH, h);
+    return path([[0, ready], [0.25, b], [0.45, o], [0.62, o], [1, ready]], p);
+  };
+  const chest = k(0.16, 0, 0.42, -0.1, 0.6), armR = k(0.55, 0.8, -0.75, 1, -0.95), elbowR = k(-1.65, -1.75, -0.6, -1.8, -0.5);
+  return {
+    chest, armR, elbowR, grip: aimGrip(k(1.99, 1.96, 1.83, 1.78, 1.78), chest, armR, elbowR), gripZ: k(-0.81, -0.91, -0.06, -0.93, -0.03),
+    chestY: k(-0.55, -0.7, -0.45, -0.9, -0.45), armRz: k(0.46, 0.3, 0.85, 0.01, 0.85), headX: -0.06,
+    armL: k(-0.73, -0.6, -1.27, -0.54, -1.42), elbowL: -0.3, armLz: k(-0.46, -0.45, -0.06, -0.51, -0.05), armLy: k(0.19, -0.11, 0.18, -0.47, 0.25),
+    legL: k(-0.36, -0.25, -0.78, -0.22, -0.98), kneeL: k(0.44, 0.25, 0.78, 0.2, 0.98),
+    legR: k(0.28, 0.2, 0.48, 0.34, 0.62), kneeR: k(0.32, 0.3, 0.25, 0.42, 0.2), drop: k(0.06, 0.05, 0.12, 0.07, 0.19),
+  };
+}
+
+/** A thrust with something short (or nothing), lunging off the front foot. */
 function stabPart(p: number, heavy = 0): Part {
   const h = heavy;
   const chest = path([[0, 0.1], [0.25, -0.12 * h], [0.45, 0.4 + 0.2 * h], [0.7, 0.35 + 0.2 * h], [1, 0.1]], p);
@@ -1005,7 +1114,7 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
     armL: -sw * 0.75, armR: sw * 0.75,
     elbowL: -0.15 - a * 0.35 - Math.max(0, sw) * 0.3, elbowR: -0.15 - a * 0.35 - Math.max(0, -sw) * 0.3,
     armLz: 0, armRz: 0,
-    chest: a * 0.08, chestY: -0.1 * sw, headX: 0, grip: 0, footL: 0, footR: 0, lean: 0,
+    chest: a * 0.08, chestY: -0.1 * sw, headX: 0, grip: 0, armLy: 0, gripZ: 0, footL: 0, footR: 0, lean: 0,
     // Hips dip at double support, when the legs are spread, and rise as they pass (keeps the feet on the ground).
     drop: (1 - Math.abs(c)) * 0.1 * a * (1 - cr * 0.5),
   };
@@ -1028,7 +1137,7 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
       footL: ftL - thL - knL, footR: ftR - thR - knR,
       armL: arm(fwdL), armR: arm(fwdR), elbowL: -1.57 - 0.15 * fwdL, elbowR: -1.57 - 0.15 * fwdR,
       armLz: 0.08, armRz: -0.08,
-      chest, chestY: -0.1 * fwdL, headX: -pitch * 0.45, grip: 0, lean: RUN_LEAN,
+      chest, chestY: -0.1 * fwdL, headX: -pitch * 0.45, grip: 0, armLy: 0, gripZ: 0, lean: RUN_LEAN,
       // The lean pivots at the ground, which lowers the hips: lift them back to the fitted height.
       drop: 0.93 * Math.cos(RUN_LEAN) - runHip(uu) - RUN_SMOOTH_LIFT,
     };
@@ -1089,8 +1198,16 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   }
   if (open > 0.001) blend(tg, { armL: -0.95, armR: -0.95, elbowL: -0.35, elbowR: -0.35, armLz: 0.28, armRz: -0.28, headX: -0.25 }, open, 0);
 
+  const haul = pose.haul ?? 0;
+  if (haul > 0.001) blend(tg, { armL: -0.2, armR: -0.2, elbowL: -0.22, elbowR: -0.22, armLz: 0.13, armRz: -0.13, chest: 0.3 + 0.05 * a, headX: -0.22 }, haul, 0);
+
   const guard = pose.guard ?? 0;
+  const ready = pose.ready ?? 0, aim = pose.aim ?? 0;
+  if (ready > 0.001) blend(tg, readyPart(), ready, ready * (1 - a));
+  if (aim > 0.001) blend(tg, aimPart(pose.cock ?? 0), aim, aim * (1 - a));
   if (guard > 0.001) blend(tg, guardPart(!!r.hand.userData.blade), guard, guard * (1 - a));
+  const parry = pose.parry ?? 0;
+  if (parry > 0.001) { tg.chestY += 0.6 * parry; tg.gripZ += 0.8 * parry; tg.armR -= 0.7 * parry; tg.armL -= 0.5 * parry; tg.armRz += 0.3 * parry; tg.chest -= 0.15 * parry; tg.legR += 0.2 * parry; }
 
   // ---- one-shots, over everything
   // Broken off half way (struck, or springing aside): ease out of it.
@@ -1099,7 +1216,7 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   s.shot = shotP ?? 0;
   const still = (1 - a) * (1 - air);
   if (pose.throwP !== undefined) blend(tg, throwPart(pose.throwP), sm(pose.throwP / 0.16), still * sm(pose.throwP / 0.16));
-  if (pose.stabP !== undefined) blend(tg, stabPart(pose.stabP, pose.heavy), sm(pose.stabP / 0.16), still * sm(pose.stabP / 0.16));
+  if (pose.stabP !== undefined) blend(tg, r.hand.userData.long ? spearPart(pose.stabP, pose.heavy) : stabPart(pose.stabP, pose.heavy), sm(pose.stabP / 0.16), still * sm(pose.stabP / 0.16));
   // A swing eases in from wherever the arms were, and out again when it is knocked aside half way.
   if (pose.swingP !== undefined) { s.swingP = pose.swingP; s.swingW = sm(pose.swingP / 0.14); } else s.swingW *= Math.exp(-dt * 14);
   if (s.swingW > 0.01) {
@@ -1136,12 +1253,17 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   r.body.rotation.x += (tg.lean - r.body.rotation.x) * k;
   r.armL.rotation.z += (tg.armLz - r.armL.rotation.z) * k;
   r.armR.rotation.z += (tg.armRz - r.armR.rotation.z) * k;
+  r.armL.rotation.y += (tg.armLy - r.armL.rotation.y) * k;
+  r.hand.rotation.z += (tg.gripZ - r.hand.rotation.z) * k;
   r.chest.rotation.y += (tg.chestY - r.chest.rotation.y) * k;
   if (pose.dodge !== undefined) {
     const side = (o: THREE.Object3D, v: number) => { o.rotation.z += (v * dodge - o.rotation.z) * k; };
     side(r.body, -0.42 * dX); side(r.legL, 0.22 + 0.25 * dX); side(r.legR, -0.22 + 0.25 * dX);
   }
-  r.hand.rotation.x += wrapPi(tg.grip - r.hand.rotation.x) * k;
+  // A long shaft shows it when the wrist runs ahead of a shoulder still catching up: level it by where the arm is, not where it is going.
+  const shaft = r.hand.userData.long ? Math.max(ready, aim, pose.stabP !== undefined ? sm(pose.stabP / 0.16) : 0) : 0;
+  const lag = shaft * (tg.chest + tg.armR + tg.elbowR - r.chest.rotation.x - r.armR.rotation.x - r.elbowR.rotation.x);
+  r.hand.rotation.x += wrapPi(tg.grip + lag - r.hand.rotation.x) * lerp(k, 1, shaft * 0.6);
   s.y += (-tg.drop - s.y) * k;
   r.body.position.y = s.y;
   // The lean pivots at the feet; slide back by as much as it carries the hips forward, so they stay over the root.
@@ -1186,7 +1308,7 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   const busy = s.actW * (s.act === 'orate' ? 0 : 0.6);
   const free = 1 - Math.max(open, talk * 0.85);
   f.gripR = holds ? 0.92 : Math.max(fight, busy) * free;
-  f.gripL = r.shield.children.length ? 1 : Math.max(fight, busy) * free;
+  f.gripL = r.shield.children.length ? 1 : Math.max(shaft && !aim ? 0.92 * shaft : 0, Math.max(fight, busy) * free);
   animateFace(r.face, f, dt, talk, tired);
 }
 
@@ -1273,6 +1395,138 @@ export function animateMammoth(r: MammothRig, t: number, moving: boolean): void 
   r.body.position.y = moving ? Math.abs(Math.cos(t)) * 0.06 : 0;
   r.body.rotation.z = moving ? Math.sin(t) * 0.025 : 0;
   r.trunk.forEach((j, i) => (j.rotation.z = Math.sin(t * 0.5 - i * 0.6) * (0.08 + i * 0.05)));
+}
+
+/* ---------------------------------------------------------------- the animals people keep (art/build_beasts.py) */
+
+export type BeastKind = 'ox' | 'goat' | 'dog';
+export interface BeastRig {
+  root: THREE.Group; body: THREE.Group;
+  /** Front left, front right, back left, back right; and the joint halfway down each. */
+  legs: THREE.Group[]; lows: THREE.Group[];
+  neck: THREE.Group; head: THREE.Group; tail: THREE.Group;
+  kind: BeastKind;
+}
+interface BeastShape {
+  tints: number[]; size: number;
+  /** Height of the hip, how far a leg swings at a walk, and the part of each step the foot is on the ground. */
+  leg: number; swing: number; duty: number;
+  /** As modelled (art/build_beasts.py `bones`): height of hip, knee and hock, and how far back the hind leg is set. */
+  H: number; knee: number; hock: number; back: number;
+  /** How far the body sinks into a walk (part of the hip height), so that a leg reaches the ground at both ends of its step without locking straight. */
+  sink: number;
+}
+const BEAST: Record<BeastKind, BeastShape> = {
+  ox: { tints: [0xffffff, 0xd8c4b4, 0x9c8a80], size: 1, leg: 0.92, swing: 0.33, duty: 0.6, H: 0.92, knee: 0.46, hock: 0.5, back: 0.12, sink: 0.05 },
+  goat: { tints: [0xffffff, 0xf0e6dc, 0x8c7c74, 0xc8a890], size: 1.08, leg: 0.5, swing: 0.38, duty: 0.58, H: 0.46, knee: 0.24, hock: 0.25, back: 0.14, sink: 0.08 },
+  dog: { tints: [0xffffff, 0xc8a480, 0xa09488], size: 1.18, leg: 0.45, swing: 0.46, duty: 0.52, H: 0.38, knee: 0.2, hock: 0.15, back: 0.2, sink: 0.08 },
+};
+/** The part of each step a foot is down at a trot. */
+const TROT = 0.4;
+const mix1 = (a: number, b: number, k: number) => a + (b - a) * k;
+/** 0..1, walk to trot, for an animal going at `sp` metres a second: the small ones have to break into it sooner. */
+export function beastTrot(r: BeastRig, sp: number): number {
+  const b = BEAST[r.kind], fast = sp / Math.sqrt(9.8 * b.leg * (r.root.scale.x / b.size));
+  return Math.max(0, Math.min(1, (fast - 0.7) / 0.35));
+}
+/** The speed at which it breaks into a run: a kid sooner than a grown goat, or its short legs would whirl. */
+export const beastRunAt = (r: BeastRig): number => 2.9 * Math.sqrt(Math.min(1, r.root.scale.x / BEAST[r.kind].size + 0.06));
+const _leg = { hip: 0, low: 0 };
+/** Hip and knee (or hock) angles that put a foot `z` ahead of where it stands at rest and `y` above it. */
+function putFoot(b: BeastShape, front: boolean, z: number, y: number): typeof _leg {
+  const uz = front ? -0.02 * b.H : -1.3 * b.back * b.H, uy = (front ? b.knee : b.hock) - b.H, fz = front ? 0 : -0.6 * b.back * b.H, fy = 0.02 - b.H;
+  const p = Math.hypot(uz, uy), q = Math.hypot(fz - uz, fy - uy), rest = Math.atan2(-uz, -uy);
+  // Short of quite straight, and slower the nearer it gets: a leg that locks snaps when it bends again.
+  const dz = fz + z, dy = fy + y, full = p + q, soft = full * 0.975, far = Math.hypot(dz, dy);
+  const d = Math.max(Math.abs(p - q) + 1e-3, far < soft ? far : soft + (full - soft) * (1 - Math.exp((soft - far) / (full - soft)))), to = Math.atan2(-dz, -dy);
+  // A knee folds forward, a hock back.
+  const at = to + (front ? -1 : 1) * Math.acos(Math.max(-1, Math.min(1, (p * p + d * d - q * q) / (2 * p * d))));
+  _leg.hip = at - rest;
+  _leg.low = Math.atan2(Math.sin(to) * d - Math.sin(at) * p, Math.cos(to) * d - Math.cos(at) * p) - Math.atan2(uz - fz, uy - fy) - _leg.hip;
+  return _leg;
+}
+
+/** An ox, a goat (or its kid: small, no horns or beard) or a village dog, facing +z. */
+export function makeBeast(rng: () => number, kind: BeastKind, kid = false): BeastRig {
+  const b = BEAST[kind], inst = instance(kind, { [kind]: b.tints[Math.floor(rng() * b.tints.length)] }, {
+    fl: 'frontUpper.L', fr: 'frontUpper.R', bl: 'backUpper.L', br: 'backUpper.R',
+    flL: 'frontLower.L', frL: 'frontLower.R', blL: 'backLower.L', brL: 'backLower.R',
+    neck: 'neck', head: 'head', tail: 'tail',
+  });
+  const P = inst.proxies;
+  if (kid) for (const part of ['horns', 'beard']) if (inst.meshes[part]) showPart(inst.meshes[part], false);
+  inst.root.scale.setScalar(b.size * (kid ? 0.55 : 0.94 + rng() * 0.12));
+  return { root: inst.root, body: inst.body, legs: [P.fl, P.fr, P.bl, P.br], lows: [P.flL, P.frL, P.blL, P.brL], neck: P.neck, head: P.head, tail: P.tail, kind };
+}
+
+/** How far the gait turns for each metre walked, so the feet stay where they are put. */
+export function beastStride(r: BeastRig, run: number, trot = 0): number {
+  const b = BEAST[r.kind], half = 2 * b.leg * (r.root.scale.x / b.size) * Math.sin(b.swing);
+  return (Math.PI * 2) / (half * ((1 - run) / mix1(b.duty, TROT, trot) + 5.2 * run));
+}
+
+export interface BeastPose {
+  /** 0..1 each: head down to the grass; lying with its legs folded under it; a dog's stiff stare at something; one bark. */
+  graze?: number; lie?: number; alert?: number; bark?: number;
+  /** A tail going hard: a dog that is pleased to see you. */
+  wag?: number;
+  /** 0..1: the walk quickened to a trot. */
+  trot?: number;
+  /** Head turned to the side, radians. */
+  look?: number;
+}
+
+/**
+ * Walk: one foot after another, as cattle and goats do, each set down and left where it is while the body goes over it.
+ * Run (`run` 0..1): a bounding gait. The feet lift as they swing forward.
+ */
+export function animateBeast(r: BeastRig, t: number, moving: number, run: number, dt: number, p: BeastPose = {}): void {
+  const k = 1 - Math.exp(-dt * 12), slow = 1 - Math.exp(-dt * 4), b = BEAST[r.kind], now = performance.now() / 1000;
+  const lie = p.lie ?? 0, alert = p.alert ?? 0, bark = p.bark ?? 0, graze = p.graze ?? 0;
+  // At a trot the legs go in pairs, corner to corner.
+  const trot = p.trot ?? 0, cross = (Math.PI / 2) * trot;
+  const at = [Math.PI / 2, Math.PI * 1.5, -cross, Math.PI - cross], leap = [0, -0.35, Math.PI * 0.9, Math.PI * 0.9 - 0.35];
+  // A walk is followed exactly, or the feet would lag behind the ground; everything else is eased into.
+  const pace = moving * (1 - run), on = 1 - (1 - k) * (1 - pace), e = on + (slow - on) * Math.min(1, lie * 4);
+  const bob = (Math.abs(Math.sin(t * 2)) * 0.012 - b.sink) * pace * b.H + Math.max(0, Math.sin(t - 0.9)) * 0.2 * run * moving * b.leg;
+  // A bark lifts it only where it stands: on the move the feet are on the ground, and all four legs would jump with the body.
+  r.body.position.y += (bob - lie * b.leg * 0.52 / b.size + bark * 0.03 * (1 - pace) - r.body.position.y) * e;
+  const span = b.H * Math.sin(b.swing), down = Math.PI * mix1(b.duty, TROT, trot);
+  r.legs.forEach((l, i) => {
+    const front = i < 2, g = t + leap[i], a = Math.atan2(Math.sin(t + at[i]), Math.cos(t + at[i]));
+    // On the ground it goes back as fast as the animal goes on; then up, forward and down again.
+    const u = ((a < 0 ? a + TAU : a) - down) / (TAU - 2 * down), up = Math.abs(a) > down;
+    const s = putFoot(b, front, up ? -span * Math.cos(Math.PI * u) : (-span * a) / down, (up ? Math.sin(Math.PI * u) ** 2 * 0.12 * b.H : 0) - r.body.position.y);
+    const lift = Math.max(0, -Math.cos(g)) * 1.25 * run * moving, side = i % 2 ? 0.12 : 0;
+    const hip = s.hip * pace + Math.sin(g) * 0.9 * run * moving + (front ? -0.1 : 0.12) * alert * (1 - pace);
+    // Lying: forelegs folded back under the chest, hind feet brought forward beside the belly.
+    l.rotation.x += (hip * (1 - lie) + (front ? -1.25 - side : 0.95 + side) * lie - l.rotation.x) * e;
+    r.lows[i].rotation.x += ((s.low * pace + (front ? lift : -lift * 0.7)) * (1 - lie) + (front ? 2.5 : -2.25) * lie - r.lows[i].rotation.x) * e;
+  });
+  r.body.rotation.x += (Math.sin(t + 0.6) * 0.09 * run * moving - bark * 0.07 - r.body.rotation.x) * k;
+  r.body.rotation.z += (Math.sin(t) * 0.018 * (1 - run) * moving - r.body.rotation.z) * k;
+  // Down to the grass: most of it from the neck, the rest from the poll. A nod with every stride at a walk.
+  const reach = r.kind === 'ox' ? 0.95 : r.kind === 'goat' ? 1.35 : 1.1, chew = Math.sin(now * 2.6 + r.root.id) * 0.06;
+  const nod = Math.sin(t * 2) * 0.05 * (1 - run) * moving;
+  const neck = graze * reach + chew * graze + nod + 0.2 * run * moving + (r.kind === 'dog' ? lie * 0.25 : 0) - alert * 0.12 - bark * 0.28 + (moving || graze || alert ? 0 : Math.sin(now * 0.5 + r.root.id) * 0.06);
+  r.neck.rotation.x += (neck - r.neck.rotation.x) * (bark ? k : slow);
+  r.head.rotation.x += (graze * 0.25 - bark * 0.35 + (moving || graze ? 0 : chew * 0.5) - r.head.rotation.x) * k;
+  const look = p.look ?? (moving || graze > 0.5 || alert ? 0 : Math.sin(now * 0.29 + r.root.id * 1.7) * 0.45);
+  r.neck.rotation.y += (look * 0.6 - r.neck.rotation.y) * slow;
+  r.head.rotation.y += (look * 0.4 - r.head.rotation.y) * slow;
+  // Tails: an ox's swings at flies, a goat's flicks, a dog's says what it thinks.
+  const wag = p.wag ?? 0, flick = Math.max(0, Math.sin(now * 0.7 + r.root.id)) ** 6;
+  const tail = r.kind === 'ox' ? Math.sin(now * 1.7 + r.root.id) * (0.12 + 0.5 * flick) : r.kind === 'goat' ? Math.sin(now * 22) * 0.45 * flick : Math.sin(now * (wag ? 15 : 3) + r.root.id) * (0.08 + 0.45 * wag) * (1 - alert);
+  r.tail.rotation.z += (tail - r.tail.rotation.z) * (1 - Math.exp(-dt * 25));
+}
+
+/** The cart that moves: a bed whose wheels turn, a yoke for a pair (they stand at x = ±0.5, z = 3), and sacks to show or hide. */
+export function makeWagon(): { root: THREE.Group; wheels: THREE.Mesh[]; yoke: THREE.Mesh; load: THREE.Mesh } {
+  const root = new THREE.Group(), yoke = prop('yoke'), load = prop('wagonload');
+  root.rotation.order = 'YXZ';
+  const wheels = [-1, 1].map((s) => { const w = prop('wagonwheel'); w.position.set(s * 0.7, 0.48, 0); return w; });
+  root.add(prop('wagon'), yoke, load, ...wheels);
+  return { root, wheels, yoke, load };
 }
 
 /* ---------------------------------------------------------------- predators */
@@ -1367,7 +1621,7 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
   const bob = Math.max(0, Math.sin(t - 0.9)) * 0.12 * g + (moving ? Math.abs(Math.cos(t)) * 0.025 * w : 0);
   // The body turns about the ground between its paws, so on its side it has to come UP by half its own thickness (and
   // across, to lie where it stood). Lowering it instead buried it.
-  const y = bob - cr * H * 0.38 + lunge * 0.12 + dead * (r.kind === 'wolf' ? 0.13 : 0.2);
+  const y = bob - cr * H * 0.38 + lunge * 0.12 + dead * (r.kind === 'wolf' ? 0.24 : 0.2);
   r.body.position.y += (y - r.body.position.y) * k;
   r.body.position.x += (dead * H * 0.75 - r.body.position.x) * k;
   const pitch = Math.sin(t + 0.6) * 0.1 * g - lunge * 0.28;
@@ -1391,7 +1645,7 @@ export function animatePredator(r: PredatorRig, t: number, moving: boolean, gall
 /* ---------------------------------------------------------------- items */
 
 export type ItemKind = 'stick' | 'spear' | 'meat' | 'cooked' | 'digstick' | 'sheaf' | 'bread' | 'pot' | 'stylus' | 'tablet' | 'copper' | 'ore'
-  | 'sword' | 'bronzesword' | 'ironspear' | 'bogiron' | 'iron' | 'torch' | 'club' | 'copperaxe';
+  | 'sword' | 'bronzesword' | 'ironspear' | 'bogiron' | 'iron' | 'torch' | 'club' | 'copperaxe' | 'rock';
 
 type ItemPart = [geo: THREE.BufferGeometry, color: number, pos?: [number, number, number], rot?: [number, number, number], scale?: [number, number, number]];
 
@@ -1478,6 +1732,10 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
     g.add(prop(kind === 'sword' ? 'sword_iron' : 'sword_bronze'));
   } else if (kind === 'club' || kind === 'copperaxe') {
     g.add(prop(kind === 'club' ? 'club' : 'axe_copper'));
+  } else if (kind === 'rock') {
+    const c = prop('flake0', 0x4a5058);
+    c.scale.setScalar(0.42);
+    g.add(c);
   } else if (kind === 'ironspear') {
     g.add(prop('spear_iron'));
   } else if (kind === 'torch') {
@@ -1504,15 +1762,19 @@ export function makeItem(kind: ItemKind): THREE.Object3D {
 
 export function setHeld(r: HumanRig, kind: ItemKind | null): void {
   r.hand.clear();
+  r.hand.userData.long = kind === 'spear' || kind === 'ironspear';
   r.hand.userData.blade = kind === 'sword' || kind === 'bronzesword';
-  if (kind) r.hand.add(makeItem(kind));
+  // The spear of the time is half as long again as a person. Yours stays one you can throw.
+  if (kind === 'ironspear' && here.id === 'aegean' && !r.root.userData.you) r.hand.add(prop('spear_long'));
+  else if (kind) r.hand.add(makeItem(kind));
 }
 
 /** Give them a round shield on the left arm and a helmet (or take them away). */
-export function setArmour(r: HumanRig, kind: 'raider' | 'city' | null, helmet = true): void {
+export function setArmour(r: HumanRig, kind: 'raider' | 'city' | 'hoplite' | 'laconian' | null, helmet = true): void {
   r.shield.clear();
   r.helm.clear();
-  if (r.hair) showPart(r.hair, !(kind === 'city' && helmet)); // a close cap: the hair is tucked up inside
+  if (kind === 'city' && here.id === 'aegean') kind = 'hoplite';
+  if (r.hair) showPart(r.hair, !(kind && kind !== 'raider' && helmet)); // a close cap: the hair is tucked up inside
   if (!kind) return;
   r.shield.rotation.y = 1.25;
   r.shield.add(prop(`shield_${kind}`));
@@ -2129,6 +2391,11 @@ export const makeTrophy = (): THREE.Mesh => prop('trophy');
 export const makeStele = (): THREE.Mesh => prop('stele');
 export const makePier = (): THREE.Mesh => prop('pier');
 export const makeTrader = (): THREE.Mesh => prop('trader');
+/* ---------------------------------------------------------------- Epoch V (art/build_epoch5.py, which says where each has its origin) */
+export type Place5 = 'acropolis' | 'temple' | 'stoa' | 'fountain' | 'cistern' | 'cistern_lid' | 'sickbed' | 'ward_roof' | 'bema' | 'pyre' | 'gate_tower' | 'quay'
+  | 'shack0' | 'shack1' | 'tent0' | 'tent1' | 'farm_burnt' | 'jar_black' | 'jar_red' | 'handcart' | 'handcart_wheel' | 'shutter' | 'doorleaf' | 'voyager' | 'gangway'
+  | 'aqueduct' | 'aqueduct_end' | 'library' | 'warehouse' | 'road_slab' | 'milestone';
+export const make5 = (name: Place5): THREE.Mesh => prop(name);
 /** The city across the bay, ~38 m wide, with 8 m of foundations below y 0. */
 export const makeRival = (): THREE.Mesh => prop('rival');
 

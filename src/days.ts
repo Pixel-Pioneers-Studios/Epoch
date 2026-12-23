@@ -1,3 +1,4 @@
+import { settings } from './settings';
 import * as THREE from 'three';
 import type { Game, Npc, Predator, DialogueOption } from './game';
 import * as M from './models';
@@ -146,9 +147,11 @@ export class Days {
     this.t += dt;
     const you = n.pos.distanceTo(g.ppos);
     if (this.hunt === 'out') {
-      if (g.arrival) { this.t = 0; return; }
+      // Nor while you read what is in your pack: it would all be over, unheard, by the time you looked up.
+      if (g.arrival || g.talking()) { this.t = 0; return; }
       // Coming over the ridge is the moment; hang about at the top and you hear it instead.
-      if (!(you < 20 || (you < 52 && this.sees(n.pos)) || this.t > 14)) return;
+      // The pack is the first thing you are told to open, so there is time to get to it before that.
+      if (!(you < 20 || (you < 52 && this.sees(n.pos)) || this.t > (g.done.has('packed') ? 14 : 26))) return;
       this.hunt = 'attack';
       this.t = this.beat = this.bites = 0;
       this.onYou = false;
@@ -159,7 +162,7 @@ export class Days {
       n.phase = 1;
       this.cry(n);
       g.sound.play('growl', { at: p.pos, vol: 1, carry: 18 });
-      g.ui.toast(`<b>A scream, down the slope.</b> A black wolf has someone cornered. <b>Click</b> strike, <b>hold</b> heavy blow, <b>Space</b> spring aside.`, 'now');
+      g.ui.toast(`<b>A scream, down the slope.</b> A black wolf has someone cornered.${settings.tutorial ? '' : ' <b>Click</b> strike, <b>hold</b> heavy blow, <b>Space</b> spring aside.'}`, 'now');
       return;
     }
     if (this.hunt === 'attack') {
@@ -709,7 +712,7 @@ export class Days {
   update(dt: number): void {
     const g = this.g;
     if (g.mode !== 'play') return;
-    if (g.epoch <= 3) this.updateWeather(dt); else this.wet = this.mist = this.flash = 0;
+    if (g.epoch !== 4) this.updateWeather(dt); else this.wet = this.mist = this.flash = 0; // Epoch IV: the drought
     if (g.leaving) return; // on the way out of the land: its troubles are behind you
     if (g.epoch !== 1) { if (this.herd.length) this.clearHerd(); return; }
     if (this.hunt !== 'over' && this.victim) this.updateHunt(dt);

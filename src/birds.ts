@@ -387,7 +387,11 @@ export class Birds {
       if (f.state === 'cruise') {
         if ((f.t -= dt) <= 0) { this.flocks.splice(i, 1); continue; }
         // High enough to clear the mountains on the way in and out, all of them together.
-        const l = f.birds[0].pos, want = Math.max(44, heightAt(l.x + f.at.x * 30, l.z + f.at.z * 30) + 14, heightAt(l.x, l.z) + 12) - l.y, rise = Math.max(-2.2, Math.min(3.5, want * 0.5)) * dt;
+        const l = f.birds[0].pos;
+        let need = 44;
+        // Every bird in the wedge, not only the first; and far enough ahead to be over a steep one at the rate they climb.
+        for (const b of f.birds) for (let d = 0; d <= 120; d += 15) need = Math.max(need, heightAt(b.pos.x + f.at.x * d, b.pos.z + f.at.z * d) + 13 - Math.max(0, d - 30) * 0.25);
+        const want = need - l.y, rise = Math.max(-2.2, Math.min(3.5, want * 0.5)) * dt;
         for (const b of f.birds) {
           b.pos.addScaledVector(f.at, 12 * dt);
           b.pos.y += rise;

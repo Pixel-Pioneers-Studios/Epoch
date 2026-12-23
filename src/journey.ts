@@ -1,4 +1,6 @@
 import { JOURNEY, PLACES, type PlaceId } from './place';
+import { num } from './lang';
+import { yearsInto } from './epochs';
 
 /**
  * The walk from one land to the next, drawn on a map over the loading of the new one: a route inked across the real
@@ -48,8 +50,8 @@ const ROADS: Record<PlaceId, number[]> = {
   crescent: [35.6, 33, 36.2, 34.2, 36.7, 35.6, 37.6, 36.6, 38.8, 37.2, 39.8, 37.8],
   rivers: [39.8, 37.8, 39.6, 36.5, 40.6, 35.2, 42, 34.2, 43.6, 33.1, 44.6, 32, 45.6, 31.3],
   coast: [45.6, 31.3, 44, 32.8, 42, 34.1, 40.4, 35.1, 38.3, 35.9, 36.9, 36, 35.95, 35.75],
+  aegean: [35.95, 35.75, 34.2, 35.95, 32.4, 35.7, 30.4, 35.9, 28.3, 35.9, 26.6, 36.6, 25.2, 37.2, 24.1, 37.5, 23.7, 38],
 };
-export const YEARS: Record<number, [number, number]> = { 2: [800000, 10000], 3: [10000, 3500], 4: [3500, 1177] };
 
 function el<K extends keyof SVGElementTagNameMap>(parent: Element, tag: K, at: Record<string, string | number>): SVGElementTagNameMap[K] {
   const e = document.createElementNS(NS, tag);
@@ -71,7 +73,7 @@ export function showJourney(t: Trip): () => Promise<void> {
   const to = PLACES[t.to], from = PLACES[t.from];
   const box = document.createElement('div');
   box.id = 'journey';
-  box.innerHTML = `<div class="j-text"><p class="j-years"></p><h2>${to.name}</h2><p class="j-story">${to.journey}</p><button class="menu-btn j-go" disabled>The road goes on…</button></div>`;
+  box.innerHTML = `<div class="j-text"><p class="j-years"></p><h2>${to.name}</h2><p class="j-story">${to.journey}</p><button class="menu-btn j-go" disabled>${t.epoch === 5 ? 'The ship sails on…' : 'The road goes on…'}</button></div>`;
   const svg = el(box, 'svg', { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' });
   box.prepend(svg);
   const defs = el(svg, 'defs', {});
@@ -108,7 +110,7 @@ export function showJourney(t: Trip): () => Promise<void> {
   document.body.appendChild(box);
 
   const years = box.querySelector('.j-years') as HTMLElement, go = box.querySelector('.j-go') as HTMLButtonElement;
-  const [y0, y1] = YEARS[t.epoch] ?? [0, 0], LONG = 7000, t0 = performance.now();
+  const [y0, y1] = yearsInto(t.epoch), LONG = 7000, t0 = performance.now();
   let ready: (() => void) | null = null, done = false;
   const tick = () => {
     if (done) return;
@@ -117,9 +119,9 @@ export function showJourney(t: Trip): () => Promise<void> {
     const p = road.getPointAtLength?.(len * e);
     if (p) { you.setAttribute('cx', `${p.x}`); you.setAttribute('cy', `${p.y}`); }
     const y = Math.round(y0 * (y1 / y0) ** e);
-    years.textContent = `${(y > 20000 ? Math.round(y / 1000) * 1000 : y).toLocaleString('en-US')} BCE`;
+    years.textContent = `${num(y > 20000 ? Math.round(y / 1000) * 1000 : y)} BCE`;
     box.classList.toggle('there', k >= 0.97);
-    if (k >= 1 && ready && go.disabled) { go.disabled = false; go.textContent = 'Walk in'; go.focus(); }
+    if (k >= 1 && ready && go.disabled) { go.disabled = false; go.textContent = t.epoch === 5 ? 'Go ashore' : 'Walk in'; go.focus(); }
     requestAnimationFrame(tick);
   };
   tick();

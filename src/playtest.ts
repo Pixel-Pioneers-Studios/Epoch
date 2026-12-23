@@ -14,9 +14,11 @@
  *
  * The game's private members are reached through `G` on purpose: this is a test harness, not game code.
  */
+import { settings } from './settings';
 import * as THREE from 'three';
 import { World } from './world';
 import type { Game } from './game';
+import type { LaterEpoch } from './epochs';
 import * as M from './models';
 import { heightAt } from './noise';
 
@@ -77,6 +79,7 @@ export class Playtest {
   constructor(public game: Game) {
     this.G = game as Any;
     game.manual = true;
+    settings.tutorial = false; // it slows the first blows; 58-tutorial turns it on
     // Game time is the only time: idle motion that reads performance.now() (breathing, glances) follows the steps,
     // not the wall clock, which jumps while screenshots are taken.
     const real = performance.now.bind(performance);
@@ -125,7 +128,7 @@ export class Playtest {
    * has changed it).
    */
   worldPrint(fresh = false, of?: World): { ground: number; colour: number; wilds: number; trees: number } {
-    const w: Any = fresh ? new World(new THREE.Group()) : of ?? this.G.world;
+    const w: Any = fresh ? new World(new THREE.Group(), false, this.G.world.parched) : of ?? this.G.world; // dry, like the land being played
     let ground = 0, colour = 0;
     for (const m of w.ground) {
       const a = m.geometry.attributes;
@@ -153,8 +156,11 @@ export class Playtest {
     this.note('new game: landed');
   }
 
-  /** Jump to the start of Epoch II, III or IV, as `?epoch=` does. */
-  resume(epoch: 2 | 3 | 4, path: 'wanderer' | 'ascendant' = 'wanderer'): void {
+  /** The tutorial, from the beginning, or off. */
+  tutorial(on: boolean): void { settings.tutorial = on; if (on) this.G.tutor.reset(); }
+
+  /** Jump to the start of a later epoch, as `?epoch=` does. */
+  resume(epoch: LaterEpoch, path: 'wanderer' | 'ascendant' = 'wanderer'): void {
     document.getElementById('title')?.classList.add('hidden');
     this.game.resume(epoch, path);
     this.step(1);
@@ -238,6 +244,7 @@ export class Playtest {
     G.preds.forEach((p: Any) => out.push({ name: p.kind === 'cat' ? 'cat' : 'wolf:' + w++, root: p.rig.root, size: 1.1, face: () => p.face }));
     [...(G.mammoths ?? []), ...(G.days?.herd ?? [])].forEach((m: Any, i: number) => out.push({ name: 'mammoth:' + i, root: m.rig.root, size: 3.5, face: () => m.rig.root.rotation.y }));
     (G.villagers ?? []).forEach((v: Any, i: number) => out.push({ name: 'villager:' + i, root: v.rig.root, size: 1.7, face: () => v.face }));
+    for (const kind of ['goats', 'dogs', 'oxen']) (G.beasts?.[kind] ?? []).forEach((a: Any, i: number) => out.push({ name: `${a.kind}:${i}`, root: a.rig.root, size: a.kind === 'ox' ? 1.6 : 0.8, face: () => a.face }));
     // Not while they are aboard: the lake bed is a long way under the deck.
     (G.siege?.raiders ?? []).forEach((r: Any, i: number) => { if (r.state !== 'ship' && r.state !== 'hop') out.push({ name: 'raider:' + i, root: r.rig.root, size: 1.7, face: () => r.face }); });
     for (const e of this.extra) out.push({ name: e.name, root: e.root, size: 2, face: () => e.root.rotation.y });
@@ -564,10 +571,10 @@ export class Playtest {
 
   /**
    * Stand every animal model in a row in good light near the player, each driven through one gait or pose, so their
-   * models and animation can be judged up close. Kinds: deer, wolf, blackwolf (the one that hunts in Epoch I), cat, mammoth, calf. Poses: walk, run, idle,
-   * stalk, lunge, eat, dead. Returns the subject names ('gallery:wolf:run', ...) to point shots at.
+   * models and animation can be judged up close. Kinds: deer, wolf, blackwolf (the one that hunts in Epoch I), cat, mammoth, calf, ox, goat, kid, dog. Poses: walk, run, idle,
+   * stalk, lunge, eat, dead; graze, lie, alert, bark for the last four. Returns the subject names ('gallery:wolf:run', ...) to point shots at.
    */
-  gallery(items: { kind: 'deer' | 'wolf' | 'blackwolf' | 'cat' | 'mammoth' | 'calf'; pose: string }[]): string[] {
+  gallery(items: { kind: 'deer' | 'wolf' | 'blackwolf' | 'cat' | 'mammoth' | 'calf' | 'ox' | 'goat' | 'kid' | 'dog'; pose: string }[]): string[] {
     const G = this.G;
     const rng = (() => { let s = 9; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const base = G.ppos.clone();
@@ -578,7 +585,7 @@ export class Playtest {
       const spot = base.clone().addScaledVector(fwd, 10).addScaledVector(side, (i - (items.length - 1) / 2) * 6);
       spot.y = heightAt(spot.x, spot.z);
       let root: THREE.Object3D, anim: (t: number, dt: number) => void;
-      const moving = it.pose === 'walk' || it.pose === 'run';
+      const moving = it.pose === 'walk' || it.pose === 'run' || it.pose === 'trot';
       if (it.kind === 'deer') {
         const r = M.makeDeer(rng);
         root = r.root;
@@ -589,6 +596,11 @@ export class Playtest {
         const g = it.pose === 'run' ? 1 : 0;
         const pose: M.PredatorPose = { crouch: it.pose === 'stalk' ? 1 : 0, lunge: it.pose === 'lunge' ? 1 : 0, eat: it.pose === 'eat', dead: it.pose === 'dead' ? 1 : 0, snarl: it.pose === 'lunge' ? 1 : 0 };
         anim = (t, dt) => M.animatePredator(r, t * (g ? 10 : it.pose === 'stalk' ? 3 : 5), moving || it.pose === 'stalk', g, dt, pose);
+      } else if (it.kind === 'ox' || it.kind === 'goat' || it.kind === 'kid' || it.kind === 'dog') {
+        const r = M.makeBeast(rng, it.kind === 'kid' ? 'goat' : it.kind, it.kind === 'kid');
+        root = r.root;
+        const run = it.pose === 'run' ? 1 : 0, sp = run ? 5 : it.pose === 'trot' ? 2.2 : it.kind === 'ox' ? 1.15 : it.kind === 'kid' ? 0.9 : 1.2, trot = it.pose === 'trot' ? 1 : 0, on = (p: string) => (it.pose === p ? 1 : 0);
+        anim = (t, dt) => M.animateBeast(r, t * sp * M.beastStride(r, run, trot), moving ? 1 : 0, run, dt, { trot, graze: on('graze'), lie: on('lie'), alert: on('alert') || on('bark'), bark: on('bark') * (t % 0.5 < 0.12 ? 1 : 0) });
       } else {
         const r = M.makeMammoth(rng, it.kind === 'calf');
         root = r.root;

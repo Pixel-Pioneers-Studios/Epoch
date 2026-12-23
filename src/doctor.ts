@@ -12,7 +12,7 @@ import { ROLE_NAME, SKILL_ROLE, type Cand, type Game, type Npc, type Skill } fro
 export interface Ailment { id: string; sign: string; mend: () => string }
 
 /** Goals that are a person learning a job, and the lesson that gives it. */
-const TEACH_GOAL: Record<string, Skill> = { teach: 'fire', hunter: 'spear', farmer: 'sow', scribe: 'write', ironsmith: 'forge', soldiers: 'shield' };
+const TEACH_GOAL: Record<string, Skill> = { teach: 'fire', hunter: 'spear', farmer: 'sow', scribe: 'write', ironsmith: 'forge', soldiers: 'shield', physician: 'heal' };
 const CHECK_EVERY = 6;
 const STATS = ['trust', 'awe', 'envy', 'food', 'fuel', 'granary', 'archive', 'divergence', 'dependence'] as const;
 

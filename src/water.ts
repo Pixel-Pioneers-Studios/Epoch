@@ -47,6 +47,7 @@ export class Lake {
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
         ...air, ...skyU, uIce: this.frozen, uDetail: { value: detail }, uMirror: { value: this.target.texture }, uMirrorM: { value: new THREE.Matrix4() }, uHas: { value: 0 },
+        uSea: seaLook.sea, uShip: seaLook.ship, uWay: seaLook.way,
         uSunLight: lakeLight.sun, uSkyLight: lakeLight.sky, uFogNear: { value: 1 }, uFogFar: { value: 100 },
       },
       vertexShader: /* glsl */ `
@@ -62,7 +63,8 @@ export class Lake {
         varying vec3 vWorldP; varying float vDepth; varying vec4 vMirror;
         uniform mediump sampler2DArray uDetail;
         uniform sampler2D uMirror;
-        uniform float uIce, uHas, uFogNear, uFogFar;
+        uniform float uIce, uHas, uFogNear, uFogFar, uWay;
+        uniform vec4 uSea, uShip;
         uniform vec3 uSunLight, uSkyLight;
         ${AIR_GLSL}
         ${SKY_GLSL}
@@ -74,10 +76,11 @@ export class Lake {
           float dist = length(toP);
           vec3 v = toP / dist;
           // Ripples: gusts roughen patches of the water and leave others still.
-          vec2 p = vWorldP.xz;
+          vec2 p = vec2(uSea.x * vWorldP.x - uSea.y * vWorldP.z, uSea.y * vWorldP.x + uSea.x * vWorldP.z) + uSea.zw;
           float gust = smoothstep(0.35, 0.75, skyNoise(p * 0.06 + uTime * vec2(0.05, 0.03)));
           float e = 0.12, s0 = swell(p * 0.8);
           vec2 g = vec2(swell((p + vec2(e, 0.0)) * 0.8) - s0, swell((p + vec2(0.0, e)) * 0.8) - s0) / e;
+          g = vec2(uSea.x * g.x + uSea.y * g.y, uSea.x * g.y - uSea.y * g.x);
           g *= (0.05 + 0.12 * gust) / (1.0 + dist * 0.015) * (1.0 - uIce) * smoothstep(0.0, 0.5, vDepth + 0.1);
           vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
           float facing = max(0.0, dot(-v, n));
@@ -100,6 +103,15 @@ export class Lake {
           // A thin wet line of foam where it laps at the sand.
           float lap = vDepth + 0.015 * sin(uTime * 1.3 + p.x * 1.7 + p.y * 1.1) + 0.07 * (skyNoise(p * 2.3) - 0.5) - 0.045;
           float foam = smoothstep(0.05, 0.0, abs(lap)) * smoothstep(0.3, 0.8, skyNoise(p * 13.0 + uTime * 0.25)) * 0.32 * (1.0 - uIce);
+          // What a ship under way leaves: a wave off either bow, and a broken road of foam behind her.
+          if (uWay > 0.001) {
+            vec2 q = vWorldP.xz - uShip.xy;
+            q = vec2(q.x * uShip.w - q.y * uShip.z, q.x * uShip.z + q.y * uShip.w);
+            float aft = 7.0 - q.y, back = max(0.0, -5.5 - q.y), rag = smoothstep(0.32, 0.72, skyNoise(p * 2.6)) * (0.45 + 0.55 * smoothstep(0.3, 0.7, skyNoise(p * 9.0)));
+            float bow = smoothstep(0.0, 1.2, aft) * exp(-aft * 0.075) * smoothstep(0.35 + 0.05 * aft, 0.0, abs(abs(q.x) - (0.55 + 0.3 * aft)));
+            float road = step(0.001, back) * smoothstep(0.0, 1.0, back) * exp(-back * 0.06) * smoothstep(1.5 + 0.1 * back, 0.3, abs(q.x));
+            foam = max(foam, uWay * rag * min(1.0, bow + road) * 0.75);
+          }
           vec3 c = mix(body, mir, fres) + uSunLight * glint * fres;
           float a = clamp(max(1.0 - clear, fres), 0.0, 1.0);
           c = mix(c, vec3(0.75) * light * 1.6, foam);
@@ -197,6 +209,25 @@ export class Lake {
     hide.forEach((o, i) => { o.visible = was[i]; });
   }
 }
+
+/**
+ * Where the water's pattern lies: from the world's x, z to the pattern's own (a turn, as cos and sin, and a shift). Only a ship
+ * moves it (crossing.ts): the ripples round her go on unbroken from one land's sea to the next. And that ship, and her speed, 0..1.
+ */
+export const seaLook = {
+  sea: { value: new THREE.Vector4(1, 0, 0, 0) }, ship: { value: new THREE.Vector4(0, 0, 0, 1) }, way: { value: 0 },
+  /** The water goes by under a ship that stays where she is, `m` metres, her bow toward `yaw`. */
+  sail(yaw: number, m: number): void {
+    const v = this.sea.value, x = Math.sin(yaw) * m, z = Math.cos(yaw) * m;
+    v.z += v.x * x - v.y * z; v.w += v.y * x + v.x * z;
+  },
+  /** What was at `from` is at `to` now, and everything round it turned by `a`. */
+  turn(from: { x: number; z: number }, to: { x: number; z: number }, a: number): void {
+    const v = this.sea.value, px = v.x * from.x - v.y * from.z + v.z, pz = v.y * from.x + v.x * from.z + v.w;
+    const c = v.x * Math.cos(a) - v.y * Math.sin(a), s = v.y * Math.cos(a) + v.x * Math.sin(a);
+    v.set(c, s, px - (c * to.x - s * to.z), pz - (s * to.x + c * to.z));
+  },
+};
 
 /** The sun's and the sky's light on the water, set with the rest of the light (game.updateLighting). */
 export const lakeLight = { sun: { value: new THREE.Color() }, sky: { value: new THREE.Color() } };

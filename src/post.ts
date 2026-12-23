@@ -237,6 +237,34 @@ export class Post {
     this.renderer.setRenderTarget(null);
   }
 
+  /** compile(), for `things` as they will be drawn under the lights of `lights`, a scene of lights only (Game.lightsFor). */
+  compileFor(things: THREE.Object3D, camera: THREE.Camera, lights: THREE.Scene): void {
+    this.renderer.setRenderTarget(this.scene);
+    this.renderer.compile(things, camera, lights);
+    this.renderer.setRenderTarget(null);
+  }
+
+  /**
+   * Draw `thing` once into one pixel of the picture, under the lights of `lights` (Game.lightsFor), so that its buffers,
+   * textures and the graphics card's own pipelines for it are made now, not in the first frame it is seen.
+   * The pixel is drawn over by the next frame. Its matrices are taken as they are: no update, as `thing` is not a child of `lights`.
+   */
+  drawFor(thing: THREE.Object3D, camera: THREE.Camera, lights: THREE.Scene): void {
+    const r = this.renderer, t = this.scene, auto = lights.matrixWorldAutoUpdate;
+    t.scissor.set(0, 0, 1, 1); t.scissorTest = true;
+    lights.matrixWorldAutoUpdate = false;
+    lights.children.push(thing);
+    try {
+      r.setRenderTarget(t);
+      r.render(lights, camera);
+    } finally {
+      lights.children.pop();
+      lights.matrixWorldAutoUpdate = auto;
+      t.scissorTest = false;
+      r.setRenderTarget(null);
+    }
+  }
+
   dispose(): void {
     for (const t of [this.scene, this.ao, this.aoB, this.rays, ...this.bloom]) t.dispose();
     for (const m of [this.aoMat, this.blurMat, this.downMat, this.upMat, this.raysMat, this.outMat]) m.dispose();

@@ -42,6 +42,10 @@ export interface SoundCtx {
   rain: number;
   /** Someone means you harm (a rival, a raid), beyond the beasts. */
   threat: boolean;
+  /** Alone in the first land, nobody met yet: no tune, only wind and birds. The flute comes in with the first people. */
+  hush: boolean;
+  /** Out of doors in the White City: where the ships lie, who is about near you, and how sick the city is (0..1). */
+  city?: { harbour: THREE.Vector3; crowd: THREE.Vector3[]; sick: number } | null;
 }
 
 interface PlayOpts {
@@ -83,6 +87,8 @@ const SCALE = [-12, -9, -7, -5, -2, 0, 3, 5, 7, 10, 12];
 const PHRASES: (number | null)[][] = [
   [5, 6, 5, null, 3, 4, 2], [7, 6, 5, 3, null, 4, 5], [2, 3, 5, null, 6, 5], [8, 7, 5, null, 6, 5, 3, 2], [5, null, 7, 6, null, 5, 3],
 ];
+/** For the plague: the same scale at the bottom of a double pipe, falling, and never quite coming home. */
+const LOW: (number | null)[][] = [[5, 4, 3, null, 3, 2], [3, null, 4, 3, 1, null, 2], [6, 5, null, 3, 4, 2, null, 1], [2, 3, 2, null, 1]];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class Sound {
@@ -108,7 +114,7 @@ export class Sound {
   private beasts = new WeakMap<object, { state: string; cd: number }>();
   private fled = new WeakSet<object>();
   private you = { grounded: true, strike: 0, breath: 0, heart: 0, actN: -1, act: null as Act | null };
-  private next = { howl: 8, bird: 2, drip: 1, caw: 14, tune: 6 };
+  private next = { howl: 8, bird: 2, drip: 1, caw: 14, tune: 6, gull: 4, creak: 3 };
   private danger = 0;
   private beat = { at: 0, n: 0 };
   private level = -1;
@@ -175,7 +181,7 @@ export class Sound {
       const src = c.createBufferSource(), gain = c.createGain();
       src.buffer = this.bufs.get(n)![0]; src.loop = true;
       gain.gain.value = 0;
-      const pan = n === 'fire' || n === 'water' ? this.panner(n === 'fire' ? 3.2 : 9) : null;
+      const pan = n === 'fire' || n === 'water' || n === 'murmur' ? this.panner(n === 'fire' ? 3.2 : 9) : null;
       src.connect(gain);
       if (pan) gain.connect(pan).connect(n === 'fire' ? this.out.sfx : this.door);
       else gain.connect(n === 'drone' ? this.out.music : this.door);
@@ -355,6 +361,12 @@ export class Sound {
       const dx = at.x - LAKE.x, dz = at.z - LAKE.z, d = Math.hypot(dx, dz) || 1, shore = Math.min(d, LAKE.r);
       this.loop('water', 0.7 * (1 - x.cold), new THREE.Vector3(LAKE.x + (dx / d) * shore, -1, LAKE.z + (dz / d) * shore));
       this.loop('rain', x.rain * 0.8);
+      // A hot dry land: cicadas from the heat of the morning until the sun is low. And the talk of a crowd, which the sickness thins.
+      const c = x.city;
+      this.loop('cicadas', c && x.mode !== 'skip' ? 0.13 * smoothstep(0.55, 0.9, day) * (1 - x.rain) * (1 - 0.6 * high) : 0);
+      const n = c?.crowd.length ?? 0;
+      this.loop('murmur', c && n > 2 && x.mode === 'play' ? Math.min(0.5, n * 0.035) * (0.25 + 0.75 * day) * (1 - 0.7 * c.sick) : 0,
+        n ? c!.crowd.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / n) : undefined);
       if (x.fire) this.loop('fire', 0.35 + 0.75 * x.fire.size, x.fire.pos);
       else this.loop('fire', 0);
     }
@@ -365,6 +377,11 @@ export class Sound {
     if (!x.inside && day > 0.3 && x.cold < 0.3) {
       if ((n.bird -= dt) <= 0) { n.bird = rand(1.2, 7); this.play('chirp', { at: around(9, 32, 6), vol: rand(0.25, 0.6), carry: 9, rate: rand(0.85, 1.15) }); }
       if ((n.caw -= dt) <= 0) { n.caw = rand(18, 55); const p = around(30, 60, 14); for (let i = 0; i < 1 + Math.random() * 3; i++) this.play('caw', { at: p, vol: 0.6, carry: 14, delay: i * 0.6 }); }
+    }
+    if (x.city && x.mode === 'play' && x.city.harbour.distanceTo(at) < 60) {
+      const h = x.city.harbour, by = (r: number, up: number) => new THREE.Vector3(h.x + rand(-r, r), h.y + up, h.z + rand(-r, r));
+      if (day > 0.3 && (n.gull -= dt) <= 0) { n.gull = rand(5, 16); const p = by(16, 12); for (let i = 0; i < 1 + Math.random() * 3; i++) this.play('gull', { at: p, vol: 0.5, carry: 14, delay: i * rand(0.35, 0.6), rate: rand(0.92, 1.1) }); }
+      if ((n.creak -= dt) <= 0) { n.creak = rand(4, 9); this.play('creak', { at: by(5, 0), vol: 0.35, carry: 8, rate: rand(0.5, 0.7) }); } // hulls against the pier
     }
     const pack = x.beasts.filter((b) => b.kind === 'wolf' && b.state !== 'off' && b.state !== 'dead');
     if (pack.length && x.dark > 0.6 && (n.howl -= dt) <= 0) {
@@ -383,7 +400,7 @@ export class Sound {
   /* ------------------------------------------------------------ music */
 
   /**
-   * Mostly silence. By day a bone flute now and then over a held low note; at night only the note. When something hunts
+   * Mostly silence, and nothing at all until you have met someone. By day a bone flute now and then over a held low note; at night only the note. When something hunts
    * you the skins start, slow at first and then driving, and stop a few seconds after it gives up.
    */
   private music(dt: number, x: SoundCtx): void {
@@ -396,6 +413,10 @@ export class Sound {
     this.danger += (want - this.danger) * (1 - Math.exp(-dt / (want > this.danger ? 0.5 : 2.5)));
     if (this.danger < 0.02) this.danger = 0;
     this.tense = this.danger > 0.25;
+    if (x.mode === 'play') {
+      if (this.hushed && !x.hush) this.motif('met');
+      this.hushed = x.hush;
+    }
     if (!this.live) return;
     const c = this.ctx!, now = c.currentTime;
     const calm = x.mode === 'title' ? 0.3 : x.inside ? 0.16 : 0.1 + 0.12 * x.dark;
@@ -412,20 +433,34 @@ export class Sound {
       this.next.tune = 14;
       return;
     }
-    if ((this.next.tune -= dt) > 0 || x.you.dead || x.mode === 'skip') return;
+    if ((this.next.tune -= dt) > 0 || x.you.dead || x.mode === 'skip' || (x.mode === 'play' && x.hush)) return;
     this.next.tune = rand(26, 55) * (x.mode === 'title' ? 0.5 : 1) * (1 + x.dark * 0.6);
+    if (x.city?.sick) {
+      this.next.tune = rand(20, 34);
+      this.tune(LOW[Math.floor(Math.random() * LOW.length)], 0.2 + 0.12 * x.city.sick, -7, 'aulos', 1.7);
+      return;
+    }
     this.tune(PHRASES[Math.floor(Math.random() * PHRASES.length)], x.dark > 0.6 ? 0.22 : 0.3, x.dark > 0.6 ? -5 : 0);
   }
   /** The drums are going (for the playtester). */
   tense = false;
 
-  private tune(notes: (number | null)[], vol: number, shift = 0): void {
+  private tune(notes: (number | null)[], vol: number, shift = 0, on: SoundName = 'flute', slow = 1): void {
     let t = 0.1;
     for (const n of notes) {
-      const len = n === null ? 0.7 : rand(0.55, 1.15);
-      if (n !== null) this.play('flute', { bus: 'music', delay: t, vol: vol * rand(0.8, 1), rate: 2 ** ((SCALE[n] + shift) / 12) });
+      const len = (n === null ? 0.7 : rand(0.55, 1.15)) * slow;
+      if (n !== null) this.play(on, { bus: 'music', delay: t, vol: vol * rand(0.8, 1), rate: 2 ** ((SCALE[n] + shift) / 12) });
       t += len;
     }
+  }
+
+  private hushed = false;
+
+  /** A few notes of its own for a first: people met, a spear made, a meal shared. */
+  motif(of: 'met' | 'made' | 'meal'): void {
+    this.next.tune = 40;
+    if (of === 'made') this.play('drum', { bus: 'music', delay: 1.1, vol: 0.5 });
+    this.tune({ met: [3, 5, 6, null, 7, 6, 5], made: [null, 5, 7, 8], meal: [5, 6, 7, null, 8, 7, 5, null, 6, 5] }[of], of === 'met' ? 0.34 : 0.4);
   }
 
   /** Something that will be remembered: the first fire. */

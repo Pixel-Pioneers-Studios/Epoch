@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import * as M from './models';
 import { heightAt, BAY, WATER_Y } from './noise';
+import { WARD_AT } from './epoch5';
 import type { Game, Npc, Villager } from './game';
 
 export interface Cue {
@@ -158,6 +159,13 @@ export function stageFinale(g: Game): Finale {
     };
     walk(g.outdoor);
     return (seen = out);
+  };
+  /** A wide clay bowl on the ground at `p`, to wash in. */
+  const basin = (p: THREE.Vector3) => {
+    const o = M.makePot(() => 0.5, 1);
+    o.position.set(p.x, heightAt(p.x, p.z), p.z);
+    o.scale.set(o.scale.x * 1.5, o.scale.y * 0.6, o.scale.z * 1.5);
+    g.outdoor.add(o);
   };
   const npcs = g.npcs.filter((n) => n.rig.root.visible && !n.inside);
   let crowd: Villager[] = [];
@@ -342,6 +350,52 @@ export function stageFinale(g: Game): Finale {
     });
   }
 
+  if (g.epoch === 5) {
+    const c = g.city5!;
+    if (wand) {
+      // The fountain house: a line for water, a physician washing their hands beside it, and you in the line like anybody else.
+      const w = c.wells[1], front = flat(f.clone().sub(w)), head = open(at(w, front, 2.7));
+      const place = (i: number) => at(head, front, i * 1.25, Math.sin(i * 0.8) * 0.5);
+      gather(head, 6);
+      const washer = lead((n) => n.role === 'physician');
+      hold(washer, null);
+      send(washer, { to: at(head, front, 0.5, -2.8), look: at(head, front, 0.5, -3.8), squat: 0.9, act: 'gather' });
+      basin(at(head, front, 0.5, -3.4));
+      const line = npcs.filter((n) => n !== washer), me = Math.min(3, line.length), queue = line.slice(0, 7);
+      queue.forEach((n, i) => { hold(n, 'pot'); later(i * 0.2, () => send(n, { to: place(i < me ? i : i + 1), look: w })); });
+      line.slice(7).forEach((n, i) => { hold(n, null); send(n, { to: rows(at(head, front, 2.5, 4.4), front, i, 3, 1.4), look: at(head, front, 1, 1.5), act: i === 0 ? 'orate' : undefined }); });
+      crowd.forEach((v, i) => cueV(v, { to: rows(at(head, front, 3.4, -5.2), front, i, 3, 1.5), look: i % 3 ? head : w }));
+      youAt(place(me), w);
+      return fin({
+        lines: [[0, c.cistern ? 'There is water from the mountains now, and nobody has to ask which well it came from.' : 'There are three wells, and everybody has an opinion about them.'],
+          [5, 'They wash their hands. They boil what they drink, and keep the sick apart. If you ask them why, they say that is how it is done.'], [9.5, 'Nobody here knows your name. You wait in line for water, like everybody else.']],
+        ...A(head.clone().setY(head.y + 1.2), head, front, 4.5, 5, 2.2),
+        ...B(at(head, front, 1.5).setY(head.y + 1.8), head, front, 11, -7, 4.6),
+        you: { held: 'pot' },
+      });
+    }
+    // The ward in stone, with your name on it: rows of the sick and their families in front of you, a priest talking, and off
+    // at the side a physician washing their hands, whom nobody is looking at.
+    const p = v3(WARD_AT.x, WARD_AT.z), face = flat(f.clone().sub(p)), step = open(at(p, face, 3.8));
+    gather(at(step, face, 4), 7);
+    const washer = lead((n) => n.role === 'physician');
+    hold(washer, null);
+    send(washer, { to: at(step, face, 1, -5), look: at(step, face, 1, -6), squat: 0.9, act: 'gather' });
+    basin(at(step, face, 1, -5.6));
+    const priest = npcs.find((n) => n !== washer && n.role === 'scribe') ?? npcs.find((n) => n !== washer) ?? npcs[0];
+    hold(priest, null);
+    send(priest, { to: at(step, face, 0.8, 1.7), look: at(step, face, 6), act: 'orate' });
+    const rest = npcs.filter((n) => n !== washer && n !== priest);
+    rest.forEach((n, i) => { hold(n, null); later(i * 0.2, () => send(n, { to: rows(at(step, face, 3.6), face, i, 5, 1.5), look: step, kneel: i % 4 === 3 ? undefined : 0.9, squat: i % 4 === 3 ? 0.9 : undefined })); });
+    crowd.forEach((v, i) => cueV(v, { to: rows(at(step, face, 3.6), face, i + rest.length, 5, 1.5), look: step, kneel: 0.9 }));
+    youAt(step, at(step, face, 6));
+    return fin({
+      lines: [[0, 'They sleep on the floor of your house to be made well, and some of them are.'], [5, 'The priest tells them it was you. He washes his hands first, and does not mention it.'], [9.5, 'The physicians are paid at the side door.']],
+      ...A(step.clone().setY(step.y + 1.4), step, face, 7, 3.5, 2.6),
+      ...B(at(step, face, 1, -2).setY(step.y + 1), step, face, 10, -8, 4.4),
+      you: {},
+    });
+  }
   // Epoch IV.
   const s = g.siege!, out = s.out.clone(), along = new THREE.Vector3(-out.z, 0, out.x);
   if (wand) {

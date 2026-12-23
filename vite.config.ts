@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import languages from './tools/i18n/vite.mjs';
 
 // Every model's size (for the loading bar) and a fingerprint of its contents, so a copy kept on the player's computer
 // is used for as long as it is the same file, and no longer (src/loading.ts).
@@ -13,5 +14,6 @@ const models = Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.gl
 // GitHub Pages serves this project at /Epoch/, not the domain root.
 export default defineConfig({
   base: '/Epoch/',
+  plugins: [languages()],
   define: { __MODELS__: JSON.stringify(models) },
 });

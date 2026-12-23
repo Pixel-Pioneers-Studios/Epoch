@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import * as M from './models';
 import { heightAt, smoothstep, compass, ARC, LAKE, WATER_Y } from './noise';
+import { here } from './place';
 import { Ground, Route } from './routes';
 import { City4, HOUSE, REF, TRUST_SIGNS } from './city4';
 import { slide } from './fight';
@@ -147,12 +148,20 @@ export interface Raider {
 }
 interface Ship { obj: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3; dir: THREE.Vector3; t0: number; landed: boolean; leaving: number }
 
+/** Epoch V: the same fight on open ground, with no ships in it and nothing to steal (`Siege.sally`). */
+export interface Field {
+  /** Where the line stands, and the gate behind it; out toward the enemy, and along the line; where they wait, and where they run to. */
+  line: THREE.Vector3; gate: THREE.Vector3; out: THREE.Vector3; along: THREE.Vector3; camp: THREE.Vector3; away: THREE.Vector3;
+  done: (won: boolean, down: Npc[], routed: number) => void;
+}
+
 export class Siege {
+  field: Field | null = null;
   /** Middle of the hole in the wall, and unit vectors out of the city and along the wall. */
   breach = new THREE.Vector3();
   out = new THREE.Vector3();
   along = new THREE.Vector3();
-  private gate = new THREE.Vector3();
+  gate = new THREE.Vector3();
   private bins = new Uint8Array(1440);
   site = new THREE.Vector3();
   private bloomery!: THREE.Group;
@@ -191,7 +200,7 @@ export class Siege {
     if (!g.cityWall) g.buildCityWall(WALL_R, 1.7); // nobody learned to build: a low bank of mud, thrown up in a hurry
     const wall = g.cityWall!;
     const tall = wall.height > 2.5;
-    // The clearest line out to the lake, so nobody has to fight in a thicket.
+    // The clearest line out to the lake, so nobody has to fight in a thicket. Where it is the harbour gate, a street has to run in from it.
     const aim = Math.atan2(LAKE.z - f.z, LAKE.x - f.x);
     let best = aim, score = -1;
     const was = g.recall('breach');
@@ -199,11 +208,12 @@ export class Siege {
     else for (let i = 0; i <= 40; i++) {
       const a = aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.02;
       let s = 0;
-      for (let r = WALL_R - 8; r <= WALL_R + 12; r += 2) if (w.isClear(f.x + Math.cos(a) * r, f.z + Math.sin(a) * r, 2.4)) s++;
+      for (let r = WALL_R - (here.bySea ? 16 : 8); r <= WALL_R + 12; r += 2) if (w.isClear(f.x + Math.cos(a) * r, f.z + Math.sin(a) * r, 2.4)) s++;
       if (s > score) { score = s; best = a; }
     }
     const at = (a: number, r: number) => { const x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r; return new THREE.Vector3(x, heightAt(x, z), z); };
     this.breach.copy(at(best, WALL_R));
+    if (here.bySea) for (let r = WALL_R - 18; r <= WALL_R + 14; r += 4) { const p = at(best, r); w.addSoft(p.x, p.z, 2.6); } // and nobody builds in it later
     g.log('breach', this.breach.x, this.breach.z);
     this.out.set(Math.cos(best), 0, Math.sin(best));
     this.along.set(-Math.sin(best), 0, Math.cos(best));
@@ -299,6 +309,26 @@ export class Siege {
     for (const b of this.braziers) b.visible = false;
   }
 
+  /** The raid is history (Epoch V): its watch-fires, broken wall ends and empty stone ring go. The wall stays a wall, and the
+   * gap in it a way through: the harbour gate, once there is a harbour. */
+  retired = false;
+  /** The bricks out of the gap again: there is a harbour outside it. */
+  open(): void {
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const b of this.bricks) for (const im of this.g.cityWall!.meshes) { im.setMatrixAt(b.i, none); im.instanceMatrix.needsUpdate = true; }
+  }
+  retire(): void {
+    const w = this.g.world;
+    this.retired = true;
+    this.open();
+    for (const o of [...this.torn, ...this.braziers, this.siteRing]) o.visible = false;
+    this.light.intensity = 0;
+    if (this.g.bloomBuilt) this.raiseBloomery(false);
+    for (const p of w.pickups) if (p.kind === 'bogiron') { p.active = false; p.timer = Infinity; p.obj.visible = false; }
+    if (w.parched) { w.setDrought(false); this.g.grass.recolour(); }
+    this.city.retire();
+  }
+
   /** Put the built things back after loading a save. */
   restore(): void {
     if (this.g.bloomBuilt) this.raiseBloomery(false);
@@ -308,6 +338,7 @@ export class Siege {
   }
 
   private raiseBloomery(grow = true): void {
+    if (this.bloomery.visible) return;
     this.siteRing.visible = false;
     this.bloomery.visible = true;
     this.g.world.block(this.site.x, this.site.z, 0.75);
@@ -347,7 +378,7 @@ export class Siege {
 
   interactions(cand: Cand): void {
     const g = this.g, inv = g.inv, pos = g.ppos;
-    if (this.alarm) return;
+    if (this.alarm || this.retired) return;
     this.city.interactions(cand);
     const d = this.site.distanceTo(pos);
     if (d < 3.2) {
@@ -487,13 +518,56 @@ export class Siege {
     g.ui.toast('<b>Ships off the shore!</b> Black hulls with birds\' heads, rowing without a sound. The shout goes along the wall, and doors slam all over the city. <b>Hold the breach.</b> <b>Click</b> to strike, or hold for a heavy blow no shield stops. Raise your own with <b>R</b> or the right mouse button, spring aside with <b>Space</b>, and stay close to the line: they hold their nerve while you are there.' + (g.command === 1 ? ' <b>They are waiting for your word: 1 hold, 2 advance, 3 fall back, 4 form on me.</b>' : ''), 'big');
   }
 
-  private makeRaider(ship: number, i: number): Raider {
+  /** Out of the gate at first light, against the men who are burning the farms. Behind a fade: it puts people where they start. */
+  sally(f: Field): void {
+    const g = this.g;
+    this.clearField();
+    this.field = f;
+    this.alarm = true;
+    this.t = this.downed = this.calm = 0;
+    this.routed = this.broke = false;
+    this.order = 'hold';
+    this.stats = { killed: 0, wounded: 0, lost: 0 };
+    g.cancelLesson(true);
+    g.closeDialogue();
+    g.hunt = null;
+    const line = this.soldiers().filter((n) => n.task !== 'ill' && n.task !== 'down' && n.task !== 'recover');
+    line.forEach((n, i) => {
+      if (n.inside || n.task === 'shelter') g.unshelter(n);
+      n.task = 'battle';
+      n.errand = null; n.job = null; n.target = null; n.work = 0;
+      n.hp = 100;
+      n.nerve = n.drilled === 'clean' ? 120 : 100;
+      n.phase = 0; n.timer = 0.4 + Math.random();
+      g.setNpcHeld(n, g.roleItem(n.role));
+      this.outfit(n);
+      const at = this.place(i, line.length);
+      n.pos.set(at.slot.x, 0, at.slot.z);
+      g.world.resolve(n.pos, 0.4);
+      n.face = at.face;
+    });
+    this.total = 4 + 2 * Math.min(3, line.length);
+    for (let i = 0; i < this.total; i++) {
+      const r = this.makeRaider(0, i, true), side = (i - (this.total - 1) / 2) * 1.7;
+      r.pos.copy(f.camp).addScaledVector(f.along, side).addScaledVector(f.out, (i % 3) * 2.2);
+      g.world.resolve(r.pos, 0.4);
+      r.pos.y = heightAt(r.pos.x, r.pos.z);
+      r.face = Math.atan2(-f.out.x, -f.out.z);
+      r.t = -2.5 - (i % 3) * 0.8;
+      this.raiders.push(r);
+      this.setState(r, 'run');
+      r.t = -2.5 - (i % 3) * 0.8;
+    }
+    g.refreshHeld();
+  }
+
+  private makeRaider(ship: number, i: number, field = false): Raider {
     const g = this.g;
     const pick = (a: number[]) => a[Math.floor(Math.random() * a.length)];
-    const rig = M.makeHuman({ skin: pick([0xc08a60, 0xb07a52, 0xa8704a]), fur: pick([0xb59a70, 0x9c5a3a, 0xa8906a]), hair: 0x1e1712, beard: Math.random() < 0.3, scale: 0.96 + Math.random() * 0.07 });
-    M.setArmour(rig, 'raider');
-    const torch = i === 0, arson = torch && ship === 1 && !!this.city.site && g.house === HOUSE.whole;
-    M.setHeld(rig, torch ? 'torch' : 'bronzesword');
+    const rig = M.makeHuman({ skin: pick([0xc08a60, 0xb07a52, 0xa8704a]), fur: field ? 0x7a2420 : pick([0xb59a70, 0x9c5a3a, 0xa8906a]), hair: 0x1e1712, beard: Math.random() < (field ? 0.7 : 0.3), scale: 0.96 + Math.random() * 0.07 });
+    M.setArmour(rig, field ? 'laconian' : 'raider');
+    const torch = i === 0 && !field, arson = torch && ship === 1 && !!this.city.site && g.house === HOUSE.whole;
+    M.setHeld(rig, torch ? 'torch' : field ? 'ironspear' : 'bronzesword');
     g.outdoor.add(rig.root);
     const r: Raider = {
       rig, pos: new THREE.Vector3(), face: 0, walkT: Math.random() * 9, hp: 90 * hard().hp, state: 'ship', ship, t: -i * 0.45, cool: Math.random(), swing: 0, landed: false,
@@ -510,18 +584,19 @@ export class Siege {
     this.city.update(dt);
     const dark = g.isNight();
     const now = g.elapsed;
-    this.braziers.forEach((b, i) => {
+    if (!this.retired) this.braziers.forEach((b, i) => {
       const fl = b.userData.flames as THREE.Group;
       fl.visible = dark;
       fl.scale.set(0.9 + 0.12 * Math.sin(now * 11 + i), 0.9 + 0.2 * Math.sin(now * 15 + i * 2), 0.9 + 0.12 * Math.sin(now * 9 + i));
       if (dark && !g.interior && Math.random() < dt * 4) g.spark(b.position.clone().setY(b.position.y + 1), 0xffa040, 0);
     });
-    this.light.intensity += ((dark ? 44 + 4 * Math.sin(now * 13) + 3 * Math.sin(now * 7.3) : 0) - this.light.intensity) * Math.min(1, dt * 4);
+    this.light.intensity += ((dark && !this.retired ? 44 + 4 * Math.sin(now * 13) + 3 * Math.sin(now * 7.3) : 0) - this.light.intensity) * Math.min(1, dt * 4);
     const mouth = this.bloomery.userData.mouth as THREE.Mesh;
     mouth.visible = g.has('ironsmith') || g.working('bloomery');
     if (this.bloomery.visible && mouth.visible && !g.interior && Math.random() < dt * 5) g.spark(this.site.clone().setY(this.site.y + 1.3), 0x77706a, 0);
     if (!this.alarm) {
-      if (this.raiders.length && !dark) this.clearField();
+      // On open ground the fallen are not taken up under your eyes.
+      if (this.raiders.length && !dark && !(this.field && g.ppos.distanceTo(this.field.line) < 45)) this.clearField();
       return;
     }
     this.t += dt;
@@ -530,7 +605,7 @@ export class Siege {
     this.spread();
     for (let i = this.raiders.length - 1; i >= 0; i--) {
       const r = this.raiders[i];
-      if (r.state === 'flee' && r.pos.distanceTo(this.landing(r.ship)) < 1.5) {
+      if (r.state === 'flee' && (r.pos.distanceTo(this.landing(r.ship)) < 1.5 || (this.field && (this.dist(r.pos) > WALL_R + 46 || r.t > 30)))) {
         if (r.sack > 0) this.stats.lost += r.sack;
         this.dropRig(r);
         this.raiders.splice(i, 1);
@@ -540,18 +615,41 @@ export class Siege {
     const landed = this.ships.every((s) => s.landed);
     if (!this.routed && landed && !this.raiders.some((r) => r.state === 'ship') && ashore <= Math.max(2, this.total * 0.3)) {
       this.routed = true;
-      for (const r of this.raiders) if (r.state !== 'down' && r.state !== 'flee') this.setState(r, 'flee');
-      if (ashore) g.ui.toast('One of them shouts, and the rest turn. <b>They are running for the ships!</b>', 'big');
+      // With the line broken nobody has beaten them, they have what they came for: the one with the torch still means to use it.
+      for (const r of this.raiders) if (r.state !== 'down' && r.state !== 'flee' && !(r.arson && this.broke)) this.setState(r, 'flee');
+      if (ashore) g.ui.toast(this.field ? 'A horn, thin and far back. They look round for each other, and there are not enough of them. <b>They are running!</b>' : 'One of them shouts, and the rest turn. <b>They are running for the ships!</b>', 'big');
     }
     if (!this.broke && this.t > 5 && !this.soldiers().some((n) => n.task === 'battle')) {
-      this.broke = g.lineLost = true;
-      g.ui.toast('<b>The line is broken.</b> There is nobody in the breach but you.', 'big');
+      this.broke = true;
+      if (!this.field) g.lineLost = true;
+      g.ui.toast(this.field ? '<b>The line is broken.</b> There is nobody out here but you. <b>Get back through the gate</b>, or stand alone.' : '<b>The line is broken.</b> There is nobody in the breach but you.', 'big');
+    }
+    if (this.field) {
+      // Lost: you are down, or you have left the field to them.
+      if (g.dead || (this.broke && !this.routed && this.dist(g.ppos) < WALL_R - 1)) { this.quit(false); return; }
+      if (this.left() === 0 && (this.calm += dt) > 2.5) this.quit(true);
+      return;
     }
     if (landed && this.left() === 0 && (this.calm += dt) > 2.5) this.finish();
   }
 
+  /** The field is one side's or the other's. */
+  private quit(won: boolean): void {
+    const g = this.g, f = this.field!, down = this.soldiers().filter((n) => n.task === 'down');
+    this.alarm = false;
+    for (const n of this.soldiers()) {
+      if (n.task === 'down') { n.task = 'recover'; n.timer = 0; n.hp = 40; }
+      else if (n.task === 'battle') { n.task = 'wander'; n.target = null; n.wait = 3 + Math.random() * 4; n.phase = 0; }
+    }
+    // They do not stand about on a field they have won: back to their fires, out of sight.
+    if (!won) this.clearField();
+    g.refreshHeld();
+    f.done(won, down, this.stats.killed);
+  }
+
   /** Where a ship's crew wades ashore. */
   private landing(i: number): THREE.Vector3 {
+    if (this.field) return this.field.away;
     const s = this.ships[i];
     const p = new THREE.Vector3(LAKE.x, 0, LAKE.z).addScaledVector(s.dir, LAKE.r + 2.2);
     p.y = heightAt(p.x, p.z);
@@ -664,7 +762,7 @@ export class Siege {
   /** Who a raider goes for: whoever is in front of them and not already swarmed. */
   private chooseFoe(r: Raider): Npc | 'you' | null {
     const on = (f: Npc | 'you') => this.raiders.filter((o) => o !== r && o.state === 'fight' && o.foe === f).length;
-    let best: Npc | 'you' | null = null, bd = r.arson ? 1.6 : r.slip ? 2.2 : 6;
+    let best: Npc | 'you' | null = null, bd = r.arson ? 1.6 : r.slip ? 2.2 : this.field ? 13 : 6;
     const all: (Npc | 'you')[] = [...this.soldiers().filter((n) => n.task === 'battle'), 'you'];
     for (const f of all) {
       if (!this.foeUp(f) || (r.slip && f !== 'you')) continue;
@@ -711,6 +809,7 @@ export class Siege {
         break;
       }
       case 'run': {
+        if (this.field && r.t < 0) { guard = 1; break; } // forming up
         if ((r.think -= dt) <= 0) {
           r.think = 0.35;
           r.foe = this.chooseFoe(r);
@@ -725,6 +824,12 @@ export class Siege {
           if (this.step(r, this.city.site!.front, 4.8, 1.8, dt, this.toHouse)) this.setState(r, 'loot');
           break;
         }
+        if (this.field) {
+          // At the line, and if there is none left, at you, as far as the gate.
+          r.t = Math.min(r.t, 1);
+          this.step(r, this.lineSize() ? this.field.line : g.ppos, 3.8, 1.5, dt);
+          break;
+        }
         const goal = g.store ? g.store.door : g.world.firePos;
         if (this.step(r, goal, 4.6, this.storeReach, dt, this.toStore)) this.setState(r, 'loot');
         break;
@@ -734,7 +839,7 @@ export class Siege {
         if (!f || !this.foeUp(f)) { this.setState(r, 'run'); break; }
         const p = this.foePos(f), d = p.distanceTo(r.pos);
         if ((r.stun -= dt) > 0) break; // reeling
-        if (d > 9) { this.setState(r, 'run'); break; }
+        if (d > (this.field ? 16 : 9)) { this.setState(r, 'run'); break; }
         if (r.swing > 0) {
           r.swing += dt;
           r.face = turn(r.face, Math.atan2(p.x - r.pos.x, p.z - r.pos.z), 4 * dt);
@@ -751,7 +856,7 @@ export class Siege {
           r.think = 0.5;
           const other = this.chooseFoe(r);
           if (other && other !== f) r.foe = other;
-          if (r.t > 4 && Math.random() < 0.3 / Math.max(1, this.lineSize() - 1)) { r.slip = true; this.setState(r, 'run'); break; }
+          if (!this.field && r.t > 4 && Math.random() < 0.3 / Math.max(1, this.lineSize() - 1)) { r.slip = true; this.setState(r, 'run'); break; }
         }
         if (d > 1.65) this.step(r, p, d > 4 ? 4.4 : 2.2, 1.5, dt);
         r.face = turn(r.face, Math.atan2(p.x - r.pos.x, p.z - r.pos.z), 9 * dt);
@@ -830,7 +935,7 @@ export class Siege {
     if (f === 'you') {
       // The other one gives you a moment before his own swing.
       for (const o of this.raiders) if (o !== r && o.foe === 'you' && o.swing === 0) o.cool = Math.max(o.cool, 0.6);
-      g.hurt(20, 'A raider from the sea cut you down in the breach', r.pos);
+      g.hurt(20, this.field ? 'A soldier cut you down among the burnt barley' : 'A raider from the sea cut you down in the breach', r.pos);
       return;
     }
     const cover = this.covered(f);
@@ -901,12 +1006,13 @@ export class Siege {
 
   /** Where the i-th of n soldiers stands under the current order, which way they look, and the way there from far off. */
   private place(i: number, n: number): { slot: THREE.Vector3; face: number } {
-    const g = this.g, off = (i - (n - 1) / 2) * 1.15, o = this.order, out = Math.atan2(this.out.x, this.out.z);
+    const g = this.g, fl = this.field, off = (i - (n - 1) / 2) * 1.15, o = this.order, out = fl ? Math.atan2(fl.out.x, fl.out.z) : Math.atan2(this.out.x, this.out.z);
     if (o === 'me') {
       // Either side of you, half a step back, looking where you look.
       const f = g.pface, side = (i % 2 ? -1 : 1) * (Math.floor(i / 2) + 1) * 1.15;
       return { slot: new THREE.Vector3(g.ppos.x + Math.cos(f) * side - Math.sin(f) * 0.4, 0, g.ppos.z - Math.sin(f) * side - Math.cos(f) * 0.4), face: f };
     }
+    if (fl) return { slot: (o === 'back' ? fl.gate : fl.line).clone().addScaledVector(fl.along, off).addScaledVector(fl.out, o === 'advance' ? 8 : o === 'back' ? 1.5 : 0), face: out };
     if (o === 'back' && g.store) {
       // Across the storehouse door, facing the way they will come.
       const d = g.store.door, dx = this.breach.x - d.x, dz = this.breach.z - d.z, l = Math.hypot(dx, dz) || 1;
@@ -920,6 +1026,7 @@ export class Siege {
     const g = this.g, o = (['hold', 'advance', 'back', 'me'] as Order[])[k - 1];
     if (!this.alarm || g.command !== 1 || !o || o === this.order) return;
     this.order = o;
+    if (this.field) { g.ui.toast({ hold: '"<b>Hold here!</b>" The shields close up.', advance: '"<b>Forward!</b>" The line walks out over the stubble, in step.', back: '"<b>Back to the gate!</b>"', me: '"<b>To me!</b>"' }[o]); return; }
     g.ui.toast({ hold: '"<b>Hold the gap!</b>" The shields close across it.', advance: '"<b>Forward!</b>" The line walks out over the rubble, in step.', back: '"<b>Back! Back to the storehouse!</b>"', me: '"<b>To me!</b>"' }[o]);
   }
 
@@ -978,11 +1085,18 @@ export class Siege {
   }
 
   /** A thrown spear passing from a to b. */
-  spearHit(dist: (q: THREE.Vector3) => number, from: THREE.Vector3): boolean {
+  spearHit(dist: (q: THREE.Vector3) => number, from: THREE.Vector3, dmg = 70): Raider | undefined {
     const r = this.raiders.find((o) => o.state !== 'down' && dist(o.pos.clone().setY(o.pos.y + 1)) < 0.55);
-    if (!r) return false;
-    this.wound(r, 70, from, 'you');
-    return true;
+    if (r) this.wound(r, dmg, from, 'you');
+    return r;
+  }
+
+  /** You turned his blow aside: his arm is flung wide and the shield with it. */
+  parried(who: (p: THREE.Vector3) => boolean): void {
+    const r = this.raiders.find((o) => o.state === 'fight' && who(o.pos));
+    if (!r) return;
+    r.swing = 0; r.stun = 1.3; r.flinch = 1; r.cool = Math.max(r.cool, 0.8);
+    r.shove.copy(r.pos).sub(this.g.ppos).setY(0).normalize().multiplyScalar(6);
   }
 
   private dropRig(r: Raider): void {
@@ -995,6 +1109,7 @@ export class Siege {
     this.raiders = [];
     for (const s of this.ships) s.obj.removeFromParent();
     this.ships = [];
+    this.field = null;
   }
 
   private finish(): void {

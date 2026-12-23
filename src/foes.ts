@@ -4,6 +4,7 @@ import { slide } from './fight';
 import { heightAt, mulberry32, smoothstep } from './noise';
 import { settings } from './settings';
 import type { Game, Npc } from './game';
+import type { EpochNo } from './epochs';
 
 /**
  * Other people, who want what yours have. Bands of them come down on the camp, wait beside the road you travel by, and
@@ -56,13 +57,20 @@ interface Dart { obj: THREE.Object3D; pos: THREE.Vector3; vel: THREE.Vector3; dm
 
 const TAU = Math.PI * 2;
 const turn = (a: number, b: number, k: number) => a + (((((b - a + Math.PI) % TAU) + TAU) % TAU) - Math.PI) * Math.min(1, k);
-const WEAPON: Record<number, Record<FoeKind, M.ItemKind>> = {
+const WEAPON: Record<EpochNo, Record<FoeKind, M.ItemKind>> = {
   1: { fighter: 'club', brute: 'club', thrower: 'spear' },
   2: { fighter: 'club', brute: 'club', thrower: 'spear' },
   3: { fighter: 'copperaxe', brute: 'club', thrower: 'spear' },
   4: { fighter: 'bronzesword', brute: 'bronzesword', thrower: 'spear' },
+  5: { fighter: 'sword', brute: 'sword', thrower: 'spear' },
 };
-const WHO = ['', 'the people from over the ridge', 'the hill people', 'men from the dry country', 'masterless men off the ships'];
+const WHO: Record<EpochNo, string> = {
+  1: 'the people from over the ridge', 2: 'the hill people', 3: 'men from the dry country', 4: 'masterless men off the ships', 5: 'foragers from the army on the plain',
+};
+/** Who comes on the first raid. None: nobody raids in that epoch (Epoch IV has its ships instead, epoch4.ts, and V an army that stays outside the wall). */
+const PARTY: Record<EpochNo, FoeKind[]> = {
+  1: ['fighter', 'fighter', 'thrower'], 2: ['fighter', 'fighter', 'thrower', 'brute'], 3: ['fighter', 'fighter', 'fighter', 'thrower', 'brute'], 4: [], 5: [],
+};
 const JAB = 0.6;
 
 export class Foes {
@@ -100,12 +108,12 @@ export class Foes {
     const foes = kinds.map((kind, i) => {
       const s = KINDS[kind];
       const rig = M.makeHuman({
-        skin: pick([0xa8704a, 0x9c6a45, 0xb07a52, 0x8f5f3e]), fur: g.epoch === 4 ? pick([0xb59a70, 0x9c5a3a, 0xa8906a]) : pick([0x3e3228, 0x54402e, 0x2f2a26]),
+        skin: pick([0xa8704a, 0x9c6a45, 0xb07a52, 0x8f5f3e]), fur: g.epoch >= 4 ? pick([0xb59a70, 0x9c5a3a, 0xa8906a]) : pick([0x3e3228, 0x54402e, 0x2f2a26]),
         hair: pick([0x14100c, 0x2a1a10, 0x3a3028]), beard: rng() < 0.75, scale: s.scale * (0.98 + rng() * 0.04),
       });
       M.setHeld(rig, WEAPON[g.epoch][kind]);
       if (kind === 'brute' && g.epoch < 4) rig.hand.children[0].scale.setScalar(1.35);
-      if (g.epoch === 4) { M.setArmour(rig, 'raider', kind !== 'thrower'); if (kind !== 'fighter') rig.shield.clear(); }
+      if (g.epoch >= 4) { M.setArmour(rig, 'raider', kind !== 'thrower'); if (kind !== 'fighter') rig.shield.clear(); }
       const a = (i / kinds.length) * TAU + rng(), r = aim === 'raid' ? 2 + i * 0.6 : 1.9 + rng() * 0.8;
       const pos = new THREE.Vector3(x + Math.cos(a) * r, 0, z + Math.sin(a) * r);
       g.world.resolve(pos, 0.4);
@@ -127,18 +135,17 @@ export class Foes {
 
   /** Who comes, by epoch and by how many times they have been before. */
   private party(times: number): FoeKind[] {
-    const base: FoeKind[][] = [[], ['fighter', 'fighter', 'thrower'], ['fighter', 'fighter', 'thrower', 'brute'], ['fighter', 'fighter', 'fighter', 'thrower', 'brute'], []];
-    const p = [...base[this.g.epoch]];
+    const p = [...PARTY[this.g.epoch]];
     for (let i = 0; i < Math.min(3, times); i++) p.push((['brute', 'fighter', 'thrower'] as const)[i % 3]);
     return p;
   }
 
   private count(): number { let n = 0; for (const k of this.g.done) if (k.startsWith('raid:')) n++; return n; }
 
-  /** Every other day, in the long light before dusk, once there is something here worth taking. Epoch IV has its ships. */
+  /** Every other day, in the long light before dusk, once there is something here worth taking. */
   private schedule(): void {
     const g = this.g;
-    if (g.epoch === 4 || !g.met || !g.everLit || g.arrival || g.isNight() || g.interior || g.lesson || g.modal || this.raid) return;
+    if (!PARTY[g.epoch].length || !g.met || !g.everLit || g.arrival || g.isNight() || g.interior || g.lesson || g.modal || this.raid) return;
     if (g.day < 2 || g.day % 2 || g.done.has(`raid:${g.day}`)) return;
     const when = 0.42;
     if (g.phase > when + 0.2) return;
@@ -166,7 +173,7 @@ export class Foes {
       g.sound.play('drum', { bus: 'music', vol: 1, rate: 0.9 });
       g.ui.toast(`<b>Raiders!</b> ${b.total} of ${WHO[g.epoch]}, coming down at a run for your ${g.epoch === 1 ? 'fire and your meat' : 'grain'}. `
         + (fighters.length ? `${fighters.map((o) => o.name).join(' and ')} ${fighters.length > 1 ? 'pick' : 'picks'} up a spear and ${fighters.length > 1 ? 'stand' : 'stands'} with you. ` : 'Nobody here has ever learned to fight. ')
-        + '<b>Click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside.', 'now');
+        + '<b>Click</b> to strike, <b>hold</b> for a heavy blow, <b>Space</b> to spring aside, <b>R</b> just as a blow lands to turn it.', 'now');
       return b;
     }
     return null;
@@ -407,7 +414,7 @@ export class Foes {
     root.rotation.set(pitch, f.face, 0);
     if (f.state === 'down' && f.t > 1.5) return;
     M.animateHuman(f.rig, f.walkT, f.moving ? 1 : 0, dt, 0, {
-      run: f.gait > 3.6 ? 1 : 0, guard: f.kind === 'fighter' && g.epoch === 4 ? f.guard : 0, fear, squat, hit: f.state === 'down' ? 0 : f.flinch, swingP, throwP, heavy, crouch: f.state === 'circle' || f.state === 'close' ? 0.18 : 0,
+      run: f.gait > 3.6 ? 1 : 0, guard: f.kind === 'fighter' && g.epoch >= 4 ? f.guard : 0, fear, squat, hit: f.state === 'down' ? 0 : f.flinch, swingP, throwP, heavy, crouch: f.state === 'circle' || f.state === 'close' ? 0.18 : 0,
       mood: f.state === 'down' ? undefined : 'angry', lookAt: f.target === 'you' ? null : undefined,
     });
   }
@@ -469,6 +476,7 @@ export class Foes {
         return was.clone().addScaledVector(ab, t).distanceTo(c) < 0.6;
       };
       if (!g.dead && !g.interior && through(g.ppos) && g.hurt(s.dmg, 'A thrown spear found you', s.pos.clone().addScaledVector(s.vel, -0.2))) { gone(); continue; }
+      if (g.turned && through(g.ppos)) { g.turned = false; s.vel.multiplyScalar(-0.2).setY(3.5); continue; } // knocked out of the air
       const n = g.npcs.find((o) => o.task === 'defend' && through(o.pos));
       if (n) { n.hp -= s.dmg; n.flinch = 1; if (n.hp <= 0) { n.task = 'down'; n.timer = 0; } gone(); continue; }
       if (s.pos.y < heightAt(s.pos.x, s.pos.z) + 0.35) { s.vel.set(0, 0, 0); s.life = 12; g.sound.play('spearLand', { at: s.pos, carry: 8 }); }
@@ -505,11 +513,22 @@ export class Foes {
   }
 
   /** A thrown spear passing close. */
-  speared(dist: (q: THREE.Vector3) => number): boolean {
+  speared(dist: (q: THREE.Vector3) => number, dmg = 60, heavy = true): Foe | undefined {
     const f = this.live().find((o) => dist(o.pos.clone().setY(o.pos.y + 1)) < 0.55);
-    if (!f) return false;
-    this.wound(f, f.state === 'sit' ? 140 : 60, this.g.ppos, 'you', true);
-    return true;
+    if (f) this.wound(f, f.state === 'sit' && heavy ? 140 : dmg, this.g.ppos, 'you', heavy);
+    return f;
+  }
+
+  /** You turned his blow aside: off balance, and open, for a good second. */
+  parried(who: (p: THREE.Vector3) => boolean): void {
+    const f = this.live().find((o) => who(o.pos));
+    if (!f || f.kind === 'thrower' && f.state !== 'wind') return;
+    this.set(f, 'reel');
+    f.t = -0.6;
+    f.combo = 0;
+    f.landed = true;
+    f.flinch = 1;
+    f.shove.copy(f.pos).sub(this.g.ppos).setY(0).normalize().multiplyScalar(f.kind === 'brute' ? 3 : 6);
   }
 
   private wound(f: Foe, dmg: number, from: THREE.Vector3, by: 'you' | Npc, heavy: boolean): void {
