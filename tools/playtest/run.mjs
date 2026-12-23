@@ -18,7 +18,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, readdirSync, statSync, rmSync, symlinkSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, freemem } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -98,6 +98,9 @@ const wsUrl = await new Promise((res, rej) => {
   setTimeout(() => rej(new Error('Chrome did not start\n' + buf)), 20000);
 });
 
+// The last things Chrome said, to go with a crash (a renderer killed for memory says so here, if anywhere).
+const chromeSaid = [];
+chrome.stderr.on('data', (d) => { chromeSaid.push(...String(d).split('\n').filter((l) => /FATAL|ERROR|Check failed|crash|memory|OOM|killed/i.test(l) && !/CVDisplayLink|updater/.test(l))); chromeSaid.splice(0, chromeSaid.length - 6); });
 const ws = new WebSocket(wsUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let seq = 0;
@@ -120,7 +123,7 @@ const send = (method, params = {}, sessionId, limit = 60000) => new Promise((res
   if (lost) return rej(lost);
   const id = ++seq;
   const late = setTimeout(() => { if (pending.delete(id)) rej(new Error(`Chrome gave no answer to ${method} in ${limit / 1000} s (the page's process has stalled; not a result about the game)`)); }, limit);
-  pending.set(id, { res: (v) => { clearTimeout(late); res(v); }, rej: (e) => { clearTimeout(late); rej(e); } });
+  pending.set(id, { sessionId, method, since: Date.now(), res: (v) => { clearTimeout(late); res(v); }, rej: (e) => { clearTimeout(late); rej(e); } });
   ws.send(JSON.stringify({ id, method, params, sessionId }));
 });
 
@@ -133,22 +136,60 @@ const shutdown = async () => {
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); } catch { /* Chrome's leftovers in the temp dir */ }
 };
 
+/** Fail every call still waiting on one page, at once. */
+const failSession = (sessionId, err) => {
+  for (const [id, p] of pending) if (p.sessionId === sessionId) { pending.delete(id); p.rej(err); }
+};
+// Told when any page's process crashes, so the scenario on it fails at once instead of waiting out its limits.
+await send('Target.setDiscoverTargets', { discover: true });
+/** All the CPU the page processes have used so far, in seconds (null if Chrome will not say). */
+const rendererCpu = async () => {
+  const { processInfo } = await send('SystemInfo.getProcessInfo', {}, undefined, 10000).catch(() => ({}));
+  return processInfo ? processInfo.filter((p) => p.type === 'renderer').reduce((a, p) => a + p.cpuTime, 0) : null;
+};
+/** A call that has waited this long with the page's process doing nothing means the process has hung. */
+const IDLE_LIMIT = 60000;
+
 /* ------------------------------------------------------------------ one scenario */
 
 async function runScenario(sc) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const S = (m, p, limit) => send(m, p, sessionId, limit);
+  const S = (m, p, limit) => {
+    if (dead) return Promise.reject(dead);
+    return send(m, p, sessionId, limit);
+  };
   const consoleLines = [];
+  // The page dead (its process crashed or was killed, or it stopped answering): every call on it fails from then on, with this.
+  let dead = null;
+  const die = (why) => {
+    if (dead) return;
+    const said = chromeSaid.length ? ` Chrome's last words: ${chromeSaid.join(' | ').slice(0, 600)}` : '';
+    dead = new Error(`The game page died: ${why}, at ${new Date().toTimeString().slice(0, 8)}, free memory ${Math.round(freemem() / 1e6)} MB. Not a result about the game's checks; the scenario stops here.${said}`);
+    failSession(sessionId, dead);
+  };
   const onEvent = (m) => {
+    if (m.method === 'Target.targetCrashed' && m.params.targetId === targetId) return die(`its process crashed (${m.params.status}, code ${m.params.errorCode})`);
+    if (m.method === 'Target.detachedFromTarget' && m.params.sessionId === sessionId) return die('Chrome let go of it');
+    if (m.method === 'Target.targetDestroyed' && m.params.targetId === targetId) return die('Chrome closed it');
     if (m.sessionId !== sessionId) return;
+    if (m.method === 'Inspector.targetCrashed') return die('its process crashed');
     if (m.method === 'Runtime.exceptionThrown') consoleLines.push('EXCEPTION ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) {
       consoleLines.push(`${m.params.type}: ` + m.params.args.map((a) => a.value ?? a.description ?? '').join(' ').slice(0, 300));
     }
   };
   listeners.push(onEvent);
+  // A call left waiting while the page's processes use no CPU at all: the process has hung (an answer that is only slow keeps it busy).
+  let idleSince = null, cpuWas = null;
+  const watchdog = setInterval(async () => {
+    const waiting = [...pending.values()].some((p) => p.sessionId === sessionId && Date.now() - p.since > 15000);
+    const cpu = waiting ? await rendererCpu() : null;
+    if (!waiting || cpu === null || cpuWas === null || Math.abs(cpu - cpuWas) > 0.5) { idleSince = waiting ? Date.now() : null; cpuWas = cpu; return; }
+    if (Date.now() - idleSince > IDLE_LIMIT) die(`it stopped answering, its process idle for ${IDLE_LIMIT / 1000} s`);
+  }, 5000);
   await S('Runtime.enable');
+  await S('Inspector.enable').catch(() => {});
   await S('Page.enable');
   await S('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   // Nothing saved by the scenario before: the land a page builds depends on the last save.
@@ -176,6 +217,7 @@ async function runScenario(sc) {
   const t0 = Date.now();
   while (!(await evaluate('!!window.playtest', 30000).catch(() => false))) {
     if (lost) throw lost;
+    if (dead) throw dead;
     if (Date.now() - t0 > 60000) throw new Error('the game never got ready (no window.playtest after 60 s)');
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -198,6 +240,7 @@ async function runScenario(sc) {
         const there = await evaluate(`!window.__old && !!window.playtest && !!(${ok ? ok.toString() : '() => true'})(window.playtest)`, 30000).catch((e) => { said = String(e.message ?? e); return false; });
         if (there) return;
         if (lost) throw lost;
+        if (dead) throw dead;
         if (Date.now() - from > max) throw new Error(`the page did not come back in ${max / 1000} s${said ? `; last answer: ${said}` : ''}`);
         await new Promise((r) => setTimeout(r, 250));
       }
@@ -230,10 +273,12 @@ async function runScenario(sc) {
   } catch (e) {
     res.error = String(e.stack ?? e).split('\n').slice(0, 6).join('\n');
   }
+  if (dead && !res.error) res.error = String(dead.message);
   const outside = await evaluate('window.outside ?? []').catch(() => []);
   if (outside.length) res.notes.push('Input from outside, and what let go of the mouse: ' + JSON.stringify(outside));
   try { res.watch = await evaluate('window.playtest.report()'); } catch (e) { res.watch = { issues: [{ kind: 'harness', who: 'page', detail: String(e), t: 0, count: 1 }], toasts: [], log: [], msPerFrame: {} }; }
   res.seconds = Math.round((Date.now() - started) / 1000);
+  clearInterval(watchdog);
   listeners.splice(listeners.indexOf(onEvent), 1);
   await send('Target.closeTarget', { targetId }).catch(() => {});
   return res;
@@ -288,6 +333,6 @@ writeFileSync(join(OUT, 'report.md'), md.join('\n'));
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(results, null, 2));
 console.log(`\nReport: ${join(OUT, 'report.md')}`);
 // Not results about the game: these have still to be run.
-const unrun = results.filter((r) => /Chrome went away/.test(`${r.error} ${JSON.stringify(r.watch?.issues ?? [])}`)).map((r) => r.file);
-if (unrun.length) console.log(`Not run to the end, Chrome quit: ${unrun.join(' ')}`);
+const unrun = results.filter((r) => /Chrome went away|The game page died/.test(`${r.error} ${JSON.stringify(r.watch?.issues ?? [])}`)).map((r) => r.file);
+if (unrun.length) console.log(`Not run to the end, Chrome or the page died (run these again): ${unrun.join(' ')}`);
 process.exit(fails || results.some((r) => r.error) ? 1 : 0);
