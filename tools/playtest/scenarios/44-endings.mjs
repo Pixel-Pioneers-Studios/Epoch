@@ -2,16 +2,18 @@
  * The end of each epoch, acted out (src/finale.ts). One path per page, so one town: 44-endings-a and 44-endings2..4(-a) are the rest.
  */
 export const ending = (epoch, query, paths = ['wanderer', 'ascendant']) => ({
-  about: `The end of Epoch ${['', 'I', 'II', 'III', 'IV'][epoch]}, on both paths: before the summary, the people act out its epilogue
+  about: `The end of Epoch ${['', 'I', 'II', 'III', 'IV', 'V'][epoch]}, on both paths: before the summary, the people act out its epilogue
 while its lines come up over them, and they hold it behind the summary.
 Expect, Wanderer: ${[, 'the tribe picks up spears and meat and walks off north in a file while you stand by the fire',
     'farmers reap, carry sheaves to the granary, someone squats at its door marking a tablet; you stand among them',
     'scribes squat writing in front of the house of tablets, others carry tablets in; you squat writing with them',
-    'everyone in the breach, soldiers with spears in front, looking out over the water at the ships'][epoch]}.
+    'everyone in the breach, soldiers with spears in front, looking out over the water at the ships',
+    'a line for water at the fountain house, everyone with a jar and you among them; a physician washes their hands beside it'][epoch]}.
 Ascendant: ${[, 'a teller speaks by the fire to the tribe sitting round it, then they all kneel to you',
     'a priest speaks to rows of kneeling people in front of you, farmers lay sheaves at his feet, then he goes to the granary door',
     'at the foot of the temple: rows kneel to you, scribes write at your sides, a priest speaks to them',
-    'a carver works at the temple wall, someone kneels to you asking, soldiers stand off at the edge'][epoch]}.
+    'a carver works at the temple wall, someone kneels to you asking, soldiers stand off at the edge',
+    'rows of the sick kneel in front of the stone ward and you, a priest speaks to them, a physician washes their hands off at the side'][epoch]}.
 Nobody stands about idle, nobody walks through a wall or the fire, and the camera sees the people doing it.`,
   query,
   async run(t) {
@@ -27,6 +29,8 @@ Nobody stands about idle, nobody walks through a wall or the fire, and the camer
         const G = pt.G;
         // Epoch III's ending is about writing: two scribes, so there is a house of tablets (or a temple) to stage it at.
         if (e === 3) G.npcs.filter((n) => n.role === 'none' || n.role === 'hunter').slice(0, 2).forEach((n) => { n.role = 'scribe'; });
+        // Epoch V's is about clean water and nursing: a physician, and the cistern covered.
+        if (e === 5) { G.npcs.find((n) => n.role === 'none' || n.role === 'farmer').role = 'physician'; Object.assign(G.city5, { ward: 1, led: 4, found: 1, shut: 1, cistern: 1, vote: 1, war: 1, broken: 1 }); }
         G.foes?.clear?.();
         pt.setPhase(0.3);
         G.beginTimeSkip();

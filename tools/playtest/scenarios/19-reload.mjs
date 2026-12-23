@@ -41,11 +41,7 @@ const differ = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== J
 /** Really reload the page: back at the title, with nothing left of the game that was. */
 async function refresh(t, also = '') {
   await t.page((pt, also) => { window.__old = true; location.href = location.pathname + '?playtest' + also; }, also);
-  const t0 = Date.now();
-  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
-    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
-    await new Promise((r) => setTimeout(r, 250));
-  }
+  await t.back();
 }
 /** Reload, and load `snap` (or, without one, the quicksave) as the menu would. */
 async function reload(t, snap) {
@@ -111,29 +107,43 @@ async function walkOn(t) {
   return on;
 }
 
+/** You, well out of a raider's way: on the far side of the town from the ships. Beside the house of tablets, some towns had the
+ * man with the torch run right into you, and he fought you for ever, because the raid here keeps you from dying. */
+const aside = (pt) => {
+  const G = pt.G, s = G.siege, h = s.city.site.pos, f = G.world.firePos, sea = s.ships[0].obj.position;
+  const a = Math.atan2(f.x - sea.x, f.z - sea.z);
+  pt.teleport(f.x + Math.sin(a) * 40, f.z + Math.cos(a) * 40, Math.atan2(h.x - f.x, h.z - f.z));
+};
+
 export default {
   about: `Two things the other Epoch IV scenarios take for granted. First a raid that nobody stops: one of the raiders with a
 torch has to find his own way through the gap to the house of tablets and set it alight. Then a real save, a real page
 reload and a real load: the raked-out house, the well, the two refugees, the letters and the command all have to be there,
-and the town has to stand exactly where it stood. Then the same in Epochs II, III and IV for a town grown by live timelapses.`,
+and the town has to stand exactly where it stood. 19-reload2 does the same for a town grown by live timelapses.`,
   query: 'epoch=4',
   async run(t) {
     await t.page((pt) => {
       const G = pt.G, s = G.siege, f = G.world.firePos;
       G.met = G.contacted = G.seen = G.armed = G.bloomBuilt = G.bloomed = true; G.granary = 16; G.askT = 1e9; G.trust = 70;
-      const h = s.city.site.pos, e = s.city.site.front;
-      pt.teleport(e.x + (e.x - h.x) * 1.6 + 3, e.z + (e.z - h.z) * 1.6 + 3, Math.atan2(h.x - e.x, h.z - e.z));
       G.hp = 100; pt.setPhase(0.75); pt.step(0.5);
       s.begin();
     });
+    await t.page(aside);
     // Nobody in his way, and you out of reach.
-    const seen = await t.page((pt) => { const G = pt.G, s = G.siege; const at = pt.until(() => { G.hp = 100; return s.raiders.some((r) => r.arson && r.state === 'loot'); }, 90); const i = s.raiders.findIndex((r) => r.arson); return { at, i, alarm: s.alarm, state: s.raiders.filter((r) => r.torch).map((r) => `${r.state}@${r.pos.x | 0},${r.pos.z | 0}`) }; });
+    const seen = await t.page((pt) => { const G = pt.G, s = G.siege; const at = pt.until(() => { G.hp = 100; return s.raiders.some((r) => r.arson && r.state === 'loot'); }, 90); const i = s.raiders.findIndex((r) => r.arson); const xz = (v) => `${v.x | 0},${v.z | 0}`; return { at, i, alarm: s.alarm, you: xz(G.ppos), front: xz(s.city.site.front), foe: i < 0 ? null : s.raiders[i].foe === 'you' ? 'you' : s.raiders[i].foe?.name ?? null, state: s.raiders.filter((r) => r.torch).map((r) => `${r.state}@${r.pos.x | 0},${r.pos.z | 0}`) }; });
     t.check('the raider with the torch finds the house of tablets on his own', seen.at >= 0, seen);
     if (seen.at >= 0) await t.film('torch', 'The torch going under the eaves', { focus: 'raider:' + seen.i, frames: 8, every: 0.3, dist: 6, height: 2.5, angle: 2.4 });
-    const lit = await t.page((pt) => pt.until(() => pt.G.house === 1, 6));
+    const lit = await t.page((pt) => pt.until(() => { pt.G.hp = 100; return pt.G.house === 1; }, 6));
     t.check('he sets it alight', lit >= 0, lit);
-    await t.page((pt) => pt.step(4));
+    // Back to the house for the picture; a raider must not kill you between two looks.
+    await t.page((pt) => {
+      const G = pt.G, h = G.siege.city.site.pos, e = G.siege.city.site.front;
+      pt.until(() => { G.hp = 100; return false; }, 3);
+      pt.teleport(e.x + (e.x - h.x) * 1.6 + 3, e.z + (e.z - h.z) * 1.6 + 3, Math.atan2(h.x - e.x, h.z - e.z));
+      pt.until(() => { G.hp = 100; return false; }, 1);
+    });
     await t.shot('burning', 'The house alight in the raid: game camera');
+    await t.page(aside);
     const over = await t.page((pt) => { const G = pt.G; const a = pt.until(() => { G.hp = 100; return !G.siege.alarm && !G.siege.city.burning(); }, 240); return { a, house: G.house, broke: G.siege.broke, toasts: pt.toasts.slice(-8).map((x) => x.text) }; });
     t.check('the raid and the fire both end', over.a >= 0 && over.house >= 2, over);
 
@@ -160,7 +170,15 @@ and the town has to stand exactly where it stood. Then the same in Epochs II, II
     await t.shot('after', 'After the reload: game camera');
     const moved = differ(stood, await t.page(town));
     t.check('and it stands where it did: houses, fields, the well, the house of tablets', !moved.length, moved.length ? moved : `${stood.buildings.length} buildings, ${stood.fields.length} fields`);
+  },
+};
 
+/** 19-reload2: by itself, so that Chrome starts with nothing left over from the raid. */
+export const live = {
+  about: `A town grown by live timelapses, in Epochs II, III and IV: saved, really reloaded and loaded, it has to stand exactly where
+it stood. Then the start of the epoch after a death, and a save from before layouts were kept.`,
+  query: 'epoch=4',
+  async run(t) {
     // The same for a town nobody faked: Epoch I played with people of these trades, then every timelapse lived through.
     // A new story starts in the first land, as the title's New Game makes sure (main.ts, begin); the page would otherwise
     // come back in the land of the last save, the coast, which has no way on.

@@ -12,6 +12,7 @@ The prompts and the goals call it "${name}", never anything else.`,
   async run(t) {
     await t.page((pt, q) => {
       if (!q) pt.newGame();
+      pt.G.met = pt.G.contacted = pt.G.seen = true; pt.G.askT = 1e9; // or somebody may come over to greet you at the door, and you stand there talking
       pt.setPhase(0.32); pt.step(1); pt.G.hp = 1e6; pt.G.foes.clear?.();
     }, query);
     const c = await t.page(() => { const p = window.playtest.G.world.cavePos; return [p.x, p.y, p.z]; });

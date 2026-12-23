@@ -6,6 +6,7 @@
  *   npm run playtest -- nightfall fire   only those (by file name)
  *   npm run playtest -- --list           list them
  *   npm run playtest -- --headed         watch it in a real window
+ *   npm run playtest -- --shard=1/3      a third of them, to run beside --shard=2/3 and --shard=3/3
  *
  * Output: playtest-out/<time>/report.md (+ report.json and the images it links), and playtest-out/latest -> it.
  * The report is written for a judge (the `playtester` agent, or you) to read with the pictures: the checks catch
@@ -15,7 +16,7 @@
  * Node's built-in WebSocket. The game itself is stepped by src/playtest.ts (`?playtest`), not in real time.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readdirSync, rmSync, symlinkSync, mkdtempSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readdirSync, statSync, rmSync, symlinkSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -44,13 +45,15 @@ if (flag('--list')) {
   for (const s of scenarios) console.log(`${s.file.padEnd(18)} ${s.about.split('\n')[0]}`);
   process.exit(0);
 }
-const run = wanted.length ? scenarios.filter((s) => wanted.some((w) => s.file.includes(w))) : scenarios;
+const [shard, shards] = (args.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number);
+if (!(shard >= 1 && shard <= shards)) { console.error('--shard=K/N, with K from 1 to N'); process.exit(2); }
+const run = (wanted.length ? scenarios.filter((s) => wanted.some((w) => (scenarios.some((o) => o.file === w) ? s.file === w : s.file.includes(w)))) : scenarios).filter((_, i) => i % shards === shard - 1);
 if (!run.length) { console.error('No scenario matches', wanted.join(' ')); process.exit(2); }
 if (!CHROME) { console.error('No Chrome found; set CHROME=/path/to/chrome'); process.exit(2); }
 
 /* ------------------------------------------------------------------ output */
 
-const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + (shards > 1 ? `-s${shard}` : '');
 const OUT = join(ROOT, 'playtest-out', stamp);
 mkdirSync(OUT, { recursive: true });
 const latest = join(ROOT, 'playtest-out', 'latest');
@@ -58,9 +61,11 @@ rmSync(latest, { force: true });
 try { symlinkSync(stamp, latest); } catch { /* not fatal */ }
 
 // Each run can be tens of MB of pictures, so only the newest few are kept.
-const KEEP_RUNS = 10;
+const KEEP_RUNS = 12;
 const oldRuns = readdirSync(join(ROOT, 'playtest-out'))
-  .filter((name) => /^\d{4}(-\d\d){5}$/.test(name)).sort().slice(0, -KEEP_RUNS);
+  .filter((name) => /^\d{4}(-\d\d){5}(-s\d+)?$/.test(name)).sort().slice(0, -KEEP_RUNS)
+  // Never one from the last hour: another run beside this one may still be writing to it.
+  .filter((name) => Date.now() - (statSync(join(ROOT, 'playtest-out', name), { throwIfNoEntry: false })?.birthtimeMs ?? Infinity) > 3600e3); // gone already: another shard cleared it
 for (const name of oldRuns) {
   try { rmSync(join(ROOT, 'playtest-out', name), { recursive: true, force: true }); } catch { /* not fatal */ }
 }
@@ -106,9 +111,16 @@ ws.onmessage = (ev) => {
     m.error ? rej(new Error(m.error.message + (m.error.data ? ': ' + m.error.data : ''))) : res(m.result);
   } else if (m.method) for (const l of listeners) l(m);
 };
-const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
+// Chrome gone (crashed, or closed by something else): say so at once, instead of waiting for answers that will not come.
+let lost = null, ending = 'still running';
+chrome.once('exit', (code, signal) => { ending = `${signal ?? 'exit code ' + code} at ${new Date().toTimeString().slice(0, 8)}`; });
+ws.onclose = () => setTimeout(() => { lost = new Error(`Chrome went away (${ending})`); for (const { rej } of pending.values()) rej(lost); pending.clear(); }, 200);
+// Every call has a limit: a page whose process has stalled never answers, and the run would wait for ever.
+const send = (method, params = {}, sessionId, limit = 60000) => new Promise((res, rej) => {
+  if (lost) return rej(lost);
   const id = ++seq;
-  pending.set(id, { res, rej });
+  const late = setTimeout(() => { if (pending.delete(id)) rej(new Error(`Chrome gave no answer to ${method} in ${limit / 1000} s (the page's process has stalled; not a result about the game)`)); }, limit);
+  pending.set(id, { res: (v) => { clearTimeout(late); res(v); }, rej: (e) => { clearTimeout(late); rej(e); } });
   ws.send(JSON.stringify({ id, method, params, sessionId }));
 });
 
@@ -126,7 +138,7 @@ const shutdown = async () => {
 async function runScenario(sc) {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const S = (m, p) => send(m, p, sessionId);
+  const S = (m, p, limit) => send(m, p, sessionId, limit);
   const consoleLines = [];
   const onEvent = (m) => {
     if (m.sessionId !== sessionId) return;
@@ -141,16 +153,29 @@ async function runScenario(sc) {
   await S('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   // Nothing saved by the scenario before: the land a page builds depends on the last save.
   await S('Storage.clearDataForOrigin', { origin: new URL(base).origin, storageTypes: 'local_storage' });
+  // Input nobody here sent, and what opened the pause menu: a game paused from outside fails every check for no reason of its own.
+  await S('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    const seen = window.outside = [], at = () => Math.round(performance.now());
+    for (const k of ['keydown', 'mousedown', 'click', 'blur', 'focus', 'visibilitychange', 'pointerlockchange', 'pointerlockerror'])
+      addEventListener(k, (e) => { if (e.isTrusted && seen.length < 40) seen.push([at(), k, e.key ? 'a key' : '', document.hasFocus(), !!document.pointerLockElement]); }, true);
+    // The mouse is never given to a page here. Now and then Chrome did give it, took it back when another page came to the front, and the
+    // game opened its pause menu, as it should when a player leaves the window: every check after that failed.
+    Element.prototype.requestPointerLock = function () { return Promise.reject(new DOMException('no mouse in a playtest', 'NotAllowedError')); };
+    const exit = Document.prototype.exitPointerLock;
+    Document.prototype.exitPointerLock = function () { if (seen.length < 40) seen.push([at(), 'let go of the mouse', new Error().stack.split('\\n').slice(2, 8).map((l) => l.trim().replace(/\\(.*\\/|\\?[^:]*/g, '')).join(' < ')]); return exit.call(this); };
+  })()` });
+  await S('Input.setIgnoreInputEvents', { ignore: true }); // nor does anybody's real mouse or keyboard reach it
   await S('Page.navigate', { url: base + '?playtest' + (sc.query ? '&' + sc.query : '') });
 
-  const evaluate = async (expr) => {
-    const r = await S('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, timeout: 600000 });
+  const evaluate = async (expr, limit = 620000) => {
+    const r = await S('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true, timeout: Math.min(600000, limit) }, limit);
     if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n').slice(0, 4).join('\n'));
     return r.result.value;
   };
   // Wait for the models to load and the playtester to take the clock.
   const t0 = Date.now();
-  while (!(await evaluate('!!window.playtest').catch(() => false))) {
+  while (!(await evaluate('!!window.playtest', 30000).catch(() => false))) {
+    if (lost) throw lost;
     if (Date.now() - t0 > 60000) throw new Error('the game never got ready (no window.playtest after 60 s)');
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -165,6 +190,18 @@ async function runScenario(sc) {
   const t = {
     /** Run fn(playtest, ...args) in the page; returns its (JSON) result. */
     page: (fn, ...a) => evaluate(`(${fn.toString()})(window.playtest, ...${JSON.stringify(a)})`),
+    /** After a reload: wait until the page has come back and `ok(playtest)` holds in it. The page must have set window.__old before it went. */
+    back: async (ok, max = 60000) => {
+      const from = Date.now();
+      let said = '';
+      for (;;) {
+        const there = await evaluate(`!window.__old && !!window.playtest && !!(${ok ? ok.toString() : '() => true'})(window.playtest)`, 30000).catch((e) => { said = String(e.message ?? e); return false; });
+        if (there) return;
+        if (lost) throw lost;
+        if (Date.now() - from > max) throw new Error(`the page did not come back in ${max / 1000} s${said ? `; last answer: ${said}` : ''}`);
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    },
     state: () => evaluate('window.playtest.state()'),
     step: (sec) => evaluate(`window.playtest.step(${+sec})`),
     /** Screenshot of the whole page (HUD and toasts included), from the game camera or framed by `opts`. */
@@ -193,10 +230,12 @@ async function runScenario(sc) {
   } catch (e) {
     res.error = String(e.stack ?? e).split('\n').slice(0, 6).join('\n');
   }
+  const outside = await evaluate('window.outside ?? []').catch(() => []);
+  if (outside.length) res.notes.push('Input from outside, and what let go of the mouse: ' + JSON.stringify(outside));
   try { res.watch = await evaluate('window.playtest.report()'); } catch (e) { res.watch = { issues: [{ kind: 'harness', who: 'page', detail: String(e), t: 0, count: 1 }], toasts: [], log: [], msPerFrame: {} }; }
   res.seconds = Math.round((Date.now() - started) / 1000);
   listeners.splice(listeners.indexOf(onEvent), 1);
-  await send('Target.closeTarget', { targetId });
+  await send('Target.closeTarget', { targetId }).catch(() => {});
   return res;
 }
 
@@ -206,7 +245,8 @@ const results = [];
 try {
   for (const sc of run) {
     process.stdout.write(`▶ ${sc.file} … `);
-    const r = await runScenario(sc);
+    // Still reported, as an error, so that what was not run is not taken for what passed.
+    const r = await runScenario(sc).catch((e) => ({ name: sc.name ?? sc.file, file: sc.file, about: sc.about, checks: [], images: [], notes: [], error: String(e), console: [], watch: { issues: [], toasts: [], log: [], msPerFrame: {} }, seconds: 0 }));
     results.push(r);
     const failed = r.checks.filter((c) => !c.pass).length;
     const issues = r.watch?.issues?.length ?? 0;
@@ -247,4 +287,7 @@ for (const r of results) {
 writeFileSync(join(OUT, 'report.md'), md.join('\n'));
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(results, null, 2));
 console.log(`\nReport: ${join(OUT, 'report.md')}`);
+// Not results about the game: these have still to be run.
+const unrun = results.filter((r) => /Chrome went away/.test(`${r.error} ${JSON.stringify(r.watch?.issues ?? [])}`)).map((r) => r.file);
+if (unrun.length) console.log(`Not run to the end, Chrome quit: ${unrun.join(' ')}`);
 process.exit(fails || results.some((r) => r.error) ? 1 : 0);

@@ -101,5 +101,9 @@ given has come with you.`,
     const build = await t.page(() => window.landBuild);
     t.note({ build });
     t.check('building the next land never holds a frame up for more than 25 ms', build.length === 3 && build.every((b) => b.worst <= 25), build);
+    // main.ts moveOn builds the shaders of a land with other lights ahead (Game.lightsFor): it must have guessed them right.
+    // main.ts moveOn also draws a land with other lights (the coast) once out of sight on the walk (Game.drawAhead).
+    t.check('the coast is drawn once out of sight before the bend', build[2]?.drawn > 0, build.map((b) => b.drawn));
+    t.check('each land has the lights its shaders were built for ahead', build.every((b) => b.lights === true), build.map((b) => b.lights));
   },
 };

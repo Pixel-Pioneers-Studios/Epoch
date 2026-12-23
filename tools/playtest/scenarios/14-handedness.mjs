@@ -43,7 +43,7 @@ from the right hand, and each arm swinging against the leg on its own side.`,
 
     const aim = { focus: 'player', frames: 8, cols: 4, dist: 4, height: 1.6 };
     for (const [name, angle] of [['front', 0.5], ['right', -1.6]]) {
-      await t.page((pt) => { pt.G.inv.spear = 3; pt.G.refreshHeld(); pt.step(1); pt.G.attackQueued = true; pt.step(1 / 60); });
+      await t.page((pt) => { pt.G.inv.spear = 3; pt.G.refreshHeld(); pt.step(1); pt.G.input.down.add('mouse2'); pt.step(0.9); pt.G.input.down.delete('mouse2'); pt.step(1 / 60); });
       const kind = await t.page((pt) => pt.G.throwKind);
       t.check(`it is a throw (${name})`, kind === 'throw', kind);
       await t.film(`throw-${name}`, `A spear throw, seen from the ${name}`, { ...aim, every: 0.06, angle });

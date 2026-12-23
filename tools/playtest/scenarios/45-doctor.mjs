@@ -14,9 +14,11 @@ you can sprint as long as you like.`,
     const town = await t.page((pt) => {
       const G = pt.G;
       pt.setPhase(0.3); pt.step(1); G.hp = 1e6; G.foes.clear?.();
-      G.met = G.contacted = G.wrote = true; G.trust = 100; G.inv.clay = 3; G.inv.stylus = 1; G.inv.stick = 4; G.inv.flint = 2;
+      G.met = G.contacted = G.wrote = true; G.askT = 1e9; G.trust = 100; G.inv.clay = 3; G.inv.stylus = 1; G.inv.stick = 4; G.inv.flint = 2;
       const jobs = ['farmer', 'baker', 'potter', 'builder', 'hideworker', 'firekeeper', 'smith', 'wheelwright', 'farmer', 'farmer'];
       G.npcs.forEach((n, i) => { n.role = jobs[i % jobs.length]; });
+      // A stranger may already be walking over from before `met` was set: send them back, or they talk mid-test.
+      G.npcs.forEach((n) => { if (n.task === 'approach') { n.task = 'wander'; n.ask = null; n.target = null; n.wait = 2; } });
       pt.step(0.5);
       return { roles: G.npcs.map((n) => n.role), goal: G.goalNow() };
     });
@@ -102,14 +104,16 @@ you can sprint as long as you like.`,
     const craft = await t.page((pt, o, c) => {
       const G = pt.G;
       G.inv.stick = 3; G.inv.flint = 1; G.inv.stylus = 0; G.inv.digstick = 0; G.inv.spear = 0;
+      const before = G.talking() ? document.getElementById('dlg-title')?.innerText : null;
       pt.press('c'); pt.step(0.2);
       const title = document.getElementById('dlg-title')?.innerText, list = (0, eval)(o)();
       (0, eval)(c)(/stylus/i); pt.step(1.2);
       const after = { stylus: G.inv.stylus, spear: G.inv.spear, stick: G.inv.stick, open: G.talking() };
       pt.press('c'); pt.step(0.2);
-      return { title, list, after, closed: !G.talking() };
+      return { before, title, list, after, closed: !G.talking() };
     }, `(${opts})`, `(${click})`);
     t.note(craft);
+    t.check('nobody walked up and started talking before the craft menu', !craft.before, craft.before);
     t.check('C opens a craft menu listing what can be made', craft.title === 'Craft' && craft.list.length >= 4, craft.list);
     t.check('picking the stylus makes a stylus, not a spear', craft.after.stylus === 1 && craft.after.spear === 0 && craft.after.stick === 2, craft.after);
     t.check('the menu stays open for more, and C closes it', craft.after.open && craft.closed, craft);

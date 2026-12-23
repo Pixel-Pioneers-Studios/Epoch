@@ -1,11 +1,7 @@
 /** Really reload the page: back at the title, with nothing left of the game that was. */
 async function refresh(t) {
   await t.page(() => { window.__old = true; location.href = location.pathname + '?playtest'; });
-  const t0 = Date.now();
-  while (!(await t.page((pt) => !window.__old && !!pt).catch(() => false))) {
-    if (Date.now() - t0 > 60000) throw new Error('the page did not come back');
-    await new Promise((r) => setTimeout(r, 250));
-  }
+  await t.back();
 }
 /** Load a slot as the menu's Load would, on the fresh page. */
 async function load(t, slot) {

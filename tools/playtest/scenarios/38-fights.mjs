@@ -9,23 +9,23 @@ const fight = (pt, [secs, skill]) => {
     if (!f) { if (!G.foes.bands.some((b) => b.awake && b.foes.some((x) => x.up && x.state !== 'flee'))) break; pt.step(0.1); continue; }
     const dx = f.pos.x - G.ppos.x, dz = f.pos.z - G.ppos.z, d = Math.hypot(dx, dz);
     G.yaw = Math.atan2(dx, dz); G.pface = Math.atan2(dx, dz);
-    I.down.delete('w'); I.down.delete('mouse2');
+    I.down.delete('w'); I.down.delete('r');
     const coming = G.foes.live().some((x) => x.state === 'wind' && x.target === 'you' && x.pos.distanceTo(G.ppos) < 4);
     if (d > 2.1) I.down.add('w');
     else if (!coming && pt.t > next) { G.attackQueued = true; next = pt.t + 0.45; log.blows++; }
-    if (skill && coming && pt.t > dodge) { if (f.kind === 'brute') { pt.press(' '); dodge = pt.t + 1.2; } else I.down.add('mouse2'); }
+    if (skill && coming && pt.t > dodge) { if (f.kind === 'brute') { pt.press(' '); dodge = pt.t + 1.2; } else I.down.add('r'); }
     if (skill && G.hp < 45 && !coming && (G.inv.salve || G.inv.cooked) && G.throwT <= 0) { pt.press('v'); log.tends++; }
     pt.step(1 / 20);
     log.low = Math.min(log.low, G.hp);
   }
-  I.down.delete('w'); I.down.delete('mouse2');
+  I.down.delete('w'); I.down.delete('r');
   return { ...log, low: Math.round(log.low), hp: Math.round(G.hp), dead: !!G.dead, secs: +(pt.t - t0).toFixed(1), left: G.foes.live().filter((f) => f.state !== 'flee').length };
 };
 export { fight };
 const setup = (pt, hunters) => {
   const G = pt.G;
   if (G.epoch === 1) pt.newGame();
-  G.met = G.contacted = G.seen = G.everLit = G.fireLit = true; G.fuel = 80; G.food = 60; G.arrival = null;
+  G.met = G.contacted = G.seen = G.everLit = G.fireLit = true; G.fuel = 80; G.food = 60; G.arrival = null; G.askT = 1e9;
   G.day = 2; G.inv.spear = 3; G.hp = 100; G.refreshHeld();
   G.npcs.forEach((n, i) => { if (i < hunters) n.role = 'hunter'; });
   pt.teleport(0.5, 9, Math.PI); pt.step(0.5);

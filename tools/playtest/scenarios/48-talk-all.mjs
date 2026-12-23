@@ -27,6 +27,10 @@ back to play. No dead air: they gesture while they speak.`,
         G.yaw = Math.atan2(n.pos.x - G.ppos.x, n.pos.z - G.ppos.z);
         pt.step(0.3);
         const prompt = pt.prompt();
+        // Somebody standing squarely between you and them gets the E, and should: that is not a wrong pick.
+        const other = G.npcs.find((o) => o !== n && prompt.includes(`Talk to ${o.name}`)), far = (o) => o.pos.distanceTo(G.ppos);
+        const way = other && { who: other.name, nearer: +(far(n) - far(other)).toFixed(2), off: +G.offFacing(other.pos).toFixed(2), them: +G.offFacing(n.pos).toFixed(2) };
+        const between = !!way && way.nearer > 0.3 && way.off < 0.3;
         let opened = G.talking();
         if (!opened && /talk/i.test(prompt)) { pt.interact(); pt.step(1.2); opened = G.talking(); }
         // Blocked (by the fire pit, or someone nearer): step round to their far side from the fire and try again.
@@ -61,13 +65,13 @@ back to play. No dead air: they gesture while they speak.`,
         const distAfter = +n.pos.distanceTo(G.ppos).toFixed(1);
         if (G.talking()) pt.say('escape');
         pt.step(1.2);
-        return { name, nearFire, walk, prompt, retried, opened, who, text, opts, face, move, replies, distAfter, closed: !G.talking(), mode: G.mode, busy: !!G.busy, task: n.task };
+        return { name, nearFire, walk, prompt, retried, way, between, opened, who, text, opts, face, move, replies, distAfter, closed: !G.talking(), mode: G.mode, busy: !!G.busy, task: n.task };
       }, name);
       all.push(r);
       if (r.opened) await t.shot('talk-' + name, `Talking to ${name}: right after their first line`);
     }
     t.note(all);
-    t.check('walking up to each and pressing E talks to them (not the fire pit, not a neighbour)', all.every((r) => !r.retried), all.map((r) => `${r.name}: E said "${r.prompt}" (${r.nearFire} m from the pit)`));
+    t.check('walking up to each and pressing E talks to them (not the fire pit, not a neighbour)', all.every((r) => !r.retried || r.between), all.map((r) => `${r.name}: E said "${r.prompt}" (${r.nearFire} m from the pit)${r.way ? ` ${JSON.stringify(r.way)}` : ''}`));
     t.check('everyone can be talked to', all.every((r) => r.opened && r.who === r.name), all.map((r) => `${r.name}: ${r.opened ? 'ok' : 'NO (' + r.prompt + ', walk ' + r.walk + ', ' + r.task + ')'}`));
     const lines = all.filter((r) => r.text).map((r) => r.text.replace(new RegExp(r.name, 'g'), 'X'));
     t.check('each opens with something of their own', new Set(lines).size >= Math.min(4, lines.length), lines);

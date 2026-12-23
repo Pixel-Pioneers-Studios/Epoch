@@ -7,7 +7,7 @@ the near ones jump back with hands up, back off staring, then creep in. Nobody k
       pt.newGame();
       const G = pt.G;
       G.setDressed('hide');
-      G.met = G.seen = true;
+      G.met = G.seen = true; G.askT = 1e9; // nobody walks over mid-test to ask for something (45-doctor)
       G.fireBuilt = true;
       const f = pt.where('fire');
       pt.teleport(f.x + 2.5, f.z + 2.5, Math.atan2(-2.5, -2.5));

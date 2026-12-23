@@ -16,14 +16,15 @@ checks what the game would have played, when, and that each sound is a sane reco
       });
       return out;
     });
-    const loops = ['rain', 'wind', 'water', 'fire', 'crickets', 'drone'];
+    const loops = ['rain', 'wind', 'water', 'fire', 'crickets', 'drone', 'cicadas', 'murmur'];
     t.check('every sound is made and can be heard', takes.length > 100 && takes.every((s) => s.bad === 0 && s.peak > 0.2 && s.rms > 0.004), takes.filter((s) => s.bad || s.peak <= 0.2 || s.rms <= 0.004));
     t.check('no sound is lopsided or cut off', takes.every((s) => Math.abs(s.dc) < 0.01 && (loops.includes(s.name) || s.end < 0.002)), takes.filter((s) => Math.abs(s.dc) >= 0.01 || (!loops.includes(s.name) && s.end >= 0.002)));
     t.check('the loops join up', takes.filter((s) => loops.includes(s.name)).every((s) => s.seam <= s.jump), takes.filter((s) => loops.includes(s.name)));
 
     await t.page((pt) => pt.newGame());
     t.check('the gate is heard', await heard(0, ['gate']) === 1);
-    t.check('you land with a thump', await heard(0, ['land']) === 1, await heard(0, ['land']));
+    const thumps = await t.page((pt) => pt.heard.filter((h) => h.name === 'land').map((h) => h.vol));
+    t.check('you land with a thump, and the pack goes down with a softer one', thumps.length === 2 && thumps[1] < thumps[0], thumps);
 
     // Feet: one step for every half stride the legs make, on the right ground.
     for (const run of [false, true]) {

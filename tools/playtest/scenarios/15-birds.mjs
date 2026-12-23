@@ -73,7 +73,8 @@ treetops at night, crows on a carcass, and the sowing lesson's "birds eat every 
       pt.until(() => G.lesson?.stage === 'practice', 10);
       G.lesson.zone = 0.2; pt.until(() => G.marker(G.lesson) > 0.8, 8); G.coachPress();
       const f = G.birds.flocks.filter((q) => q.sp === 'sparrow');
-      const s = pt.until(() => f.some((q) => q.birds.filter((b) => b.mode === 'sit' && b.pos.distanceTo(n.pos) < 3).length >= 6), 7);
+      // The seed lies 2.4 m past them and the birds spread 1.5 m round it: up to 3.9 m off, and a hop.
+      const s = pt.until(() => f.some((q) => q.birds.filter((b) => b.mode === 'sit' && b.pos.distanceTo(n.pos) < 4.2).length >= 6), 7);
       return { s, text: G.lesson?.text, who: n.name };
     });
     t.check('a bad first row brings the birds down on it before the next try', sow.s >= 0 && /eat every seed/.test(sow.text ?? ''), sow);

@@ -7,7 +7,8 @@ a careful one usually wins but bleeds for it. Story is kinder, Brutal is worse.`
     const out = {};
     for (const mode of ['story', 'survivor', 'brutal']) for (const skill of [-1, 0, 1]) {
       const runs = [];
-      for (let i = 0; i < 8; i++) {
+      // About half of the careless ones die on Survivor. Eight tries of that come out at two or fewer one time in seven, so it gets more.
+      for (let i = 0; i < (mode === 'survivor' && skill === 0 ? 32 : 8); i++) {
         await t.page(async (pt, mode) => {
           const G = pt.G, { settings } = await import('/Epoch/src/settings.ts');
           settings.difficulty = mode;
@@ -28,6 +29,7 @@ a careful one usually wins but bleeds for it. Story is kinder, Brutal is worse.`
     t.check('standing still kills you on Survivor', out['survivor/still'].died >= 7, out['survivor/still']);
     t.check('careful usually lives on Survivor', out['survivor/careful'].died <= 3, out['survivor/careful']);
     t.check('and bleeds for it', out['survivor/careful'].lows.filter((x) => x < 70).length >= 4, out['survivor/careful']);
-    t.check('careless is worse off', out['survivor/careless'].died >= 3, out['survivor/careless']);
+    const careless = out['survivor/careless'], careful = out['survivor/careful'], mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+    t.check('careless is worse off: at least a quarter die, and they end up lower than the careful', careless.died >= careless.of / 4 && mean(careless.lows) < mean(careful.lows), { careless, careful });
   },
 };

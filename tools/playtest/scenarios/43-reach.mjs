@@ -5,7 +5,7 @@ const setUp = (pt, [q, what]) => {
   if (q === '') G.everLit = true;
   else if (q === 'epoch=2' && !G.has('farmer')) free().role = 'farmer';
   else if (q === 'epoch=3' && what === 'teach') free().role = 'smith';
-  else if (q === 'epoch=4' && what === 'teach') free().role = 'ironsmith';
+  else if ((q === 'epoch=4' || q === 'epoch=5') && what === 'teach') free().role = 'ironsmith';
 };
 
 export const reach = (query, id) => ({
@@ -17,6 +17,7 @@ what they asked for is out in the land and looks like what the text says, and yo
   async run(t) {
     await t.page((pt, q) => {
       if (!q) pt.newGame();
+      if (q === 'epoch=5') for (const n of pt.G.npcs) if (n.role === 'ironsmith') n.role = 'none'; // it may come with one from Epoch IV
       pt.setPhase(0.3); pt.step(1); pt.G.hp = 1e6; pt.G.foes.clear?.();
     }, query);
 

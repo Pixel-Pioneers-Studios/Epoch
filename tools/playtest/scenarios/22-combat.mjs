@@ -1,7 +1,7 @@
 /** On the open ground inside the breach with a sword, and one raider brought over to stand in front of you. */
 const duel = (pt) => {
   const G = pt.G;
-  G.met = G.contacted = G.seen = G.bloomBuilt = G.bloomed = G.armed = true;
+  G.met = G.contacted = G.seen = G.bloomBuilt = G.bloomed = G.armed = true; G.askT = 1e9;
   G.trust = 70;
   [...G.npcs].slice(0, 2).forEach((n) => { n.role = 'soldier'; n.drilled = 'clean'; });
   G.siege.restore(); G.refreshHeld(); G.wearShield();
