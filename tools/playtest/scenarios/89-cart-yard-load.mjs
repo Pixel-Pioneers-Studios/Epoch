@@ -44,16 +44,30 @@ team gets out from the store door to a field and back with sacks in sane time.`,
       const G = pt.G, b = G.beasts, T = b.team, door = G.store.door;
       G.npcSpeaksFirst = () => {}; G.askT = 1e9; G.seen = true;
       pt.setPhase(0.1);
-      let s = 0, away = null, load = null;
+      // Timed from setting off, not from dawn: how long the yoking takes, and how far the pen is from the door, change
+      // with each town. So does the field: in some towns the nearest one lies a few metres off (a wall makes the walk
+      // long), so "out of the yard" means 12 m, or as far from the door as the place they load at, less 2 m.
+      let s = 0, away = null, load = null, setOff = null, far = 0, front = null; const tr = [];
       for (; s < 240 && load === null; s += 0.1) {
         if (G.phase > 0.5) pt.setPhase(0.15);
         pt.step(0.1);
-        if (away === null && T.state === 'toField' && Math.hypot(T.pos.x - door.x, T.pos.z - door.z) > 12) away = +s.toFixed(1);
-        if (T.state === 'load') load = +s.toFixed(1);
+        // Every 10 s of yoking: led, lay, hand, each ox (off its yoke place, facing, x, z), the driver (x, z, off their spot), the cart. Reported only if it never ends.
+        if (T.state === 'yoking' && Math.round(s * 10) % 100 === 0) { const v = b.driver, Y = (k) => b.yokePlace(k, T.goal.clone()); tr.push([+s.toFixed(0), T.led, +T.lay.toFixed(1), T.hand, ...b.oxen.map((o, i) => [+Math.hypot(o.pos.x - Y(i * 2 - 1).x, o.pos.z - Y(i * 2 - 1).z).toFixed(2), +Math.cos(o.face - T.face).toFixed(2), +o.pos.x.toFixed(1), +o.pos.z.toFixed(1)].join(',')), v && [+v.pos.x.toFixed(1), +v.pos.z.toFixed(1), v.work && +Math.hypot(v.pos.x - v.work.to.x, v.pos.z - v.work.to.z).toFixed(1)].join(','), +T.pos.x.toFixed(1), +T.pos.z.toFixed(1), +T.face.toFixed(2)].join(' ')); }
+        if (T.state !== 'toField') { if (T.state === 'load') load = +s.toFixed(1); continue; }
+        if (setOff === null) setOff = +s.toFixed(1);
+        // Measured at the pair, which leads: the cart's middle stops a pole's length short of where they were sent.
+        const [o0, o1] = b.oxen, hx = (o0.pos.x + o1.pos.x) / 2, hz = (o0.pos.z + o1.pos.z) / 2;
+        const d = Math.hypot(hx - door.x, hz - door.z), clear = Math.min(12, Math.hypot(T.goal.x - door.x, T.goal.z - door.z) - 2);
+        far = Math.max(far, d);
+        if (away === null && d > clear) away = +s.toFixed(1);
       }
-      return { away, load, state: T.state, wagon: !!T.wagon, yard: G.carts.filter((c) => c.visible && G.inCartYard(c.position.x, c.position.z)).length };
+      // Where the pair's heads stopped, against the place they were sent to: for the record.
+      if (load !== null) { const [a, c] = b.oxen; front = +Math.hypot((a.pos.x + c.pos.x) / 2 - T.goal.x, (a.pos.z + c.pos.z) / 2 - T.goal.z).toFixed(1); }
+      const goal = +Math.hypot(T.goal.x - door.x, T.goal.z - door.z).toFixed(1);
+      return { tr: T.state === 'yoking' ? tr : undefined, setOff, away, load, far: +far.toFixed(1), goal, front, state: T.state, wagon: !!T.wagon, yard: G.carts.filter((c) => c.visible && G.inCartYard(c.position.x, c.position.z)).length };
     });
-    t.check('the ox team gets 12 m clear of the store door within 90 s', run.away !== null && run.away < 90, run);
+    t.check('the ox team is yoked and sets off within 90 s', run.setOff !== null && run.setOff < 90, run);
+    t.check('it gets 12 m clear of the store door (or as far out as its field) within 90 s of setting off', run.away !== null && run.away - run.setOff < 90, run);
     t.check('and reaches a field and loads within 4 minutes', run.load !== null, run);
     t.check('no cart has come back into the yard', run.yard === 0, run);
     await t.shot('team', 'The ox team at the field after the load', { focus: 'ox:0', dist: 9, height: 3.2, angle: 0.9 });
