@@ -655,9 +655,9 @@ export class Beasts {
   private loosePlace(s: number, out: THREE.Vector3): THREE.Vector3 {
     const t = this.team, f = HITCH + 2.6, sn = Math.sin(t.face), c = Math.cos(t.face);
     out.set(t.pos.x + sn * f + c * s * 1.9, 0, t.pos.z + c * f - sn * s * 1.9);
-    // Not on the storehouse steps, nor against a wall, nor on top of each other.
+    // Not on the storehouse steps, nor against a wall, nor on top of each other, nor in anybody's doorway.
     // And with room at its head for the driver who comes for it, on its own side (`headRoom`); else they go round for it.
-    const free = (x: number, z: number) => this.g.world.isClear(x, z, 1.3) && (s < 0 || Math.hypot(x - t.rest[0].x, z - t.rest[0].z) > 2.4) && Math.hypot(x - t.pos.x, z - t.pos.z) > 3.4
+    const free = (x: number, z: number) => this.g.world.isClear(x, z, 1.3) && !this.g.inDoorway(x, z, 1.3) && (s < 0 || Math.hypot(x - t.rest[0].x, z - t.rest[0].z) > 2.4) && Math.hypot(x - t.pos.x, z - t.pos.z) > 3.4
       && this.headRoom(s, _d.set(x, 0, z), t.face + s * 0.7);
     // Nor just behind a house: every morning they would be led the long way round it. When the pole points at a wall (the
     // store door, where the day's last load came off), ahead is that house, so the search goes on round beside and behind

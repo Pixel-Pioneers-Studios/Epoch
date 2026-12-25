@@ -7,6 +7,7 @@ What changed in Epoch, newest first.
 ### Changed
 - You can no longer sleep through the epochs on the furs. They let the years pass only once every step of the mission is done and half the goals after it (three at most). Sharing bread baked from two wild grains no longer counts as the feast. The goal list keeps showing the steps you skipped.
 - The walk through the mountain pass no longer stops for a moment when the next land is ready. The next land is built, its shaders compiled and its first frames drawn while you walk the first half, so at the bend the game only switches over. Your stride carries on across the bend.
+- Oxen let out of the yoke for the night no longer lie down in a hut's or the store's doorway.
 
 ## 2026-12-23
 

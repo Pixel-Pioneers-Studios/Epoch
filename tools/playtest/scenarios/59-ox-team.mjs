@@ -77,11 +77,12 @@ and goes again, wheels turning and the driver beside them; at night they are out
     const night = await t.page((pt) => {
       const G = pt.G, { T, b } = window.__team; pt.step(0.1); if (T.state !== 'unload') pt.until(() => T.state === 'unload', 150); pt.until(() => T.t > 10, 12); const load = T.wagon.load.visible; pt.setPhase(0.6);
       const s = pt.until(() => T.state === 'loose' && b.oxen.every((o) => o.lie > 0.98), 90);
-      return { load, s, room: b.oxen.map((o) => G.world.isClear(o.pos.x, o.pos.z, 1)), state: T.state, lie: b.oxen.map((o) => +o.lie.toFixed(2)), tip: +T.tip.toFixed(2) };
+      return { load, s, room: b.oxen.map((o) => G.world.isClear(o.pos.x, o.pos.z, 1)), doorway: b.oxen.map((o) => G.inDoorway(o.pos.x, o.pos.z, 1)), state: T.state, lie: b.oxen.map((o) => +o.lie.toFixed(2)), tip: +T.tip.toFixed(2) };
     });
     t.check('the cart is empty again after unloading', !night.load, night);
     t.check('for the night they are out of the yoke and lying down', night.state === 'loose' && night.lie.every((x) => x > 0.85) && night.tip > 0.9, night);
     t.check('on open ground, not on somebody\'s steps', night.room.every(Boolean), night);
+    t.check('and not lying in a hut doorway, where people go in and out', night.doorway.every((x) => !x), night);
     await t.page((pt) => pt.setPhase(0.62));
     await look('oxen-night', 'Out of the yoke: the pole on the ground', { focus: 'ox:0', dist: 9, height: 3, angle: 1.8 });
     // Morning after morning, from the driver going out to the oxen to the cart rolling. Grazing places behind the store, or

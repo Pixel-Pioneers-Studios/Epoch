@@ -4668,11 +4668,6 @@ export class Game {
    * A cart parked there could wall it in: with the store behind and three carts round it there is no way out as wide as the pair.
    * Checked where carts and buildings are placed, not marked on the ground: the oxen graze in it and the driver walks it.
    */
-  /**
-   * The ground in front of the store door, where the ox cart turns, stands to be unloaded and sets off from (beasts.ts).
-   * A cart parked there could wall it in: with the store behind and three carts round it there is no way out as wide as the pair.
-   * Checked where carts and buildings are placed, not marked on the ground: the oxen graze in it and the driver walks it.
-   */
   /** In a doorway, or just outside one: a hut's or the store's, where people go in and out (an ox is not to lie there). */
   inDoorway(x: number, z: number, r = 1): boolean {
     for (const h of [...this.huts, ...(this.store ? [this.store] : [])]) {
