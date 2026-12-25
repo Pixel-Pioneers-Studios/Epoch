@@ -53,9 +53,15 @@ if (!CHROME) { console.error('No Chrome found; set CHROME=/path/to/chrome'); pro
 
 /* ------------------------------------------------------------------ output */
 
-const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + (shards > 1 ? `-s${shard}` : '');
+// Runs started in the same second (two at once, say) each claim a folder of their own, so neither overwrites the other's report.
+const stem = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19) + (shards > 1 ? `-s${shard}` : '');
+mkdirSync(join(ROOT, 'playtest-out'), { recursive: true });
+let stamp = stem;
+for (let n = 2; ; n++) {
+  try { mkdirSync(join(ROOT, 'playtest-out', stamp)); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  stamp = `${stem}-r${n}`;
+}
 const OUT = join(ROOT, 'playtest-out', stamp);
-mkdirSync(OUT, { recursive: true });
 const latest = join(ROOT, 'playtest-out', 'latest');
 rmSync(latest, { force: true });
 try { symlinkSync(stamp, latest); } catch { /* not fatal */ }
@@ -63,7 +69,7 @@ try { symlinkSync(stamp, latest); } catch { /* not fatal */ }
 // Each run can be tens of MB of pictures, so only the newest few are kept.
 const KEEP_RUNS = 12;
 const oldRuns = readdirSync(join(ROOT, 'playtest-out'))
-  .filter((name) => /^\d{4}(-\d\d){5}(-s\d+)?$/.test(name)).sort().slice(0, -KEEP_RUNS)
+  .filter((name) => /^\d{4}(-\d\d){5}(-s\d+)?(-r\d+)?$/.test(name)).sort().slice(0, -KEEP_RUNS)
   // Never one from the last hour: another run beside this one may still be writing to it.
   .filter((name) => Date.now() - (statSync(join(ROOT, 'playtest-out', name), { throwIfNoEntry: false })?.birthtimeMs ?? Infinity) > 3600e3); // gone already: another shard cleared it
 for (const name of oldRuns) {
