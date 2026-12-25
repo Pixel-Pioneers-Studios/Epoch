@@ -4,6 +4,9 @@ What changed in Epoch, newest first.
 
 ## 2026-12-25
 
+### Added
+- Epoch III: on some nights a man comes out of the dark. He watches you from range, standing dead still while you look at him, then runs you down, faster than you can run. Three things lose him: going into a house, getting out of his sight, or getting among people. He remembers which one saved you. Caught, you die the usual way.
+
 ### Changed
 - You can no longer sleep through the epochs on the furs. They let the years pass only once every step of the mission is done and half the goals after it (three at most). Sharing bread baked from two wild grains no longer counts as the feast. The goal list keeps showing the steps you skipped.
 - The walk through the mountain pass no longer stops for a moment when the next land is ready. The next land is built, its shaders compiled and its first frames drawn while you walk the first half, so at the bend the game only switches over. Your stride carries on across the bend.

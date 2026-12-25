@@ -44,6 +44,7 @@ import { TalkCam, Shot } from './talk';
 import { TRIBE_LINES } from './tribelines';
 import { Signs1 } from './sovereign1';
 import { CARRIED, Signs2 } from './sovereign2';
+import { Chase3 } from './sovereign3';
 import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, line4, objectives4, legacy4 } from './epoch4';
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
@@ -884,6 +885,8 @@ export class Game {
   readonly signs1 = new Signs1(this);
   /** Sovereign's sabotage in Epoch II: the fire, the drying meat (sovereign2.ts). */
   readonly signs2 = new Signs2(this);
+  /** Sovereign's chase in Epoch III: he stalks at night and hunts, and three things lose him (sovereign3.ts). */
+  readonly chase3 = new Chase3(this);
   readonly favors = new Favors(this);
   readonly doctor = new Doctor(this);
   readonly beasts = new Beasts(this);
@@ -1545,7 +1548,7 @@ export class Game {
         harbour: this.city5.quay, sick: this.city5.plague.on && !this.city5.broken ? Math.min(1, 0.35 + this.city5.plague.down().length / 14) : 0,
         crowd: this.villagers.filter((v) => v.rig.root.visible && v.pos.distanceToSquared(this.ppos) < 700).map((v) => v.pos),
       } : null,
-      threat: this.rival?.stage === 'stalk' || !!this.siege?.alarm || !!this.foes.raid || this.foes.near(this.ppos, 30),
+      threat: this.rival?.stage === 'stalk' || this.chase3.hunting || !!this.siege?.alarm || !!this.foes.raid || this.foes.near(this.ppos, 30),
     });
   }
 
@@ -1696,6 +1699,7 @@ export class Game {
     this.foes.update(dt);
     this.signs1.update(dt);
     this.signs2.update(dt);
+    this.chase3.update(dt);
     this.sovereignForm.update(dt);
     this.sovereignMech.update(dt);
     this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
@@ -2063,6 +2067,7 @@ export class Game {
     if (this.interior || this.dead) return false;
     const near = (p: THREE.Vector3, r: number) => Math.hypot(p.x - this.ppos.x, p.z - this.ppos.z) < r;
     if (this.rival?.stage === 'stalk' && near(this.rival.n.pos, 9)) return true;
+    if (this.chase3.hunting && near(this.chase3.pos, 9)) return true;
     if (this.foes.near(this.ppos, 13)) return true;
     if (this.siege?.alarm && this.siege.raiders.some((r) => r.state !== 'down' && r.state !== 'ship' && r.state !== 'hop' && near(r.pos, 9))) return true;
     return this.preds.some((p) => (p.state === 'stalk' || p.state === 'charge' || p.state === 'recover') && (p.kind === 'wolf' || p.prey === 'you') && near(p.pos, 10));
@@ -2141,6 +2146,7 @@ export class Game {
     const all: THREE.Vector3[] = [];
     if (this.siege?.alarm) for (const r of this.siege.raiders) if (r.state !== 'down' && r.state !== 'ship' && r.state !== 'hop') all.push(r.pos);
     if (this.rival?.stage === 'stalk') all.push(this.rival.n.pos);
+    if (this.chase3.on) all.push(this.chase3.pos);
     for (const f of this.foes.live()) all.push(f.pos);
     for (const p of this.preds) if (p.state !== 'off' && p.state !== 'dead') all.push(p.pos);
     return all.filter((p) => this.inFront(p, reach)).sort((a, b) => a.distanceTo(this.ppos) - b.distanceTo(this.ppos))[0] ?? null;
@@ -2164,6 +2170,7 @@ export class Game {
     if (this.foes.strike(reach, by(14), h)) return;
     if (this.siege?.alarm && this.siege.strike(reach, by(14), h)) return;
     if (this.rival?.stage === 'stalk' && reach(this.rival.n.pos)) { this.strikeRival(by(22), h); return; }
+    if (this.chase3.struck(reach)) return;
     const beast = this.beastAhead(extra);
     if (beast) { this.damagePred(beast, by(8), h); return; }
     const deer = name === 'hands' || name === 'stick' ? undefined : this.deer.find((d) => d.alive && reach(d.pos));
@@ -8341,7 +8348,7 @@ export class Game {
     this.rivalCd -= dt;
     const r = this.rival;
     if (!r) {
-      if (this.siege?.alarm || this.foes.raid || this.envy < ENVY_ATTACK || this.rivalCd > 0 || this.interior || this.dead) return;
+      if (this.siege?.alarm || this.foes.raid || this.envy < ENVY_ATTACK || this.rivalCd > 0 || this.interior || this.dead || this.chase3.on) return;
       const pool = this.npcs.filter((n) => n.task === 'wander' && n !== this.dialogueNpc && n !== this.lesson?.student && n.role !== 'firekeeper');
       const n = pool.find((o) => o.role === 'none') ?? pool[0];
       if (!n) return;

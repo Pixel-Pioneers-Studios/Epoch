@@ -1874,5 +1874,14 @@
  "\"He poured our grain into a heap and did not take a handful. That frightens me more than a thief.\"": "\"Echó nuestro grano en un montón y no se llevó ni un puñado. Eso me da más miedo que un ladrón.\"",
  "not yet: teach them one more thing on your list": "todavía no: enséñales una cosa más de tu lista",
  "not yet: teach them {0} more things on your list": "todavía no: enséñales {0} cosas más de tu lista",
- "They cannot manage without you yet: {0} more of these before you can rest": "Aún no pueden valerse sin ti: {0} más de estas antes de poder descansar"
+ "They cannot manage without you yet: {0} more of these before you can rest": "Aún no pueden valerse sin ti: {0} más de estas antes de poder descansar",
+ "Nothing comes to the door. Whoever he is, he did not follow you in.": "Nada llega a la puerta. Sea quien sea, no te ha seguido adentro.",
+ "You have lost him in the dark. Somewhere out there he has stopped, and is listening.": "Lo has perdido en la oscuridad. En algún lugar ahí fuera se ha detenido, y escucha.",
+ "He stops short of the people and stands a moment, looking at them. Then he turns and walks back into the dark.": "Se detiene antes de llegar a la gente y se queda un momento mirándolos. Luego se da la vuelta y vuelve a la oscuridad.",
+ "Grey light comes up over the roofs, and the man in the dark is gone.": "Una luz gris asoma sobre los tejados, y el hombre de la oscuridad se ha ido.",
+ "Your blow lands as if on a post. <b>He gives a step, and nothing more.</b> You cannot fight him: lose him.": "Tu golpe da como contra un poste. <b>Retrocede un paso, y nada más.</b> No puedes pelear con él: piérdelo.",
+ "<b>Someone is out there.</b> A man stands at the edge of the dark, too still, watching you.": "<b>Hay alguien ahí fuera.</b> Un hombre está al borde de la oscuridad, demasiado quieto, mirándote.",
+ "<b>He is coming, and he is faster than you.</b> Get inside, get out of his sight, or get among people.": "<b>Viene a por ti, y es más rápido que tú.</b> Entra en una casa, sal de su vista o ponte entre la gente.",
+ "The man in the dark caught you": "El hombre de la oscuridad te alcanzó",
+ "He stands a long moment where he is. Then he turns, and is gone into the dark.": "Se queda un largo momento donde está. Luego se da la vuelta y desaparece en la oscuridad."
 }

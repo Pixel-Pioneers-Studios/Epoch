@@ -5542,6 +5542,33 @@
  "\"He poured our grain into a heap and did not take a handful. That frightens me more than a thief.\"": [
   "sovereign2.ts"
  ],
+ "Nothing comes to the door. Whoever he is, he did not follow you in.": [
+  "sovereign3.ts"
+ ],
+ "You have lost him in the dark. Somewhere out there he has stopped, and is listening.": [
+  "sovereign3.ts"
+ ],
+ "He stops short of the people and stands a moment, looking at them. Then he turns and walks back into the dark.": [
+  "sovereign3.ts"
+ ],
+ "Grey light comes up over the roofs, and the man in the dark is gone.": [
+  "sovereign3.ts"
+ ],
+ "He stands a long moment where he is. Then he turns, and is gone into the dark.": [
+  "sovereign3.ts"
+ ],
+ "Your blow lands as if on a post. <b>He gives a step, and nothing more.</b> You cannot fight him: lose him.": [
+  "sovereign3.ts"
+ ],
+ "<b>Someone is out there.</b> A man stands at the edge of the dark, too still, watching you.": [
+  "sovereign3.ts"
+ ],
+ "<b>He is coming, and he is faster than you.</b> Get inside, get out of his sight, or get among people.": [
+  "sovereign3.ts"
+ ],
+ "The man in the dark caught you": [
+  "sovereign3.ts"
+ ],
  "\"You have no mud on feet. Where cave?\"": [
   "tribelines.ts"
  ],
