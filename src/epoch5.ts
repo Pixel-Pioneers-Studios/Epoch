@@ -775,7 +775,7 @@ export class City5 {
     g.ui.toast(names || more > 0
       ? `Nobody makes a speech. ${names ? `<b>${names}.</b> ` : ''}${more > 0 ? `${names ? 'And then' : 'There are'} ${more === 1 ? 'one' : more} whose names not everyone knew, so each is said twice. ` : ''}The bread goes round. Somebody has set out bowls for them, and nobody takes the bowls away.`
       : 'Nobody makes a speech. They go round the fire saying each other\'s names, and <b>everybody answers.</b> It takes a while for people to believe it. In every other city on this sea, they are still burning the dead.', 'big');
-    g.later(() => g.ui.toast('There is still time here: a second physician, somebody to teach the young ones, grain in the store. When you are ready, go in and rest, and let the years pass.'), 7500);
+    g.later(() => g.ui.toast('There is still time here: a second physician, somebody to teach the young ones, grain in the store. Once they can manage without you, go in and rest, and let the years pass.'), 7500);
     g.gather(null, 'bread');
   }
 

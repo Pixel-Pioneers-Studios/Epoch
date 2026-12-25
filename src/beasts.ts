@@ -132,6 +132,9 @@ export class Beasts {
     return a;
   }
 
+  /** The animals of the epoch being played, if they are not here yet. */
+  ready(): void { if (this.g.epoch !== this.epoch) { this.clear(); this.setup(); } }
+
   private setup(): void {
     const g = this.g, e = g.epoch, rng = mulberry32(e * 977 + 3), f = this.flock;
     this.epoch = e;
@@ -171,7 +174,7 @@ export class Beasts {
 
   update(dt: number): void {
     const g = this.g;
-    if (g.epoch !== this.epoch) { this.clear(); this.setup(); }
+    this.ready();
     this.keepClear();
     if (this.epoch < 2) return;
     const danger = this.dangers();

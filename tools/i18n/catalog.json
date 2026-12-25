@@ -1387,7 +1387,7 @@
  "Nobody makes a speech. They go round the fire saying each other's names, and <b>everybody answers.</b> It takes a while for people to believe it. In every other city on this sea, they are still burning the dead.": [
   "epoch5.ts"
  ],
- "There is still time here: a second physician, somebody to teach the young ones, grain in the store. When you are ready, go in and rest, and let the years pass.": [
+ "There is still time here: a second physician, somebody to teach the young ones, grain in the store. Once they can manage without you, go in and rest, and let the years pass.": [
   "epoch5.ts"
  ],
  "A shout from the wall over the harbour: <b>a sail, from the south.</b> People get up to look. Grain, somebody says. Or news.": [
@@ -3946,10 +3946,10 @@
  "{0} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then {1} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>": [
   "game.ts"
  ],
- "Keep teaching: copper from the green stone in the {0} hills, wheels, more scribes. When you are ready, rest on the furs in the <b>{1}</b> to let the years pass.": [
+ "Keep teaching: copper from the green stone in the {0} hills, wheels, more scribes. Once they can manage without you, rest on the furs in the <b>{1}</b> to let the years pass.": [
   "game.ts"
  ],
- "They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>{0}</b>.": [
+ "They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. Once they can manage without you, rest on the furs in the <b>{0}</b>.": [
   "game.ts"
  ],
  "Train a second scribe ({0}/2){1}": [
@@ -4183,6 +4183,12 @@
  "not yet: the tribe still needs you": [
   "game.ts"
  ],
+ "not yet: teach them one more thing on your list": [
+  "game.ts"
+ ],
+ "not yet: teach them {0} more things on your list": [
+  "game.ts"
+ ],
  "Look at the cave paintings": [
   "game.ts"
  ],
@@ -4315,13 +4321,13 @@
  "The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>": [
   "game.ts"
  ],
- "Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>{0}</b> to let the years pass.": [
+ "Keep teaching: farmers, a baker, a potter. Once they can manage without you, rest on the furs in the <b>{0}</b> to let the years pass.": [
   "game.ts"
  ],
  "The whole tribe gathers around the fire. Cooked meat, warmth, light. Something has changed forever.": [
   "game.ts"
  ],
- "There is no rush to leave. Keep teaching, and when you are ready, rest on the furs in the <b>cave</b> to let the years pass.": [
+ "There is no rush to leave. Keep teaching, and once they can manage without you, rest on the furs in the <b>cave</b> to let the years pass.": [
   "game.ts"
  ],
  "The tribe eats well tonight. <b>(Food +{0})</b>": [
@@ -4688,6 +4694,9 @@
   "game.ts"
  ],
  "Lesson: coach {0} through {1}": [
+  "game.ts"
+ ],
+ "They cannot manage without you yet: {0} more of these before you can rest": [
   "game.ts"
  ],
  "When you are ready, rest on the furs inside the {0} to let the years pass": [

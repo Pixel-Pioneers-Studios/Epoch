@@ -476,10 +476,13 @@ export class Finds {
     if (f >= 1) R.burn = -1;
   }
 
+  /** Set out this epoch's finds, if they are not there yet. */
+  lay(): void { if (!this.ready) this.build(); }
+
   update(dt: number): void {
     const g = this.g;
     if (g.mode !== 'play' || g.arrival) return;
-    if (this.built !== g.epoch) this.build();
+    this.lay();
     if (g.interior) return;
     this.smoke -= dt;
     for (const s of this.spots) {

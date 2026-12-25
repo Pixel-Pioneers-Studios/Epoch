@@ -80,6 +80,6 @@ same); then the fog lifts on the harbour, she ties up, the young ones go ashore 
     t.check('the ship has gone on, and the next one is coming', !later.ship && later.plague > 0, later);
     const build = await t.page(() => window.landBuild);
     t.check('building the new land never holds a frame up for more than 25 ms', build.length === 1 && build[0].worst <= 25, build);
-    t.check('the new land has the lights its shaders were built for ahead (Game.lightsFor)', build[0]?.lights === true, build[0]?.lights);
+    t.check('the new land was wholly ready before the fog, with no shader left to build', build[0]?.ready === true && build[0]?.late === 0, build[0]);
   },
 };

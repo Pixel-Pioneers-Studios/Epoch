@@ -456,7 +456,11 @@ export class World {
   parched = false;
   /** Whether the ground was last painted dry (null: not painted yet). */
   private painted: boolean | null = null;
-  setDrought(on = true): void { this.parched = on; if (this.painted !== on) this.paintGround(); }
+  setDrought(on = true): void { this.parched = on; if (!this.replaying && this.painted !== on) this.paintGround(); }
+
+  /** While the ages before a save are gone through again (Game.resuming), the dry years come and go: paint only how it ends. */
+  replaying = false;
+  replayed(): void { this.replaying = false; this.setDrought(this.parched); }
 
   /**
    * Where the elders sleep and you rest, behind the camp: the cave in the valley's hill, or the land's own house (Place.shelter).

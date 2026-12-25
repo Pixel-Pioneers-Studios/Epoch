@@ -167,6 +167,8 @@ export class Playtest {
   resume(epoch: LaterEpoch, path: 'wanderer' | 'ascendant' = 'wanderer'): void {
     document.getElementById('title')?.classList.add('hidden');
     this.game.resume(epoch, path);
+    // You are put down in another land: that is no teleport.
+    this.prevPos.clear();
     this.step(1);
     this.note(`resumed epoch ${epoch} (${path})`);
   }
@@ -532,7 +534,7 @@ export class Playtest {
       }
     }
     G.world.statics.update(0, G.camera.position);
-    M.updateLods(G.camera.position);
+    M.updateLods(G.camera.position, G.scene);
     G.draw(true);
     // Fades run on the page's clock, not the game's: see them finished, not half way.
     for (const an of document.getAnimations()) try { an.finish(); } catch { /* endless ones */ }

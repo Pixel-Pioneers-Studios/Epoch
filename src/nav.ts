@@ -149,6 +149,15 @@ export class Nav {
 
   /** The way from one point to another (A*), straightened so that only the corners are left. */
   path(ax: number, az: number, bx: number, bz: number, size: Size = 0): { way: number[]; short: boolean } {
+    const steps = this.pathSteps(ax, az, bx, bz, size);
+    for (;;) { const s = steps.next(); if (s.done) return s.value; }
+  }
+
+  /**
+   * The same search, yielding true after every `every` cells looked at, so a long one can be spread over frames (Game.prepare).
+   * Nothing else may search this map until it is finished.
+   */
+  *pathSteps(ax: number, az: number, bx: number, bz: number, size: Size = 0, every = Infinity): Generator<boolean, { way: number[]; short: boolean }> {
     const start = this.nearest(ax, az, size), goal = this.nearest(bx, bz, size);
     if (start < 0 || goal < 0) return { way: [], short: true };
     const run = ++this.run, { seen, done, cost, from, rank } = this;
@@ -165,6 +174,7 @@ export class Nav {
       const c = this.pop();
       if (done[c] === run) continue;
       done[c] = run; looked++;
+      if (looked % every === 0) yield true;
       const left = guess(c);
       if (left < near) { near = left; end = c; }
       if (c === goal) break;

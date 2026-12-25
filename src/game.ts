@@ -1040,6 +1040,7 @@ export class Game {
       this.outdoor.add(rig.root);
       const label = document.createElement('div');
       label.className = 'label';
+      label.style.display = 'none'; // until it is placed over them (updateLabel)
       labels.appendChild(label);
       this.npcs.push(new Npc(name, rig, pos, label));
     });
@@ -1083,9 +1084,137 @@ export class Game {
       this.zoom = Math.min(1.7, Math.max(0.55, this.zoom * (1 + Math.sign(e.deltaY) * 0.08)));
     }, { passive: true, signal: this.bye.signal });
 
-    // A land built ahead is drawn first by warm(), once its game is set up: drawing it here as well was a second frame's pause.
-    if (built) this.raf = requestAnimationFrame(this.loop);
-    else this.loop();
+    // One made ready ahead waits its turn (wake).
+    if (!built) this.loop();
+  }
+
+  /* ============================================================ made ready ahead */
+
+  /**
+   * What a game made ready while the last one is still being played (main.ts moveOn) would have put on the page, in order,
+   * kept until it is its turn (wake). Null once it is being played.
+   */
+  private unsaid: (() => void)[] | null = null;
+  private realUi = this.ui;
+
+  /** Keep off the page until `wake`: call straight after the constructor. */
+  hold(): void {
+    const said = this.unsaid = [];
+    const ui = this.realUi = this.ui;
+    this.ui = new Proxy(ui, {
+      get: (t, k) => { const v = Reflect.get(t, k); return typeof v === 'function' ? (...a: unknown[]) => { (said as (() => void)[]).push(() => v.apply(t, a)); } : v; },
+    });
+  }
+
+  /** Do something to the page, now or when this game's turn comes. */
+  private onPage(fn: () => void): void { if (this.unsaid) this.unsaid.push(fn); else fn(); }
+
+  /**
+   * Its turn: the last land's game has been put away. `keys`: what was being held down in it, so that you do not stop dead
+   * in the middle of a step. Returns what it has to say; call it once the page has been told about this game.
+   */
+  wake(keys: Set<string>): () => void {
+    const said = this.unsaid ?? [];
+    this.unsaid = null;
+    this.ui = this.realUi;
+    this.input.endFrame(); // what was pressed before was meant for the other one
+    this.input.down = new Set(keys);
+    this.attackQueued = false;
+    this.clock.update();
+    this.raf = requestAnimationFrame(this.loop);
+    return () => { for (const f of said) f(); };
+  }
+
+  /**
+   * Get this game's land ready to be seen, out of sight and a little at a time (main.ts slowly): merge its scenery, build its
+   * shaders, and draw each thing once into a single pixel, so that the graphics card has met all of it before the first frame
+   * that shows any. All of that in the frame that changes lands held it up for a tenth of a second, in the middle of a step.
+   * Yields true when a frame has had enough: the card does its share of this after the call returns, and it adds up.
+   * If its turn comes first, it leaves the rest.
+   */
+  *prepare(phase: number, onFoot: boolean): Generator<boolean | void> {
+    this.phase = phase; // near enough: the flock is out on the grass by day and home by night
+   this.beasts.ready();
+    yield true;
+   this.finds.lay();
+    yield true;
+    yield* this.favors.readying(); // (some are found by the finds)
+    yield true;
+    if (onFoot) { yield* this.roadPartying(passPoint('in', PASS.L), 1500); yield true; }
+    yield* M.weldAhead(this.scene);
+    yield true;
+    this.scene.updateMatrixWorld();
+    yield true;
+    yield* this.world.statics.settle();
+    this.scene.updateMatrixWorld();
+    yield true;
+    // The lights alone, as three.js makes a shader for each material and each count of lights.
+    const lights = new THREE.Scene(), all: THREE.Object3D[] = [], shadows: [THREE.LightShadow, boolean][] = [];
+    lights.fog = this.scene.fog; // and one with fog is another
+    this.scene.traverseVisible((o) => {
+      const l = o as THREE.DirectionalLight;
+      if (!l.isLight) return;
+      lights.children.push(l); // still where it was in its own scene, too
+      if (l.shadow) shadows.push([l.shadow, l.shadow.autoUpdate]);
+    });
+    for (const [s] of shadows) s.autoUpdate = s.needsUpdate = false; // no shadows for one pixel
+    // three.js draws a scene's shadows before it has counted its lights, so in its first frame it builds the shadow shaders for
+    // a scene with none, and in the next one again. Have it count them now, with nothing there but the lights.
+   const kids = this.scene.children;
+    this.scene.children = [...lights.children];
+    this.post.drawFor(new THREE.Object3D(), this.camera, this.scene);
+    this.scene.children = kids;
+    this.post.drawFor(new THREE.Object3D(), this.camera, lights);
+    const one = new Map<string, THREE.Object3D>();
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m || !((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) return;
+      const k = `${(Array.isArray(m) ? m : [m]).map((x) => x.id).join()} ${o.type} ${!!(o as THREE.InstancedMesh).isInstancedMesh} ${o.receiveShadow} ${!!(o as THREE.Mesh).morphTargetInfluences} ${!!(o as THREE.InstancedMesh).instanceColor}`;
+      if (!one.has(k)) one.set(k, o);
+    });
+    this.scene.traverseVisible((o) => {
+      if (((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine) && o.layers.test(this.camera.layers)) all.push(o);
+    });
+    yield true;
+    const programs = this.renderer.info.programs!;
+    for (const o of one.values()) {
+      if (!this.unsaid) break;
+      const n = programs.length;
+      Game.alone(o, () => this.post.compileFor(o, this.camera, lights));
+      yield programs.length > n;
+    }
+    // The first drawing with a shader waits for it to be linked, which can take the card seconds the first time it ever meets it
+    // (it is remembered after that): wait here instead, while the last land is still being played.
+    const unlinked = () => programs.some((p) => !(p as unknown as { isReady(): boolean }).isReady());
+    for (let i = 0; this.unsaid && (i < 30 || (i < 900 && unlinked())); i++) yield true;
+    let n = 0;
+    for (const o of all) {
+      if (!this.unsaid) break;
+
+      Game.alone(o, () => this.post.drawFor(o, this.camera, lights));
+      yield ++n % 12 === 0;
+    }
+    // The shaders its shadows are drawn with are others again: one shadow of each kind of thing that casts one.
+    const cast = new Map<string, THREE.Object3D>();
+    for (const o of all) {
+      const m = [(o as THREE.Mesh).material].flat()[0] as THREE.MeshLambertMaterial;
+      if (o.castShadow) cast.set(`${o.type} ${!!(o as THREE.InstancedMesh).isInstancedMesh} ${o.customDepthMaterial?.id} ${m.map?.id} ${m.alphaTest} ${m.side} ${!!(o as THREE.InstancedMesh).instanceColor} ${!!(o as THREE.Mesh).morphTargetInfluences}`, o);
+    }
+    for (const o of cast.values()) {
+      if (!this.unsaid) break;
+      for (const [s] of shadows) s.needsUpdate = true;
+
+      const cull = o.frustumCulled, before = o.onBeforeShadow;
+      // three.js has one shadow material for everything, and only looks for the right shader for it when told it has changed:
+      // left alone, this would be drawn with the one the last land's lights asked for.
+      o.onBeforeShadow = (...a) => { before.apply(o, a); (a[5] as THREE.Material).needsUpdate = true; };
+      o.frustumCulled = false; // it may stand out of the light's sight, and would be left out
+      Game.alone(o, () => this.post.drawFor(o, this.camera, lights));
+      o.frustumCulled = cull;
+      o.onBeforeShadow = before;
+      yield true;
+    }
+    for (const [s, auto] of shadows) { s.autoUpdate = auto; s.needsUpdate = true; }
   }
 
   /* ============================================================ going away */
@@ -1096,14 +1225,14 @@ export class Game {
   private raf = 0;
 
   /** setTimeout, but nothing happens if this game has been replaced by then (a toast from the last land, say). */
-  later(fn: () => void, ms: number): void { setTimeout(() => { if (!this.gone) fn(); }, ms); }
+  later(fn: () => void, ms: number): void { this.onPage(() => { setTimeout(() => { if (!this.gone) fn(); }, ms); }); }
 
   /**
    * Put this game away for good, so another can be built for the next land on the same page. It stops listening,
    * stops its loop and its timers, takes its labels off the page and lets the graphics card forget its meshes. The
-   * renderer, post-processing and sounds are kept for the next one: hand them over with `screen`.
+   * renderer, post-processing and sounds are kept for the next one, which has them already (`screen`).
    */
-  dispose(): { renderer: THREE.WebGLRenderer; post: Post } {
+  dispose(): void {
     this.gone = true;
     cancelAnimationFrame(this.raf);
     this.bye.abort();
@@ -1119,7 +1248,6 @@ export class Game {
       if (g && !seen.has(g)) { seen.add(g); g.dispose(); }
     });
     this.scene.clear();
-    return { renderer: this.renderer, post: this.post };
   }
 
   /* ============================================================ lifecycle */
@@ -1305,69 +1433,6 @@ export class Game {
   }
 
   /**
-   * A scene of lights only, as a land of `epoch` has them: three.js builds a shader for each material and each count of
-   * lights, so a land with more lights than the last needed all of its shaders built in its first frame (~50 ms at the coast).
-   * main.ts moveOn builds them ahead against this, and in development checks it against the land it got (lightsOf).
-   */
-  static lightsFor(epoch: number): THREE.Scene {
-    const s = new THREE.Scene(), sun = new THREE.DirectionalLight(), fire = new THREE.PointLight();
-    sun.castShadow = fire.castShadow = true;
-    sun.shadow.autoUpdate = fire.shadow.autoUpdate = false; // only its shaders count; drawAhead draws no shadows with it
-    s.add(new THREE.HemisphereLight(), sun, fire);
-    s.fog = new THREE.Fog(0); // a shader with fog is another shader (the constructor's)
-    // The bloomery's and the burning city's (epoch4.ts, city4.ts); Epoch V has them too, from its replay of IV.
-    if (epoch >= 4) s.add(new THREE.PointLight(), new THREE.PointLight());
-    return s;
-  }
-
-  /** The lights in `scene` that count to three.js, by kind (and whether they cast a shadow): see lightsFor. */
-  static lightsOf(scene: THREE.Object3D): string {
-    const n: Record<string, number> = {};
-    scene.traverseVisible((o) => {
-      if (!(o as THREE.Light).isLight) return;
-      const k = o.type + ((o as THREE.Light).castShadow ? ' shadow' : '');
-      n[k] = (n[k] ?? 0) + 1;
-    });
-    return Object.keys(n).sort().map((k) => `${n[k]} ${k}`).join(', ');
-  }
-
-  /**
-   * Build the shaders that this land's things, and `more` (the next land, built ahead), need under `lights`, a few at a time:
-   * a generator, run between frames (main.ts slowly). Each material is compiled once per kind of thing that wears it.
-   */
-  *compileFor(lights: THREE.Scene, more: THREE.Object3D): Generator<void> {
-    const one = new Map<string, THREE.Object3D>();
-    for (const root of [this.scene, more]) root.traverse((o) => {
-      const m = (o as THREE.Mesh).material;
-      if (!m || !((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite)) return;
-      const k = `${(Array.isArray(m) ? m : [m]).map((x) => x.id).join()} ${o.type} ${o.receiveShadow} ${!!(o as THREE.Mesh).morphTargetInfluences} ${!!(o as THREE.InstancedMesh).instanceColor}`;
-      if (!one.has(k)) one.set(k, o);
-    });
-    for (const o of one.values()) {
-      Game.alone(o, () => this.post.compileFor(o, this.camera, lights));
-      yield;
-    }
-  }
-
-  /**
-   * Draw each thing of `land` (the next land, built ahead) once, out of sight (Post.drawFor), a few at a time between frames
-   * (main.ts slowly): what the graphics card does the first time it draws something is then done on the walk, not in the
-   * switch and the frames after it.
-   */
-  *drawAhead(lights: THREE.Scene, land: THREE.Object3D): Generator<void> {
-    const all: THREE.Object3D[] = [], plain = THREE.Object3D.prototype.onBeforeRender;
-    land.traverseVisible((o) => {
-      if (!((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine)) return;
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh || o.onBeforeRender !== plain) return;
-      all.push(o);
-    });
-    for (const o of all) {
-      Game.alone(o, () => this.post.drawFor(o, this.camera, lights));
-      yield;
-    }
-  }
-
-  /**
    * Do `fn` with `o` on its own: without its children (compile and render go through them too) and never culled.
    * Not with a stand-in made by Object.create(o): a thing that is another's prototype is slow to read in V8 from then on,
    * and that cost every frame after the switch 2 to 5 ms.
@@ -1383,6 +1448,9 @@ export class Game {
     this.post.compile(this.scene, this.camera);
     this.frame(1 / 60);
   }
+
+  /** What the next game on this page takes over from this one. */
+  get screen(): { renderer: THREE.WebGLRenderer; post: Post } { return { renderer: this.renderer, post: this.post }; }
 
   /** Set by the playtester (src/playtest.ts): the clock stops and frames run only when it calls frame(). */
   manual = false;
@@ -1414,7 +1482,7 @@ export class Game {
     this.world.nearWilds(dt, this.camera.position);
     if (!this.paused && !this.interior) this.updateBirds(dt);
     this.updateSound(dt);
-    M.updateLods(this.camera.position);
+    M.updateLods(this.camera.position, this.scene);
     if (!this.paused) air.uTime.value += dt;
     if (draw) this.draw();
   }
@@ -2636,7 +2704,7 @@ export class Game {
     const food = inv.cooked + inv.bread;
     if (food > 0 && (this.epoch < 4 || this.feasted)) {
       const what = inv.bread && inv.cooked ? 'food' : inv.bread ? 'flatbread' : 'cooked meat';
-      return { id: 'feast', label: this.feasted ? `Share ${what} (${food}) with the village` : this.epoch === 2 ? 'Share the first bread with the village' : 'Share the feast with the tribe', act: 'toss', action: () => this.feast() };
+      return { id: 'feast', label: this.feasted || this.epoch === 3 ? `Share ${what} (${food}) with the village` : this.epoch === 2 ? 'Share the first bread with the village' : 'Share the feast with the tribe', act: 'toss', action: () => this.feast() };
     }
     if (this.epoch >= 2 && inv.grain > 0) {
       return {
@@ -4600,6 +4668,21 @@ export class Game {
    * A cart parked there could wall it in: with the store behind and three carts round it there is no way out as wide as the pair.
    * Checked where carts and buildings are placed, not marked on the ground: the oxen graze in it and the driver walks it.
    */
+  /**
+   * The ground in front of the store door, where the ox cart turns, stands to be unloaded and sets off from (beasts.ts).
+   * A cart parked there could wall it in: with the store behind and three carts round it there is no way out as wide as the pair.
+   * Checked where carts and buildings are placed, not marked on the ground: the oxen graze in it and the driver walks it.
+   */
+  /** In a doorway, or just outside one: a hut's or the store's, where people go in and out (an ox is not to lie there). */
+  inDoorway(x: number, z: number, r = 1): boolean {
+    for (const h of [...this.huts, ...(this.store ? [this.store] : [])]) {
+      const ox = h.door.x - h.pos.x, oz = h.door.z - h.pos.z, l = Math.hypot(ox, oz) || 1;
+      // From the threshold to two metres out in front of it.
+      for (const k of [0, 1, 2]) if (Math.hypot(x - (h.door.x + (ox / l) * k), z - (h.door.z + (oz / l) * k)) < 1.1 + r) return true;
+    }
+    return false;
+  }
+
   inCartYard(x: number, z: number, r = 1.2): boolean {
     const s = this.store;
     if (!s) return false;
@@ -4649,7 +4732,7 @@ export class Game {
     if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 20);
     else this.dependence += 4;
     this.ui.toast(`${scribe.name} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then ${this.npcs.find((n) => n !== scribe)!.name} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>`, 'big');
-    this.later(() => this.ui.toast(`Keep teaching: copper from the green stone in the ${compassWords(this.world.oreArea)} hills, wheels, more scribes. When you are ready, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
+    this.later(() => this.ui.toast(`Keep teaching: copper from the green stone in the ${compassWords(this.world.oreArea)} hills, wheels, more scribes. Once they can manage without you, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
     this.gather(scribe, 'tablet');
   }
 
@@ -4660,7 +4743,7 @@ export class Game {
     else this.dependence += 4;
     for (const n of this.npcs) if (n.task === 'shelter') this.unshelter(n);
     this.ui.toast(this.siege!.hearth(), 'big');
-    this.later(() => this.ui.toast(`They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. When you are ready, rest on the furs in the <b>${here.shelter.name}</b>.`), 6500);
+    this.later(() => this.ui.toast(`They will be back, or someone like them. Train more guards, forge iron for their spears, fill the store. Once they can manage without you, rest on the furs in the <b>${here.shelter.name}</b>.`), 6500);
     this.gather(null, 'bread');
   }
 
@@ -4703,6 +4786,20 @@ export class Game {
       { id: 'cloaks', text: `Cloak the whole tribe (${this.cloakedCount()}/${total})`, done: this.cloakedCount() === total },
       { id: 'fed', text: `Fill the food stores (${Math.round(this.food)}/70)`, done: this.food >= 70 },
     ];
+  }
+
+  /**
+   * What still keeps you from letting the years pass: `core`, steps of the mission never done, and `more`, how many of the
+   * goals after it are wanted yet (half of them, three at most). Done once is done: a smith who dies does not undo it.
+   * Every goal stays within reach whoever is left alive, since anyone can be taught a new trade.
+   */
+  private beforeRest(): { core: number; more: number } {
+    const was = (o: { id: string; done: boolean }) => o.done || this.done.has(o.id);
+    const legacy = this.legacy();
+    return {
+      core: this.objectives().filter((o) => !was(o)).length + (this.feasted ? 0 : 1),
+      more: Math.max(0, Math.min(3, Math.ceil(legacy.length / 2)) - legacy.filter(was).length),
+    };
   }
 
   private askTimeSkip(): void {
@@ -5081,7 +5178,7 @@ export class Game {
   }
 
   private canLock(): boolean {
-    return this.mode === 'play' && !this.talking() && !this.busy && !this.dead && !this.paused;
+    return this.mode === 'play' && !this.unsaid && !this.talking() && !this.busy && !this.dead && !this.paused;
   }
 
   private tryLock(): void {
@@ -5317,9 +5414,10 @@ export class Game {
       bd = d;
       if (s.id === 'exit') best = { id: 'exit', label: i.kind === 'cave' && here.shelter.kind === 'cave' ? 'Leave the cave' : 'Step outside', action: () => this.leave() };
       else if (s.id === 'rest') {
-        best = this.feasted
+        const left = this.beforeRest();
+        best = !left.core && !left.more
           ? { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}: let the years pass…`, action: () => this.askTimeSkip() }
-          : { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}`, disabled: 'not yet: the tribe still needs you', action: () => {} };
+          : { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}`, disabled: left.core ? 'not yet: the tribe still needs you' : left.more === 1 ? 'not yet: teach them one more thing on your list' : `not yet: teach them ${left.more} more things on your list`, action: () => {} };
       } else best = { id: 'paintings', label: here.shelter.kind === 'cave' ? 'Look at the cave paintings' : 'Look at the paintings on the wall', action: () => this.describePaintings() };
     }
     // The tribe pressed against the back wall, hiding from you: the nearest one can be spoken to.
@@ -5393,8 +5491,11 @@ export class Game {
   get rebuilding(): boolean { return !!this.saved; }
 
   /** Put back what was built in `epoch`, in the same order: walls and roads go round whatever was already there. */
-  private rebuild(epoch: EpochNo): void {
-    for (const b of this.saved ?? []) if (b.epoch === epoch && !BY_SETUP.includes(b.k)) this.putBack(b);
+  private rebuild(epoch: EpochNo): void { for (const _ of this.puttingBack(epoch)) { /* all at once */ } }
+
+  /** The same, one thing at a time. */
+  private *puttingBack(epoch: EpochNo): Generator<void> {
+    for (const b of this.saved ?? []) if (b.epoch === epoch && !BY_SETUP.includes(b.k)) { this.putBack(b); yield; }
   }
 
   private putBack(b: Built): void {
@@ -5945,8 +6046,9 @@ export class Game {
     this.inv.cooked = 0;
     this.inv.bread = 0;
     this.food = Math.min(100, this.food + 22 * portions);
-    const first = !this.feasted;
-    this.feasted = true;
+    // In Epoch III the town's gathering is the reading of its first record (readRecord): bread before it is only a meal.
+    const first = !this.feasted && this.epoch < 3;
+    if (first) this.feasted = true;
     // Those the smell brought over are here already: they eat too.
     for (const n of this.npcs) if (n.task === 'errand' && n.errand?.look === this.world.firePos) { n.task = 'wander'; n.errand = null; }
     if (first && this.epoch === 1) {
@@ -5957,10 +6059,10 @@ export class Game {
     this.refreshHeld();
     if (first && this.epoch >= 2) {
       this.ui.toast('The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>', 'big');
-      this.later(() => this.ui.toast(`Keep teaching: farmers, a baker, a potter. When you are ready, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
+      this.later(() => this.ui.toast(`Keep teaching: farmers, a baker, a potter. Once they can manage without you, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
     } else if (first) {
       this.ui.toast('The whole tribe gathers around the fire. Cooked meat, warmth, light. Something has changed forever.', 'big');
-      this.later(() => this.ui.toast('There is no rush to leave. Keep teaching, and when you are ready, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
+      this.later(() => this.ui.toast('There is no rush to leave. Keep teaching, and once they can manage without you, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
     } else {
       this.ui.toast(`The tribe eats well tonight. <b>(Food +${22 * portions})</b>`);
     }
@@ -6202,7 +6304,7 @@ export class Game {
     if (this.migrate(to)) return;
     // No storage to carry anything over a reload: the next age happens right here.
     this.transition(() => {
-      this.setup[to]();
+      for (const _ of this.setup[to]() ?? []) { /* all at once */ }
       this.save();
       this.autosave(true);
     });
@@ -6290,9 +6392,9 @@ export class Game {
   }
 
   /** Everything the next game needs to carry on the walk from the same step: where you are in the canyon, how you look, the light. */
-  handOver(): { s: number; lat: number; yaw: number; pitch: number; pface: number; zoom: number; camDist: number; phase: number; wet: number; mist: number } {
+  handOver(): { s: number; lat: number; yaw: number; pitch: number; pface: number; zoom: number; camDist: number; phase: number; wet: number; mist: number; walk: number } {
     const p = passAt(this.ppos.x, this.ppos.z)!;
-    return { s: p.s, lat: p.lat, yaw: this.yaw, pitch: this.pitch, pface: this.pface, zoom: this.zoom, camDist: this.camDist, phase: this.phase, wet: this.days.wet, mist: this.days.mist };
+    return { s: p.s, lat: p.lat, yaw: this.yaw, pitch: this.pitch, pface: this.pface, zoom: this.zoom, camDist: this.camDist, phase: this.phase, wet: this.days.wet, mist: this.days.mist, walk: this.pwalk };
   }
 
   /**
@@ -6307,7 +6409,7 @@ export class Game {
     const q = passPoint('in', h.s, h.lat);
     this.ppos.set(q.x, heightAt(q.x, q.z), q.z);
     this.yaw = h.yaw; this.pitch = h.pitch; this.pface = h.pface; this.zoom = h.zoom;
-    this.phase = h.phase; this.wasNight = this.isNight();
+    this.phase = h.phase; this.wasNight = this.isNight(); this.pwalk = h.walk; // the step carries on, it does not start again
     this.days.carryWeather(h.wet, h.mist);
     this.player.root.position.copy(this.ppos);
     this.player.root.rotation.y = this.pface;
@@ -6315,7 +6417,7 @@ export class Game {
     this.camDist = h.camDist;
     this.placeCamera(0, false);
     this.refreshHeld();
-    this.roadParty(passPoint('in', PASS.L));
+    if (!this.foes.bands.length) this.roadParty(passPoint('in', PASS.L)); // (if there was no time for it before: prepare)
     let shaken = 0;
     this.world.onRockfall = (at) => {
       // The ground shakes under you with the first of it, and less with the rest.
@@ -6398,10 +6500,13 @@ export class Game {
   }
 
   /** Somebody waiting a third of the way along the road from `at` to the town; and a spear and a pot of salve for the walk. */
-  private roadParty(at: { x: number; z: number }): void {
+  private roadParty(at: { x: number; z: number }): void { for (const _ of this.roadPartying(at)); }
+
+  /** The same a little at a time (Game.prepare): finding the way in can take a long road's search tens of ms. */
+  private *roadPartying(at: { x: number; z: number }, every = Infinity): Generator<boolean> {
     const f = this.world.firePos;
     // A third of the way in, beside the way you are about to walk.
-    const way = this.world.nav.path(at.x, at.z, f.x, f.z).way, mid = new THREE.Vector3(at.x, 0, at.z);
+    const way = (yield* this.world.nav.pathSteps(at.x, at.z, f.x, f.z, 0, every)).way, mid = new THREE.Vector3(at.x, 0, at.z);
     for (let i = 0, left = 38; i < way.length && left > 0; i += 2) {
       const dx = way[i] - mid.x, dz = way[i + 1] - mid.z, d = Math.hypot(dx, dz), k = Math.min(1, left / (d || 1));
       mid.x += dx * k; mid.z += dz * k; left -= d;
@@ -6453,8 +6558,10 @@ export class Game {
     this.invertY = s.invertY;
     this.jolt.shake = s.shake;
     this.fov = s.fov;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, s.resolution));
-    this.renderer.setSize(innerWidth, innerHeight);
+    // Only if it has changed: setting it wipes the picture, and the next land's game is made while this one's is on the screen.
+    const px = Math.min(devicePixelRatio, s.resolution), was = this.renderer.getSize(new THREE.Vector2());
+    if (this.renderer.getPixelRatio() !== px) this.renderer.setPixelRatio(px);
+    if (was.x !== innerWidth || was.y !== innerHeight) this.renderer.setSize(innerWidth, innerHeight);
     const size = s.shadows === 'high' ? 2048 : 1024;
     this.post.full = this.world.water.mirror = s.effects === 'high';
     this.sun.castShadow = s.shadows !== 'off';
@@ -6580,6 +6687,8 @@ export class Game {
     this.wasNight = this.isNight();
     this.inv = { ...EMPTY_INV, ...s.inv };
     this.done = new Set(s.done);
+    // Bread shared before the first record used to count as the town's gathering, and the record could never be read out.
+    if (s.epoch === 3 && this.feasted && !this.recorded) { this.feasted = false; this.done.delete('feast'); }
     this.setDressed(s.player.dressed);
     this.hp = s.player.hp;
     this.bitten = s.bitten ?? -1;
@@ -6695,22 +6804,26 @@ export class Game {
   }
 
   /** Same for Epoch IV: the raid held or not, the well dug or not, and seven centuries of building after it. */
-  private fakeEpoch4(roles: Role[]): void {
+  private *fakeEpoch4(roles: Role[]): Generator<boolean | void> {
     const p = (this.past4 ??= { letters: 5, well: 3, refugees: REF.in, fired: true, lineLost: false, might: 45 });
     this.npcs.forEach((n, i) => { n.role = roles[i] ?? 'none'; });
     this.bloomBuilt = this.bloomed = roles.includes('ironsmith');
     this.raided = this.feasted = this.met = true;
     this.letters = p.letters; this.well = p.well; this.refugees = p.refugees; this.fired = p.fired; this.lineLost = p.lineLost; this.might = p.might;
-    if (this.saved) this.rebuild(4);
-    else this.runTimelapse(() => { this.skipEvents = this.siege!.city.plan(); });
+    if (this.saved) yield* this.puttingBack(4);
+    else yield* this.timelapse(() => { this.skipEvents = this.siege!.city.plan(); });
     for (const f of this.fields) { f.sown = true; f.growth = 1; M.setFieldGrowth(f.rig, 1); }
     this.progressHist[3] ??= this.progress();
   }
 
-  private runTimelapse(plan: () => void): void {
+  private runTimelapse(plan: () => void): void { for (const _ of this.timelapse(plan)) { /* all at once */ } }
+
+  /** The same, one thing at a time. */
+  private *timelapse(plan: () => void): Generator<void> {
     this.skipT = 0;
     plan();
-    for (const [, fn] of this.skipEvents) fn();
+    yield;
+    for (const [, fn] of this.skipEvents) { fn(); yield; }
     this.skipEvents = [];
     this.settle();
   }
@@ -6727,6 +6840,11 @@ export class Game {
    * exactly that town back, with whatever has been built since the epoch began.
    */
   resume(epoch: LaterEpoch, path: Path, save?: SaveData, quiet = false): void {
+    for (const _ of this.resuming(epoch, path, save, quiet)) { /* all at once */ }
+  }
+
+  /** The same an epoch at a time, for a game made ready between the frames of another. */
+  *resuming(epoch: LaterEpoch, path: Path, save?: SaveData, quiet = false): Generator<boolean | void> {
     this.start(true, path, save?.awe ?? (path === 'ascendant' ? 65 : 10));
     if (save?.dressed) this.setDressed(save.dressed);
     const typical1: Role[] = ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder', 'none'];
@@ -6737,15 +6855,17 @@ export class Game {
     this.past4 = save?.past4;
     this.saved = Array.isArray(save?.layout) ? save.layout : null;
     // Each epoch before it in turn, as a typical run would leave it: only the last of them has real people to go by.
-    const lived: [LaterEpoch, () => void][] = [
+    const lived: [LaterEpoch, () => void | Generator<boolean | void>][] = [
       [2, () => this.fakeEpoch1(epoch === 2 && save ? save.roles as Role[] : typical1)],
       [3, () => this.fakeEpoch2(epoch === 3 && save ? save.roles as Role[] : typical2)],
       [4, () => this.fakeEpoch3(epoch === 4 && save ? save.roles as Role[] : typical3)],
       [5, () => this.fakeEpoch4(epoch === 5 && save ? save.roles as Role[] : typical4)],
     ];
-    for (const [into, live] of lived) if (into <= epoch) { live(); this.setup[into](into < epoch || quiet); }
+    this.world.replaying = true;
+    for (const [into, live] of lived) if (into <= epoch) { yield* live() ?? []; yield true; yield* this.setup[into](into < epoch || quiet) ?? []; yield true; }
+    this.world.replayed();
     if (this.saved) {
-      this.rebuild(epoch);
+      yield* this.puttingBack(epoch);
       this.settle();
       this.saved = null;
       // A save made before the store's yard was kept clear can have carts in it, walling the ox team in.
@@ -6811,6 +6931,7 @@ export class Game {
     this.outdoor.add(rig.root);
     const label = document.createElement('div');
     label.className = 'label';
+    label.style.display = 'none'; // until it is placed over them (updateLabel)
     document.getElementById('labels')!.appendChild(label);
     const n = new Npc(name, rig, pos, label);
     n.knowsFire = true;
@@ -6876,7 +6997,7 @@ export class Game {
   }
 
   /** How each later epoch begins and how it closes. */
-  private readonly setup: Record<LaterEpoch, (quiet?: boolean) => void> = {
+  private readonly setup: Record<LaterEpoch, (quiet?: boolean) => void | Generator<boolean | void>> = {
     2: (q) => this.setupEpoch2(q), 3: (q) => this.setupEpoch3(q), 4: (q) => this.setupEpoch4(q), 5: (q) => this.setupEpoch5(q),
   };
   private readonly ending: Record<LaterEpoch, (row: (k: string, v: string) => string, next: HTMLButtonElement) => void> = {
@@ -6888,7 +7009,7 @@ export class Game {
     this.beginEpoch(2, 45);
     this.world.addHarvestPickups();
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = say('craft');
+    this.onPage(() => { document.getElementById('craft-help')!.textContent = say('craft'); });
     // Arrive on the path in from the meadow, looking toward the village.
     const m = this.world.meadow, md = Math.hypot(m.x, m.z) || 1;
     this.arrive((m.x / md) * 25, (m.z / md) * 25);
@@ -6943,7 +7064,7 @@ export class Game {
     this.world.block(kx, kz, 1.0);
     this.kiln = { obj: kiln, pos: new THREE.Vector3(kx, heightAt(kx, kz), kz) };
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = say('craft');
+    this.onPage(() => { document.getElementById('craft-help')!.textContent = say('craft'); });
     this.arrive(-5, 21);
     if (quiet) return;
     const wand = this.path === 'wanderer';
@@ -6975,7 +7096,7 @@ export class Game {
     });
     this.granary = Math.min(Math.max(this.granary, 12), 16);
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = say('craft');
+    this.onPage(() => { document.getElementById('craft-help')!.textContent = say('craft'); });
     const b = this.siege.breach, o = this.siege.out;
     this.arrive(b.x + o.x * 13, b.z + o.z * 13);
     if (quiet) return;
@@ -6986,19 +7107,22 @@ export class Game {
       : 'The priests say the gods are angry. They look at you when they say it. You remember this century: along the whole coast, the great cities burn, one after another.'), 3400);
   }
 
-  private setupEpoch5(quiet = false): void {
+  private *setupEpoch5(quiet = false): Generator<boolean | void> {
     this.newGeneration(TRIBE5, [...TRADES5], true);
+    yield true;
     this.beginEpoch(5, 50);
     this.wrote = this.recorded = this.raided = true; // the raid is seven centuries ago: nothing of it is still to come
     this.armed = this.lineLost = false;
     this.ironheads = this.lootLost = this.house = this.command = 0;
     this.siege!.retire();
-    for (const h of this.huts) if (h.obj.visible) this.brickOver(h); // nobody has slept under hides here for a very long time
+    for (const h of this.huts) if (h.obj.visible) { this.brickOver(h); yield; } // nobody has slept under hides here for a very long time
     this.city5 = new City5(this);
+    yield true;
     this.city5.setup();
+    yield true;
     this.granary = Math.min(Math.max(this.granary, 10), 14);
     this.layoutStart = this.layout.length;
-    document.getElementById('craft-help')!.textContent = say('craft');
+    this.onPage(() => { document.getElementById('craft-help')!.textContent = say('craft'); });
     const at = this.city5.outside(16);
     this.arrive(at.x, at.z);
     if (quiet) return;
@@ -7112,8 +7236,9 @@ export class Game {
     const rows: Row[] = [];
     const lesson = this.lessonObjective();
     if (lesson) rows.push({ text: lesson, state: 'cur' });
-    if (!this.feasted) {
-      const cur = core.findIndex((o) => !o.done);
+    // Steps passed over on the way to the feast are still the mission, one at a time, before the goals that come after it.
+    const cur = core.findIndex((o) => !o.done && !(this.feasted && this.done.has(o.id)) && !legacy.some((l) => l.id === o.id));
+    if (!this.feasted || cur >= 0) {
       const shown = core.slice(Math.max(0, cur - 2), cur + 1);
       rows.push(...shown.map((o) => ({ text: o.text, state: (o.done ? 'done' : lesson ? 'opt' : 'cur') as Row['state'] })));
       rows.push(...this.favors.rows().map((text) => ({ text, state: 'opt' as const })));
@@ -7122,7 +7247,10 @@ export class Game {
     }
     rows.push(...legacy.map((o) => ({ text: o.text, state: (o.done ? 'done' : 'opt') as Row['state'] })));
     rows.push(...this.favors.rows().map((text) => ({ text, state: 'opt' as const })));
-    rows.push({ text: `When you are ready, rest on the furs inside the ${here.shelter.name} to let the years pass`, state: lesson ? 'opt' : 'cur' });
+    const { core: steps, more } = this.beforeRest(), next = lesson ? 'opt' : 'cur';
+    rows.push(steps || more
+      ? { text: `They cannot manage without you yet: ${Math.max(1, more)} more of these before you can rest`, state: next }
+      : { text: `When you are ready, rest on the furs inside the ${here.shelter.name} to let the years pass`, state: next });
     this.ui.setObjectives('Before the years pass', rows);
   }
 
@@ -8660,9 +8788,13 @@ export class Game {
     if (L) return { label: L.student.name, pos: L.student.pos };
     if (this.leaving && this.crossing) { const q = this.jetty!.spot(0, 8); return this.crossing.holds ? null : { label: 'Ship', pos: new THREE.Vector3(q.x, 0, q.z) }; }
     if (this.leaving) return { label: 'Pass', pos: new THREE.Vector3(passPoint('out', 4).x, 0, passPoint('out', 4).z) };
-    const cur = this.objectives().find((o) => !o.done);
+    const cur = this.objectives().find((o) => !o.done && !(this.feasted && this.done.has(o.id)));
     if (this.epoch === 4 && this.refugees === 1) return { label: 'Strangers', pos: this.siege!.city.refugees[0]?.pos ?? this.siege!.breach };
-    if (this.feasted && cur?.id !== 'archive') return { label: here.shelter.name[0].toUpperCase() + here.shelter.name.slice(1), pos: w.cavePos };
+    if (this.feasted && !cur) {
+      const left = this.beforeRest();
+      if (left.core || left.more) return null; // any of several goals: the list says where each one is
+      return { label: here.shelter.name[0].toUpperCase() + here.shelter.name.slice(1), pos: w.cavePos };
+    }
     if (!cur) return null;
     const g5 = this.city5?.goal(cur.id);
     if (g5) return g5;

@@ -1405,7 +1405,7 @@ export function playIntro(onDone: () => void, from = 0): void {
     if (t >= SHOTS[shot].dur) { enter(shot + 1); if (done) return; }
     const cur = SHOTS[shot], k = t / cur.dur;
     stage!.update(t, k, dt);
-    M.updateLods(stage!.camera.position);
+    M.updateLods(stage!.camera.position, stage!.scene);
     post.render(stage!.scene, stage!.camera);
 
     const c = cur.card?.(t, k) ?? '';

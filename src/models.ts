@@ -291,33 +291,44 @@ const shownAll = (o: THREE.Object3D | null): boolean => { for (; o; o = o.parent
 /** Parts that have been welded into a whole sit on this layer, which no camera draws. */
 const WELDED = 7;
 
+const under = (o: THREE.Object3D | null, scene: THREE.Object3D): boolean => { for (; o; o = o.parent) if (o === scene) return true; return false; };
+
 /** Forget every character under `scene`: it is being thrown away (a new land), and they would otherwise be updated forever. */
 export function forgetLods(scene: THREE.Object3D): void {
-  const under = (o: THREE.Object3D | null) => { for (; o; o = o.parent) if (o === scene) return true; return false; };
-  for (const r of lodRigs) if (under(r.root)) lodRigs.delete(r);
+  for (const r of lodRigs) if (under(r.root, scene)) lodRigs.delete(r);
 }
 
-/** Swap characters between their full and light parts by distance, and weld people into one mesh. Call once a frame before rendering. */
-export function updateLods(cam: THREE.Vector3): void {
+/** Weld a person into one mesh again, after what they wear has changed. */
+function weldRig(r: LodRig): void {
+  r.stale = false;
+  r.body!.dress(r.model, r.parts.filter((m) => !m.userData.off).map((m) => ({
+    hi: m as THREE.SkinnedMesh, lo: (m.userData.lo ?? m) as THREE.SkinnedMesh, name: m.userData.matName as string, tint: (m.material as THREE.MeshLambertMaterial).color,
+  })));
+  for (const m of r.parts) { m.layers.set(WELDED); (m.userData.lo as THREE.Mesh | undefined)?.layers.set(WELDED); }
+}
+
+/** Weld the people under `scene`, one at a time, before it is ever drawn (Game.prepare). */
+export function* weldAhead(scene: THREE.Object3D): Generator<void> {
+  for (const r of [...lodRigs]) if (r.body && r.stale && under(r.root, scene)) { weldRig(r); yield; }
+}
+
+/**
+ * Swap the characters under `scene` between their full and light parts by distance, and weld people into one mesh. Call once a
+ * frame before rendering. (Another land's people may be waiting their turn out of sight: they are not in this crowd.)
+ */
+export function updateLods(cam: THREE.Vector3, scene: THREE.Object3D): void {
   // In a crowd only the nearest few people are drawn in full: past those, the ones in front hide the rest anyway.
   const near: number[] = [];
-  for (const r of lodRigs) {
-    if (!r.root.parent) continue;
+  const mine = [...lodRigs].filter((r) => under(r.root, scene));
+  for (const r of mine) {
     const e = r.root.matrixWorld.elements;
     r.d = Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z);
     if (r.body && r.d < LOD_FAR && shownAll(r.root)) near.push(r.d);
   }
   const crowd = near.length > FULL_PEOPLE ? near.sort((a, b) => a - b)[FULL_PEOPLE - 1] : Infinity;
-  for (const r of lodRigs) {
-    if (!r.root.parent) continue;
+  for (const r of mine) {
     const d = r.d, far = (r.far ? d > LOD_NEAR : d > LOD_FAR) || (!!r.body && d > crowd + (r.far ? 0 : 0.6));
-    if (r.body && r.stale) {
-      r.stale = false;
-      r.body.dress(r.model, r.parts.filter((m) => !m.userData.off).map((m) => ({
-        hi: m as THREE.SkinnedMesh, lo: (m.userData.lo ?? m) as THREE.SkinnedMesh, name: m.userData.matName as string, tint: (m.material as THREE.MeshLambertMaterial).color,
-      })));
-      for (const m of r.parts) { m.layers.set(WELDED); (m.userData.lo as THREE.Mesh | undefined)?.layers.set(WELDED); }
-    }
+    if (r.body && r.stale) weldRig(r);
     if (far === r.far) continue;
     r.far = far;
     if (r.body) r.body.far = far;

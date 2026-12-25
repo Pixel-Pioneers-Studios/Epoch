@@ -116,18 +116,18 @@ const nextFrame = () => new Promise<void>((r) => { requestAnimationFrame(() => r
 
 /**
  * Run `steps` between frames, about `budget` ms of each, with `place` as the land while they run and the one being played
- * put back in between: two lands are alive at once, and each only ever sees its own ground and water. Returns the longest
- * a frame was held up, and the time it all took.
+ * put back in between: two lands are alive at once, and each only ever sees its own ground and water. A step that yields true
+ * is the last of its frame. Returns the longest a frame was held up, and the time it all took.
  */
-async function slowly(steps: Generator<void>, place: PlaceId, budget = 6): Promise<{ worst: number; took: number }> {
-  const back = here.id, t0 = Date.now();
+async function slowly(steps: Generator<boolean | void>, place: PlaceId, budget = 6): Promise<{ worst: number; took: number }> {
+  const t0 = Date.now();
   let worst = 0;
   for (;;) {
-    const a = Date.now();
+    const a = Date.now(), back = here.id;
     let done = false;
     setPlace(place);
     try {
-      while (Date.now() - a < budget) if (steps.next().done) { done = true; break; }
+      while (Date.now() - a < budget) { const s = steps.next(); if (s.done) done = true; if (s.done || s.value) break; }
     } finally { setPlace(back); }
     worst = Math.max(worst, Date.now() - a);
     if (done) return { worst, took: Date.now() - t0 };
@@ -163,7 +163,7 @@ function passYears(epoch: number, to: PlaceId): (k: number) => void {
 /**
  * The people move on, and you follow them on foot. When you are into the canyon to the north (the way on), the next land is
  * built a little each frame while this one is still played. At the bend halfway, where both lands' canyons are the same rock,
- * this land's game is thrown away and a new one made round the new world, with you put down at the same step of its way in,
+ * this land's game is thrown away and the new one, made ready meanwhile, has its turn, with you put down at the same step of its way in,
  * facing the same way under the same sky. Models, sounds and the renderer are kept. No map, nothing goes black.
  * Where the way on is over the sea it is the same, with a ship for the canyon and thick fog for the bend (crossing.ts).
  */
@@ -186,48 +186,56 @@ async function moveOn(): Promise<void> {
   let built = false;
   const dev = window as unknown as { landState?: string };
   if (import.meta.env.DEV) dev.landState = 'building';
-  // Then, if it has other lights than this one (Game.lightsFor), the shaders it will need, and it is drawn once out of sight
-  // for the buffers and pipelines its first frame would otherwise make (Game.drawAhead), half a second later so the shaders
-  // have finished linking. That takes ~12 ms off the coast's switch frame. Where the lights are the same it gained nothing
-  // in all and held one frame of the walk up to 25 ms (the hills), so it is not done there.
-  const lights = Game.lightsFor(save.epoch);
-  void slowly(world.steps(), trip.to).then(async (b) => {
-    ms.world = b.took; ms.worst = b.worst;
-    if (Game.lightsOf(game.scene) !== Game.lightsOf(lights)) {
-      const c = await slowly(game.compileFor(lights, outdoor), trip.to, 4);
-      ms.shaders = c.took; ms.worst = Math.max(ms.worst, c.worst);
-      for (let i = 0; i < 30; i++) await nextFrame();
-      const d = await slowly(game.drawAhead(lights, outdoor), trip.to, 4);
-      ms.drawn = d.took; ms.drawWorst = d.worst; ms.worst = Math.max(ms.worst, d.worst);
+  // Then its game is made and its town laid out in it, the scenery merged, the shaders built and everything drawn once out of
+  // sight (Game.prepare), all between frames of this one, so that at the bend there is nothing left to do but change over.
+  let next: Game | null = null, ready = false;
+  void (async () => {
+    const step = async (k: string, steps: Generator<boolean | void>, budget?: number) => {
+      const b = await slowly(steps, trip.to, budget);
+      ms[k] = b.took; ms[`${k}Worst`] = b.worst; ms.worst = Math.max(ms.worst ?? 0, b.worst);
+    };
+    await step('world', world.steps());
+    if (import.meta.env.DEV) { // as built, before the new game lays its town over it (the playtester compares it with one built all at once)
+      const w = window as unknown as { playtest?: { worldPrint(f: boolean, of: World): unknown }; landPrint?: unknown };
+      setPlace(trip.to); w.landPrint = w.playtest?.worldPrint(false, world); setPlace(from);
     }
+    await nextFrame();
+    const made: { g?: Game } = {};
+    await step('game', (function* () {
+      const g = made.g = new Game(document.getElementById('app')!, game.sound, game.screen, { outdoor, world });
+      g.hold();
+      yield true;
+      yield* g.resuming(save.epoch, save.path, save); // its title comes up where the canyon opens out: the new age begins there
+    })());
+    next = made.g!;
     built = true;
-    if (import.meta.env.DEV) dev.landState = 'built';
-  });
+    await step('ready', next.prepare(game.phase, !sea), 4);
+    ready = true;
+    if (import.meta.env.DEV && dev.landState === 'building') dev.landState = 'built';
+  })();
   // Halfway, if it is ready (it nearly always is long before: the far end of the canyon is shut, so you cannot overshoot).
-  await until(() => { years(along()); return built && (sea ? sea.ready() : along() >= PASS.MID / PASS.L); });
-  if (import.meta.env.DEV) { // as built, before the new game lays its town over it (the playtester compares it with one built all at once)
-    const w = window as unknown as { playtest?: { worldPrint(f: boolean, of: World): unknown }; landPrint?: unknown };
-    setPlace(trip.to); w.landPrint = w.playtest?.worldPrint(false, world); setPlace(from);
-  }
+  // Running flat out you can be there before the last of it has been drawn: a few steps' grace, then it has to do.
+  await until(() => { years(along()); return built && (sea ? sea.ready() && ready : along() >= (PASS.MID + (ready ? 0 : 20)) / PASS.L); });
   let t = Date.now();
   const lap = (k: string) => { const n = Date.now(); ms[k] = n - t; t = n; };
-  const old = game, deck = sea && old.shipOver(), hand = deck ? null : old.handOver(), screen = old.dispose();
+  const old = game, g = next!, shaders = g.screen.renderer.info.programs!.length;
+  const deck = sea && old.shipOver(), hand = deck ? null : old.handOver();
+  old.dispose();
   old.ui.wipe();
   setPlace(trip.to);
   lap('dispose');
-  const g = new Game(document.getElementById('app')!, old.sound, screen, { outdoor, world });
-  lap('game');
+  const say = g.wake(old.input.down);
   use(g);
-  g.resume(save.epoch, save.path, save); // its title comes up halfway through the canyon: the new age begins there
+  say();
   if (hand) g.enterByPass(hand); else g.enterByShip(sea!, deck!);
   if (sea) { sessionStorage.removeItem('epoch.retry'); sessionStorage.removeItem(JOURNEY); }
-  lap('resume');
-  g.warm();
-  lap('warm');
-  if (import.meta.env.DEV) dev.landState = 'switched';
-  if (import.meta.env.DEV) { // the lights the shaders were built for ahead, and the ones the land has
-    const ahead = Game.lightsOf(lights), got = Game.lightsOf(g.scene);
-    (window as unknown as { landBuild: unknown[] }).landBuild = [...((window as unknown as { landBuild?: unknown[] }).landBuild ?? []), { to: trip.to, ...ms, lights: got === ahead || { ahead, got } }];
+  lap('enter');
+  if (ready) g.frame(1 / 60); else g.warm();
+  lap('draw');
+  if (import.meta.env.DEV) {
+    dev.landState = 'switched';
+    const w = window as unknown as { landBuild?: unknown[] };
+    w.landBuild = [...(w.landBuild ?? []), { to: trip.to, ...ms, ready, late: g.screen.renderer.info.programs!.length - shaders }]; // `late`: shaders the first frame still had to build
   }
   // On to the mouth, and a little past it, with the years still counting down.
   const inWayIn = () => { const p = g.inWayIn(); return p ? p.s / PASS.L : 2; };

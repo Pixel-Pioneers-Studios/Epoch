@@ -210,11 +210,13 @@ export class Post {
   pace(ms: number): void {
     if (ms > 120) { this.times.length = 0; return; } // a hidden tab, a load: says nothing about drawing
     this.times.push(ms);
-    if (this.times.length < 45) return;
-    const mid = this.times.sort((a, b) => a - b)[22];
+    // Far behind (a new land coming into view at the end of the pass): half a second is long enough to be sure, and it gives up more at once.
+    const far = this.times.length === 15 && this.times.filter((t) => t > 28).length >= 11;
+    if (this.times.length < 45 && !far) return;
+    const mid = this.times.sort((a, b) => a - b)[this.times.length >> 1];
     this.times.length = 0;
     if (mid > 18.5 && this.scale > 0.6) {
-      this.scale = Math.max(0.6, this.scale - 0.1);
+      this.scale = Math.max(0.6, this.scale - (far ? 0.2 : 0.1));
       if (this.calm < 4) this.patience = Math.min(120, this.patience * 2);
       this.calm = 0;
     } else if (mid <= 18.5 && this.scale < 1 && ++this.calm > this.patience) {
@@ -237,7 +239,7 @@ export class Post {
     this.renderer.setRenderTarget(null);
   }
 
-  /** compile(), for `things` as they will be drawn under the lights of `lights`, a scene of lights only (Game.lightsFor). */
+  /** compile(), for `things` as they will be drawn under the lights of `lights`, a scene of lights only (Game.prepare). */
   compileFor(things: THREE.Object3D, camera: THREE.Camera, lights: THREE.Scene): void {
     this.renderer.setRenderTarget(this.scene);
     this.renderer.compile(things, camera, lights);
@@ -245,7 +247,7 @@ export class Post {
   }
 
   /**
-   * Draw `thing` once into one pixel of the picture, under the lights of `lights` (Game.lightsFor), so that its buffers,
+   * Draw `thing` once into one pixel of the picture, under the lights of `lights` (Game.prepare), so that its buffers,
    * textures and the graphics card's own pipelines for it are made now, not in the first frame it is seen.
    * The pixel is drawn over by the next frame. Its matrices are taken as they are: no update, as `thing` is not a child of `lights`.
    */

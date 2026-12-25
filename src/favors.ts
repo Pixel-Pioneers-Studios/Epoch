@@ -182,12 +182,17 @@ export class Favors {
     return d.has(`favor:${f.id}`) ? 'over' : d.has(`favor:${f.id}:got`) ? 'got' : this.by(f) ? 'open' : 'new';
   }
 
-  private build(): void {
+  /** The things of this epoch's favours, if they are not set out yet. */
+  ready(): void { for (const _ of this.readying()); }
+
+  /** The same a little at a time, while the last land is still being played (Game.prepare): one favour's things a step. */
+  *readying(): Generator<boolean | void> { if (this.built !== this.g.epoch) yield* this.build(); }
+
+  private *build(): Generator<boolean | void> {
     const g = this.g;
     for (const l of this.live) l.obj?.removeFromParent();
     this.live = [];
     this.offer = null;
-    this.built = g.epoch;
     for (const f of FAVORS[here.id]) {
       let pos: THREE.Vector3 | null = null;
       if (f.at.find) pos = g.finds.where(f.at.find);
@@ -213,13 +218,15 @@ export class Favors {
         l.obj = obj;
       }
       this.live.push(l);
+      yield true;
     }
+    this.built = g.epoch; // only now: a build left half done (its land's turn came first) is started again by ready()
   }
 
   update(): void {
     const g = this.g;
     if (g.mode !== 'play' || g.arrival || !g.finds.ready) return;
-    if (this.built !== g.epoch) this.build();
+    this.ready();
     for (const l of this.live) {
       // Only going there counts: the find itself (the town, for the sister).
       if (!l.f.build && this.state(l.f) === 'open' && Math.hypot(l.pos.x - g.ppos.x, l.pos.z - g.ppos.z) < 12) this.take(l);
