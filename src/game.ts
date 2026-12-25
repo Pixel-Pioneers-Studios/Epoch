@@ -2879,13 +2879,13 @@ export class Game {
     return this.openSpot(c, night ? 1.6 : 0, night ? 1.6 + r : r);
   }
 
-  /** Somewhere to stand between two distances of `c`: not inside a house. */
+  /** Somewhere to stand between two distances of `c`: not inside a house, nor in among the ox team and its cart. */
   private openSpot(c: THREE.Vector3, min: number, max: number): THREE.Vector3 {
     const p = new THREE.Vector3();
     for (let i = 0; i < 10; i++) {
       const a = Math.random() * TAU, d = min + Math.random() * (max - min);
       p.set(c.x + Math.cos(a) * d, 0, c.z + Math.sin(a) * d);
-      if (this.world.nav.open(p.x, p.z)) break;
+      if (this.world.nav.open(p.x, p.z) && !this.beasts?.inTeam(p.x, p.z)) break;
     }
     return p;
   }
@@ -3006,7 +3006,8 @@ export class Game {
         }
         if (n.target) {
           if (go(n.target)) { n.target = null; n.wait = 2 + Math.random() * 5; }
-        } else if ((n.wait -= dt) <= 0) {
+        } else if ((n.wait -= dt) <= 0 || this.beasts?.inTeam(n.pos.x, n.pos.z, 0)) {
+          // (Or the ox team has drawn up round where they stood: they move off rather than stand in among it.)
           n.target = n.role === 'soldier' && this.siege && this.mode === 'play' ? this.siege.post(n) : this.homePoint();
         } else if (this.isNight() && this.fireLit && n.pos.distanceTo(this.world.firePos) < 6.5) {
           // Night round the fire: sit on their heels and look into it, a little longer each time.
@@ -5650,7 +5651,7 @@ export class Game {
       v.face = lerpAngle(v.face, Math.atan2(v.cue.look.x - v.pos.x, v.cue.look.z - v.pos.z), 5 * dt);
     } else if (v.work) {
       v.face = lerpAngle(v.face, Math.atan2(v.work.look.x - v.pos.x, v.work.look.z - v.pos.z), 5 * dt);
-    } else if ((v.wait -= dt) <= 0) {
+    } else if ((v.wait -= dt) <= 0 || this.beasts?.inTeam(v.pos.x, v.pos.z, 0)) {
       v.target = this.openSpot(v.home, 2, 7);
     }
     // Getting nowhere: somewhere else, then; and if even that fails, straight past whatever it is.

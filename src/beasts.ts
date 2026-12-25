@@ -651,6 +651,22 @@ export class Beasts {
 
   /* ------------------------------------------------------------ the ox team */
 
+  /**
+   * Is (x, z) within `pad` of the ox team: the cart and its pole, the pair at the yoke (or being brought to it), and each
+   * ox out grazing. Nobody picks a place to stand there: not among the oxen while the yoke goes on, nor between their
+   * rumps and the cart while the sacks go on and off.
+   */
+  inTeam(x: number, z: number, pad = 0.4): boolean {
+    const t = this.team;
+    if (!t.wagon) return false;
+    const sn = Math.sin(t.face), c = Math.cos(t.face), dx = x - t.pos.x, dz = z - t.pos.z;
+    const along = dx * sn + dz * c, across = dx * c - dz * sn;
+    // Out of the yoke the pole lies bare; in it (or with the yoke coming), the pair stands at its end with their heads beyond.
+    const head = t.state === 'loose' ? HITCH + 0.3 : HITCH + 1.6;
+    if (along > -1.6 - pad && along < head + pad && Math.abs(across) < 1.5 + pad) return true;
+    return this.oxen.some((o) => Math.hypot(o.pos.x - x, o.pos.z - z) < 1.6 + pad);
+  }
+
   /** Where each ox grazes when it is out of the yoke: worked out as they are let out (`team.rest`), the left one first. */
   private loosePlace(s: number, out: THREE.Vector3): THREE.Vector3 {
     const t = this.team, f = HITCH + 2.6, sn = Math.sin(t.face), c = Math.cos(t.face);
