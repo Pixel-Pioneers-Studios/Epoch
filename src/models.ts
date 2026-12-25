@@ -130,6 +130,79 @@ async function loadProto(loader: Loader, file: (name: string) => Promise<ArrayBu
   protos.set(n, g.scene);
 }
 
+/* ---------------------------------------------------------------- Sovereign's mech (art/build_sovereign.py) */
+
+/** The mech's clips, as art/build_sovereign.py names them. */
+export const MECH_CLIPS = ['stand', 'walk', 'turn', 'reach', 'stagger'] as const;
+export type MechClip = (typeof MECH_CLIPS)[number];
+interface MechProto { scene: THREE.Object3D; clips: THREE.AnimationClip[] }
+let mechProto: MechProto | null = null, mechLoad: Promise<void> | null = null;
+
+/** True once sovereign-mech.glb is unpacked: `makeSovereignMech` needs this. */
+export function sovereignMechLoaded(): boolean { return !!mechProto; }
+
+/** Fetch and unpack the mech, the first time only. Like `loadSovereign`, never at startup: it shows for a moment in a few scenes. */
+export function loadSovereignMech(): Promise<void> {
+  if (mechProto) return Promise.resolve();
+  if (!mechLoad) {
+    const loader = loaderOf, file = fileOf;
+    if (!loader || !file) return Promise.reject(new Error('models not loaded yet'));
+    mechLoad = (async () => {
+      const g = (await loader.parseAsync(await file('sovereign-mech.glb'), '')) as { scene: THREE.Group; animations: THREE.AnimationClip[] };
+      g.scene.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (!m.isMesh) return;
+        m.geometry.userData.shared = true;
+        const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((x) => mechMat(x.name));
+        m.material = mats.length === 1 ? mats[0] : mats;
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.frustumCulled = false; // its bounds are the rest pose; a reach goes outside them
+      });
+      mechProto = { scene: g.scene, clips: g.animations };
+    })().catch((e) => { mechLoad = null; throw e; });
+  }
+  return mechLoad;
+}
+
+/** Steel and the man inside take the light like everything else (paint and AO are in the vertex colours); `glow` is unlit,
+ * the same cold line as the seam at the human form's neck. */
+function mechMat(name: string): THREE.Material {
+  if (name === 'glow') return charMat('glow', BASE.glow);
+  const key = 'mech:' + name;
+  let m = charMats.get(key);
+  if (!m) {
+    m = surface(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: name !== 'mechflesh' }), name === 'mechflesh' ? 'skin' : 'scenery', true);
+    charMats.set(key, m);
+    sharedMats.add(m);
+  }
+  return m;
+}
+
+export interface MechRig {
+  root: THREE.Object3D;
+  mixer: THREE.AnimationMixer;
+  actions: Record<MechClip, THREE.AnimationAction>;
+}
+
+/** A new mech, standing. Call `loadSovereignMech` first. */
+export function makeSovereignMech(): MechRig {
+  if (!mechProto) throw new Error('sovereign-mech.glb not loaded');
+  const root = cloneSkinned(mechProto.scene);
+  root.name = 'sovereignMech';
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {} as Record<MechClip, THREE.AnimationAction>;
+  for (const n of MECH_CLIPS) {
+    const clip = mechProto.clips.find((c) => c.name === n);
+    if (!clip) throw new Error(`sovereign-mech.glb has no clip ${n}`);
+    const a = mixer.clipAction(clip);
+    if (n !== 'stand' && n !== 'walk') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+    actions[n] = a;
+  }
+  actions.stand.play();
+  return { root, mixer, actions };
+}
+
 /** True once Sovereign's two models (plain and woven) are unpacked: `makeHuman({ sovereign: true })` needs this. */
 export function sovereignLoaded(): boolean { return protos.has('sovereign') && protos.has('sovereign5'); }
 

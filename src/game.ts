@@ -22,6 +22,7 @@ import { Grass } from './grass';
 import { Birds } from './birds';
 import { Breath } from './breath';
 import { SovereignForm } from './sovereignform';
+import { SovereignMech } from './sovereignmech';
 import { Sound, Surface } from './sound';
 import { glacial, yearAt, ICE_SKIP } from './climate';
 import { snowLine, Snowfall } from './snow';
@@ -930,6 +931,8 @@ export class Game {
   breath!: Breath;
   /** Sovereign's human form, when he is somewhere in this land (sovereignform.ts). */
   sovereignForm!: SovereignForm;
+  /** His base form, the mech, when it shows (sovereignmech.ts). */
+  sovereignMech!: SovereignMech;
   /** 0..1: how deep in an ice age the time skip is (tints the sky). */
   private chill = 0;
   private mammoths: Mammoth[] = [];
@@ -1019,6 +1022,7 @@ export class Game {
     this.birds = new Birds(this.outdoor, this.world);
     this.breath = new Breath(this.outdoor);
     this.sovereignForm = new SovereignForm(this.outdoor, () => [...this.npcs, ...this.villagers].map((n) => n.rig));
+    this.sovereignMech = new SovereignMech(this.outdoor);
     this.birds.onFlush = (at, big) => this.sound.play('wings', { at, vol: big ? 0.8 : 0.5, carry: 7, rate: big ? 0.8 : 1.5 });
 
     this.coatRig = M.makeHuman({ skin: 0xd9a77c, fur: 0, hair: 0x1c1a18, traveler: true, pack: false });
@@ -1693,6 +1697,7 @@ export class Game {
     this.signs1.update(dt);
     this.signs2.update(dt);
     this.sovereignForm.update(dt);
+    this.sovereignMech.update(dt);
     this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
     this.updateMeeting(dt);
     this.days.update(dt);

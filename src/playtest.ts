@@ -255,6 +255,8 @@ export class Playtest {
     (G.siege?.raiders ?? []).forEach((r: Any, i: number) => { if (r.state !== 'ship' && r.state !== 'hop') out.push({ name: 'raider:' + i, root: r.rig.root, size: 1.7, face: () => r.face }); });
     const sov = G.sovereignForm?.rig;
     if (sov) out.push({ name: 'sovereign', root: sov.root, size: 1.8, face: () => sov.root.rotation.y });
+    const mech = G.sovereignMech?.rig;
+    if (mech?.root.parent) out.push({ name: 'mech', root: mech.root, size: 2.2, face: () => mech.root.rotation.y });
     for (const e of this.extra) out.push({ name: e.name, root: e.root, size: 2, face: () => e.root.rotation.y });
     return out;
   }
