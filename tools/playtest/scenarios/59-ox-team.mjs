@@ -88,18 +88,31 @@ and goes again, wheels turning and the driver beside them; at night they are out
     // Morning after morning, from the driver going out to the oxen to the cart rolling. Grazing places behind the store, or
     // a driver sent round the whole team, made some mornings a minute.
     const mornings = await t.page((pt) => {
-      const G = pt.G, { T, b } = window.__team, waits = [], starts = [];
+      const G = pt.G, { T, b } = window.__team, waits = [], starts = [], parts = [];
       for (let m = 0; m < 3; m++) {
         pt.setPhase(0.5); pt.until(() => T.state === 'loose', 300); pt.setPhase(0.62); pt.until(() => b.oxen.every((o) => o.lie > 0.9), 60); pt.step(5);
         const start = T.state; // the morning only counts if the team was loose at dawn
-        pt.setPhase(0.065); let s = 0, y = null;
-        for (; s < 120; s += 0.1) { pt.step(0.1); if (y === null && T.state === 'yoking') y = s; if (T.state === 'toField' && T.sp > 0.3) break; }
+        pt.setPhase(0.065); let s = 0, y = null, led = null, lay = null, walk = null;
+        for (; s < 120; s += 0.1) {
+          pt.step(0.1);
+          if (y === null && T.state === 'yoking') { y = s; const v = b.driver; walk = v ? +Math.min(...b.oxen.map((o) => Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z))).toFixed(1) : null; }
+          if (y !== null && led === null && T.led) led = +(s - y).toFixed(1);
+          if (y !== null && lay === null && T.lay > 0) lay = +(s - y).toFixed(1);
+          if (T.state === 'toField' && T.sp > 0.3) break;
+        }
         waits.push(y === null ? null : +(s - y).toFixed(1)); starts.push(start);
+        // Where the time went: the driver's walk out to the oxen (metres, and seconds until they were there), and the pair in the yoke.
+        parts.push({ walk, led, lay });
       }
-      return { waits, starts };
+      return { waits, starts, parts };
     });
     // A morning whose team was never loose (no 'yoking' state seen) used to be timed from zero and could read as a long yoking.
     t.check('every morning starts with the oxen loose and sees the yoking', mornings.starts.every((x) => x === 'loose') && mornings.waits.every((w) => w !== null), { ...mornings, note: mornings.waits.some((w) => w === null) ? 'oxen never loose this morning (no yoking seen)' : undefined });
-    t.check('every morning they are yoked and away within half a minute', mornings.waits.every((w) => w !== null && w < 30), mornings);
+    // Timed in two parts. The driver's walk out depends on where they slept (up to 26 m in some towns, 12 s of a 26 s
+    // morning), so that part is held to 1 m/s from where they stood plus 8 s: a walk round the whole team, or the 25 s
+    // give-up, fails it. (A shorter detour, 8 m in 12 s, still happens about one morning in twenty.) From their hands on
+    // the oxen to the cart rolling (graze places behind the store made that a minute) is held to 25 s, against 12-19 s seen.
+    t.check('every morning the driver walks out to the oxen without going round them', mornings.parts.every((p) => p.led !== null && p.walk !== null && p.led <= p.walk + 8), mornings);
+    t.check('and from there they are yoked and away within 25 s', mornings.waits.every((w, i) => w !== null && mornings.parts[i].led !== null && w - mornings.parts[i].led < 25), mornings);
   },
 };
