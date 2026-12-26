@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import * as M from './models';
 import { heightAt } from './noise';
-import type { Trick } from './sovereign';
-import type { Game, Npc, Villager } from './game';
+import type { DriveOff, Trick } from './sovereign';
+import type { Game, Interaction, Npc, Villager } from './game';
 import { INTERIOR_ORIGIN, clampInterior } from './interiors';
 import { canvas, decal } from './sovereign1';
 import { hard } from './foes';
@@ -42,9 +42,9 @@ import { hard } from './foes';
  * Nothing traps you: a hut has a door and he cannot stand in it for ever, never during a lesson, a raid, a talk or the
  * arrival, and the night ends.
  */
-export type Stage3 = 'stalk' | 'hunt' | 'lost' | 'door' | 'search' | 'high';
+export type Stage3 = 'stalk' | 'hunt' | 'lost' | 'door' | 'search' | 'high' | 'shut' | 'broken';
 /** How it lost him: a trick, the night ending, him giving up, or the weakness of his hide counter. */
-export type LostBy = Trick | 'dawn' | 'gone' | 'slip' | 'spared';
+export type LostBy = Trick | 'dawn' | 'gone' | 'slip' | 'spared' | 'driven';
 /** He comes from this night of the epoch on, every second night, this long after dark (seconds, with you out in it). */
 export const FIRST_NIGHT = 2, EVERY_NIGHTS = 2, AFTER_DARK = 30;
 /** How far off he stalks, and how close you may come before he hunts; how long he stalks at most. */
@@ -77,6 +77,23 @@ export const CLIMB_UP = 1.2, CLIMB_DOWN = 2.4, ROOF_EDGE = 1.3, ROOF_FOOT = 2.7;
 /** The false alarm: how far off he makes it, and who it draws (near you, and how many). */
 export const LURE_R = 46, LURE_NEAR = 40, LURE_MAX = 8, LURE_SIGN = 2;
 
+/**
+ * Driving him off (S7). The kiln's coals: you stand within KILN_AT of the kiln with him coming at you, within KILN_R.
+ * The bar: you got out of the house he is searching (`shut`), and stand within BAR_AT of its door, within BAR_FOR seconds.
+ * Driven off, his form breaks (BREAK_FOR); MECH_AT into it the mech shows where he stood, for MECH_FOR, and he is gone.
+ */
+export const KILN_AT = 2.8, KILN_R = 7, BAR_AT = 2.6, BAR_FOR = 7, BREAK_FOR = 2.2, MECH_AT = 0.45, MECH_FOR = 0.9;
+/** The two ways of driving him off in this town, as his record names them. */
+export const DRIVE3: readonly DriveOff[] = ['kiln', 'bar'];
+const DRIVEN: Record<string, string> = {
+  kiln: 'The coals burst over him in a spray of sparks. <b>For a moment he is not a man at all</b>: something tall and grey-plated staggers in the glare. Then the dark has him, and he is gone.',
+  bar: 'The bar drops into its pegs. The door jumps once against it, hard enough to split the boards, <b>and in the doorway, for a moment, there is something that is not a man</b>: tall, plated, reeling back. Then nothing. The house is quiet.',
+};
+const REFUSED: Record<string, string> = {
+  kiln: 'The coals burst over him, and he walks on through the sparks, brushing them off his sleeve. <b>"Fire from the oven. You did that once."</b>',
+  bar: 'The bar has hardly dropped into its pegs when the door bursts out off it. He steps out over the pieces. <b>"A barred door. You did that once."</b>',
+};
+
 const LINES: Record<LostBy, string> = {
   hide: 'Nothing comes to the door. Whoever he is, he did not follow you in.',
   sight: 'You have lost him in the dark. Somewhere out there he has stopped, and is listening.',
@@ -84,6 +101,7 @@ const LINES: Record<LostBy, string> = {
   dawn: 'Grey light comes up over the roofs, and the man in the dark is gone.',
   gone: 'He stands a long moment where he is. Then he turns, and is gone into the dark.',
   slip: 'You are out under the sky, and he is still in there among the dark corners. <b>By the time he ducks out, you are gone.</b>',
+  driven: '',
   spared: 'His arm comes down, empty. <b>He had you, and he let you go.</b> He turns his back on you and walks into the dark, not looking back.',
 };
 
@@ -160,6 +178,10 @@ export class Chase3 {
   private sawHim = new WeakSet<object>();
   private sawSaid = false;
   private lookT = 0;
+  /** The bar you dropped across a door on him, till day. */
+  bar: THREE.Object3D | null = null;
+  /** Which way he was driven off this encounter. */
+  driven: DriveOff | null = null;
   /** Seconds out in the dark tonight, before he comes. */
   darkT = 0;
   private walkT = 0;
@@ -255,6 +277,7 @@ export class Chase3 {
     this.spoke = this.wentHigh = this.perch = this.perchSeen = this.toDoor = false;
     this.high = null; this.downT = 0; this.climb = 0;
     this.spareT = -1;
+    this.driven = null;
     this.sawHim = new WeakSet(); this.sawSaid = false;
     g.sovereign.encounter();
     const rec = g.sovereign.rec;
@@ -264,6 +287,7 @@ export class Chase3 {
     else if (this.sign !== 'hide' && !g.sovereign.countered('hide')) this.clearPrints();
     if (g.sovereign.countered('tribe') || this.sign === 'tribe') this.falseAlarm(!g.sovereign.countered('tribe'));
     void g.sovereignForm.place(this.pos.x, this.pos.y, this.pos.z, this.face);
+    void M.loadSovereignMech(); // ready for the moment his form breaks, if he is driven off tonight
     return true;
   }
 
@@ -314,6 +338,7 @@ export class Chase3 {
     const g = this.g;
     if (g.epoch !== 3) { if (this.stage) this.end(); this.clearPrints(); return; }
     if (!g.interior) this.lastOut.copy(g.ppos);
+    if (this.bar && !g.isNight() && !this.on) { this.bar.removeFromParent(); this.bar = null; }
     this.updateLure();
     this.checkPrints();
     if (!this.stage) {
@@ -324,6 +349,8 @@ export class Chase3 {
     if (g.mode !== 'play' || g.dead) { this.end(); return; }
     this.t += dt;
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.25; this.react(); }
+    if (this.stage === 'broken') { this.broken(dt); return; }
+    if (this.stage === 'shut') { this.shut(); return; }
     if (this.stage === 'lost') { this.leave(dt); return; }
     if (!g.isNight()) { this.lose('dawn'); return; }
     if (this.stage === 'search') { this.search(dt); return; }
@@ -546,8 +573,8 @@ export class Chase3 {
       // You got past him and out of the door: he is in a closed place, and you are out on the open ground.
       g.done.add('sov3-weak:hide');
       this.lostBy = 'slip';
-      g.ui.toast(LINES.slip, 'big');
-      this.end();
+      this.stage = 'shut'; this.t = 0;
+      g.ui.toast('You are out under the sky, and he is still in there among the dark corners. <b>The door has a bar, leaning by it.</b>', 'big');
       return;
     }
     const d = Math.hypot(g.ppos.x - this.pos.x, g.ppos.z - this.pos.z);
@@ -843,6 +870,107 @@ export class Chase3 {
   }
 
   /** Put his body where he is. Still, he does not move at all: no sway, no breath. */
+  /* ---------------------------------------------------------- driving him off */
+
+  /** What you can do to him here and now: offered first, over anything else in reach (see Game.findInteraction). */
+  interactions(cand: (d: number, max: number, make: () => Interaction, id?: string, rank?: number) => void): void {
+    const g = this.g;
+    if (g.epoch !== 3 || g.interior) return;
+    const k = g.kiln;
+    if (k && (this.stage === 'hunt' || this.stage === 'stalk') && this.climb === 0 && this.spareT < 0) {
+      const dk = Math.hypot(k.pos.x - g.ppos.x, k.pos.z - g.ppos.z), dh = Math.hypot(this.pos.x - g.ppos.x, this.pos.z - g.ppos.z);
+      if (dk < KILN_AT && dh < KILN_R) cand(0, 1, () => ({ id: 'sov-kiln', label: 'Fling the kiln\'s coals at him', act: 'toss', action: () => this.coals() }), 'sov-kiln', -50);
+    }
+    if (this.stage === 'shut' && Math.hypot(this.doorAt.x - g.ppos.x, this.doorAt.z - g.ppos.z) < BAR_AT) {
+      cand(0, 1, () => ({ id: 'sov-bar', label: 'Bar the door on him', act: 'pull', action: () => this.barDoor() }), 'sov-bar', -50);
+    }
+  }
+
+  /** A shovel of live coals out of the kiln's mouth, into him. */
+  coals(): void {
+    const g = this.g, k = g.kiln;
+    if (!k) return;
+    const mouth = k.pos.clone().setY(k.pos.y + 0.7), to = this.pos.clone().setY(this.pos.y + 1.1);
+    for (let i = 0; i < 36; i++) g.spark(mouth.clone().lerp(to, 0.5 + Math.random() * 0.5).add(new THREE.Vector3((Math.random() - 0.5) * 0.8, Math.random() * 0.9, (Math.random() - 0.5) * 0.8)), i % 3 ? 0xff7a2a : 0xffc060, 1);
+    this.drive('kiln');
+  }
+
+  /** The bar across the door of the house he is in: a pole set in pegs either side of the doorway. */
+  barDoor(): void {
+    const g = this.g, door = this.doorAt;
+    const hut = g.huts.reduce<Game['huts'][number] | null>((a, h) => (!a || h.door.distanceTo(door) < a.door.distanceTo(door) ? h : a), null);
+    const out = hut ? Math.atan2(door.x - hut.pos.x, door.z - hut.pos.z) : 0;
+    this.bar?.removeFromParent();
+    // One of the town's palisade stakes, laid flat across the doorway: about 1.7 m, wider than the door.
+    const bar = new THREE.Group(), pole = M.prop('stake0');
+    pole.geometry.computeBoundingBox();
+    const bb = pole.geometry.boundingBox!, len = Math.max(0.1, bb.max.y - bb.min.y), k = 1.7 / len;
+    pole.scale.setScalar(k);
+    pole.rotation.z = Math.PI / 2;
+    pole.position.x = ((bb.max.y + bb.min.y) / 2) * k;
+    bar.add(pole);
+    // In the doorway itself, at the wall (2.2 m out from the middle of the house; `door` is where you stand, 2.8 m out).
+    const wall = hut ? hut.pos.clone().add(new THREE.Vector3(Math.sin(out) * 2.25, 0, Math.cos(out) * 2.25)) : door.clone();
+    bar.position.set(wall.x, heightAt(wall.x, wall.z) + 0.95, wall.z);
+    bar.rotation.y = out + Math.PI / 2;
+    bar.name = 'sov3:bar';
+    g.outdoor.add(bar);
+    this.bar = bar;
+    // He is in there: whatever comes now comes to the doorway.
+    this.pos.set(wall.x - Math.sin(out) * 0.4, heightAt(wall.x, wall.z), wall.z - Math.cos(out) * 0.4);
+    this.face = out;
+    if (!this.drive('bar')) {
+      // The door bursts out off it, and he is out after you.
+      bar.removeFromParent(); this.bar = null;
+      this.pos.set(door.x + Math.sin(out) * 0.6, heightAt(door.x, door.z), door.z + Math.cos(out) * 0.6);
+      // Out of the house, where he was not to be seen, into the doorway: a body put there fresh.
+      g.sovereignForm.remove();
+      void g.sovereignForm.place(this.pos.x, this.pos.y, this.pos.z, this.face);
+      g.impact(this.pos, 1.2, true, 'flesh');
+    }
+  }
+
+  /**
+   * Try to drive him off with `m`: the first time ever it works (his record, sovereign.ts) and he breaks and is gone for the
+   * night; after that it fails, he says so, and he comes on.
+   */
+  private drive(m: DriveOff): boolean {
+    const g = this.g;
+    if (!g.sovereign.driveOff(m)) {
+      g.ui.toast(REFUSED[m] ?? '', 'big');
+      this.stage = 'hunt'; this.t = 0; this.best = Infinity; this.bestT = 0; this.blind = 0; this.seen.copy(g.ppos);
+      this.wind = 0;
+      return false;
+    }
+    this.driven = m;
+    this.lostBy = 'driven';
+    this.stage = 'broken'; this.t = 0; this.wind = 0; this.moving = 0; this.downT = 0; this.climb = 0;
+    if (g.dialogueNpc) g.closeDialogue();
+    g.sovereignForm.shift(BREAK_FOR);
+    g.ui.toast(DRIVEN[m] ?? '', 'big');
+    return true;
+  }
+
+  /** Driven off: his form breaks, the machine under it shows a moment where he stood, reeling, and he is gone. */
+  private broken(dt: number): void {
+    const g = this.g, was = this.t - dt; // update has counted this.t on
+    if (was < MECH_AT && this.t >= MECH_AT) {
+      const rig = g.sovereignForm.rig;
+      if (rig) rig.root.visible = false;
+      // Reeling back, away from what did it. Loaded already (start), it stands at once; else as soon as it comes.
+      const loaded = M.sovereignMechLoaded();
+      void g.sovereignMech.place(this.pos.x, this.pos.y, this.pos.z, this.face).then((m) => { if (m && !loaded && this.stage === 'broken') g.sovereignMech.play('stagger', 0); });
+      if (loaded) g.sovereignMech.play('stagger', 0);
+    }
+    if (this.t >= MECH_AT + MECH_FOR) { g.sovereignMech.remove(); this.end(); }
+  }
+
+  /** Out of the house he is searching: he is in there a little longer, and the door can be barred on him. */
+  private shut(): void {
+    const g = this.g;
+    if (g.interior || this.t > BAR_FOR || !g.isNight()) this.end();
+  }
+
   private pose(dt: number): void {
     const rig = this.g.sovereignForm.rig;
     if (!rig) return;

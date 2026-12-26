@@ -2497,6 +2497,7 @@ export class Game {
       const d = this.kiln.pos.distanceTo(this.ppos);
       cand(d - 1.6, 2.6, () => this.kilnInteraction(), 'kiln'); // outranks a field or passer-by beside it
     }
+    this.chase3.interactions(cand); // the kiln's coals, a bar on a door: with him on you, these first
     this.siege?.interactions(cand);
     this.signs2.interactions(cand);
     this.city5?.interactions(cand);

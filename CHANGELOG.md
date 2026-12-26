@@ -10,6 +10,7 @@ What changed in Epoch, newest first.
 - Epoch III: once in the epoch, with the blow up that would kill you, the man in the dark holds it. His arm stays up, his body flickers, and he lowers it and walks away.
 - Epoch III: if he catches you, the town forgets the last skill you taught this epoch, and divergence goes up. The one who forgot meets you when you wake. You can teach it again, and the epoch can still be finished.
 - Epoch III: townspeople who see him stop, stare at him and back away, and nobody comes over to chat while he is out there.
+- Epoch III: two ways to drive the man in the dark off, each of which works once ever. With him coming at you by the kiln, fling its live coals at him; or get out past him while he searches a house, and bar the door on him. The first time, his human form breaks, something tall and plated shows for a moment where he stood, and he is gone for the night. Try the same thing again and it fails, and he tells you so.
 
 ### Changed
 - Epoch III: his prints at a door now show at night, dark hollows with a pale rim of pressed mud.
