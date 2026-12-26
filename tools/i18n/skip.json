@@ -32,5 +32,7 @@
  "sov3:{0}",
  "sovereign-mech.glb not loaded",
  "sovereign-mech.glb has no clip {0}",
- "sov3-wise:{0}"
+ "sov3-wise:{0}",
+ "taught:{0}:{1}:{2}",
+ "taught:{0}:"
 ]
