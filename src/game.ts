@@ -5369,6 +5369,8 @@ export class Game {
 
   private unloadInterior(): void {
     if (!this.interior) return;
+    // Sovereign, come in after you (sovereign3.ts), is not thrown away with it: the chase takes him out of the world itself.
+    if (this.sovereignForm.rig?.root.parent === this.interior.root) this.sovereignForm.rig.root.removeFromParent();
     // Sleepers go back to the valley before the cave is thrown away (it disposes everything still inside it).
     for (const n of this.npcs) {
       if (n.rig.root.parent !== this.interior.root) continue;
@@ -5420,7 +5422,8 @@ export class Game {
       const d = s.pos.distanceTo(this.ppos);
       if (d >= s.r || d >= bd) continue;
       bd = d;
-      if (s.id === 'exit') best = { id: 'exit', label: i.kind === 'cave' && here.shelter.kind === 'cave' ? 'Leave the cave' : 'Step outside', action: () => this.leave() };
+      if (s.id === 'exit' && this.chase3.inDoorway()) best = { id: 'exit', label: 'He is in the doorway', action: () => this.ui.toast('<b>He stands in the doorway</b>, and there is no way out past him. Wait for him to come in from it.') };
+      else if (s.id === 'exit') best = { id: 'exit', label: i.kind === 'cave' && here.shelter.kind === 'cave' ? 'Leave the cave' : 'Step outside', action: () => this.leave() };
       else if (s.id === 'rest') {
         const left = this.beforeRest();
         best = !left.core && !left.more

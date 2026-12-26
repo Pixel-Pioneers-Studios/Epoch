@@ -293,7 +293,8 @@ export class Playtest {
       if (!vis) continue;
       // Ground contact, outdoors only (interiors have their own floors; the player can jump and wade).
       if (r.parent === outdoor || (s.name === 'player' && !G.interior)) {
-        const g = heightAt(_p.x, _p.z);
+        // Sovereign up a house wall or on its flat roof (sovereign3.ts, `climb`) stands on the house, not the ground.
+        const g = s.name === 'sovereign' && G.chase3?.climb > 0 ? Math.min(_p.y, G.chase3.high?.y ?? _p.y) : heightAt(_p.x, _p.z);
         const sink = s.name === 'player' ? 0.6 : 0.35;
         if (_p.y < g - sink) this.issue('sunk', s.name, `${(g - _p.y).toFixed(2)} m under the ground at (${_p.x.toFixed(1)}, ${_p.z.toFixed(1)})`);
         else if (_p.y > g + 1.6 && s.name !== 'player') this.issue('floating', s.name, `${(_p.y - g).toFixed(2)} m above the ground at (${_p.x.toFixed(1)}, ${_p.z.toFixed(1)})`);

@@ -31,5 +31,6 @@
  "[epoch] no room beside the store for the cart in its yard at ({0}, {1})",
  "sov3:{0}",
  "sovereign-mech.glb not loaded",
- "sovereign-mech.glb has no clip {0}"
+ "sovereign-mech.glb has no clip {0}",
+ "sov3-wise:{0}"
 ]

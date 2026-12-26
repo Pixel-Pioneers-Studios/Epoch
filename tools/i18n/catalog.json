@@ -4168,6 +4168,12 @@
  "The hunting party drops fresh meat and a hide at camp. <b>(+2 raw meat, +1 hide)</b>": [
   "game.ts"
  ],
+ "He is in the doorway": [
+  "game.ts"
+ ],
+ "<b>He stands in the doorway</b>, and there is no way out past him. Wait for him to come in from it.": [
+  "game.ts"
+ ],
  "Leave the cave": [
   "game.ts"
  ],
@@ -5542,6 +5548,9 @@
  "\"He poured our grain into a heap and did not take a handful. That frightens me more than a thief.\"": [
   "sovereign2.ts"
  ],
+ "That worked one time. It won't work twice.": [
+  "sovereign3.ts"
+ ],
  "Nothing comes to the door. Whoever he is, he did not follow you in.": [
   "sovereign3.ts"
  ],
@@ -5557,6 +5566,9 @@
  "He stands a long moment where he is. Then he turns, and is gone into the dark.": [
   "sovereign3.ts"
  ],
+ "You are out under the sky, and he is still in there among the dark corners. <b>By the time he ducks out, you are gone.</b>": [
+  "sovereign3.ts"
+ ],
  "Your blow lands as if on a post. <b>He gives a step, and nothing more.</b> You cannot fight him: lose him.": [
   "sovereign3.ts"
  ],
@@ -5567,6 +5579,48 @@
   "sovereign3.ts"
  ],
  "The man in the dark caught you": [
+  "sovereign3.ts"
+ ],
+ "Through the wall you hear him coming. Not running. <b>Footsteps, straight to the door.</b>": [
+  "sovereign3.ts"
+ ],
+ "He speaks, flat, every word the same weight: <b>\"{0}\"</b>": [
+  "sovereign3.ts"
+ ],
+ "The doorway darkens. <b>He has come in after you.</b> He stands a moment, then begins to look along the walls.": [
+  "sovereign3.ts"
+ ],
+ "The footsteps stop, just the other side of the door. Nothing, for a long moment.": [
+  "sovereign3.ts"
+ ],
+ "Then the steps go away, the same pace they came.": [
+  "sovereign3.ts"
+ ],
+ "<b>Prints, right up to the door.</b> Square heels, a tread of little chevrons, every stride the same. They stop at the threshold, side by side, where he stood. <b>He knows where you hide.</b>": [
+  "sovereign3.ts"
+ ],
+ "<b>He is up on the high ground</b>, and from up there the roofs do not hide you. He starts down, picking his way.": [
+  "sovereign3.ts"
+ ],
+ "<b>Up on the high ground</b>, against the sky: he stands and looks down over the roofs, slowly, the way a man looks for something he knows is down there.": [
+  "sovereign3.ts"
+ ],
+ "Some of the town": [
+  "sovereign3.ts"
+ ],
+ "<b>A cry, out in the dark</b>, like someone hurt. Then nothing.": [
+  "sovereign3.ts"
+ ],
+ "<b>A cry, out in the dark</b>, like someone hurt. {0} go{1} to look.": [
+  "sovereign3.ts"
+ ],
+ "<b>A cry, out past the last houses</b>, like someone hurt. {0} hurr{1} off toward it, and you are left on your own.": [
+  "sovereign3.ts"
+ ],
+ "{0} stands where the cry came from and turns about, and about. <b>Nobody is there.</b>": [
+  "sovereign3.ts"
+ ],
+ "{0} is back, shaking their head. \"Nobody. Nobody at all. Who cries out like that, and is gone?\"": [
   "sovereign3.ts"
  ],
  "\"You have no mud on feet. Where cave?\"": [
