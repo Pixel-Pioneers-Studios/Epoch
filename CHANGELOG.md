@@ -14,6 +14,9 @@ What changed in Epoch, newest first.
 ### Changed
 - Epoch III: his prints at a door now show at night, dark hollows with a pale rim of pressed mud.
 
+### Fixed
+- Epoch II: the trail left by the man who spoils the village's things no longer runs through the palisade, over to where you can't follow, and the grain basket no longer stands in the mouth of the elders' shelter. A trail runs over a field if it has to, and is shorter rather than unwalkable.
+
 ## 2026-12-25
 
 ### Added
