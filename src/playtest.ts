@@ -15,6 +15,7 @@
  * The game's private members are reached through `G` on purpose: this is a test harness, not game code.
  */
 import { settings } from './settings';
+import { quality } from './quality';
 import * as THREE from 'three';
 import { shiftU } from './shift';
 import { World } from './world';
@@ -222,13 +223,18 @@ export class Playtest {
     // Drawing is skipped, but bones follow their proxies in updateMatrixWorld (models.ts instance): run it as a draw would.
     this.G.scene.updateMatrixWorld();
     this.t += DT;
+    this.runTimers();
+    this.check();
+  }
+
+  /** The game's timers that game time has reached. */
+  private runTimers(): void {
     for (let due = this.timers.filter((x) => x.at <= this.t); due.length; due = this.timers.filter((x) => x.at <= this.t)) {
       this.timers = this.timers.filter((x) => x.at > this.t);
       for (const x of due.sort((a, b) => a.at - b.at)) {
         try { x.fn(...x.args); } catch (e) { this.issue('error', 'timer', String((e as Error)?.stack ?? e).slice(0, 300)); }
       }
     }
-    this.check();
   }
 
   /* ------------------------------------------------------------ the watcher */
@@ -523,6 +529,38 @@ export class Playtest {
     cam.position.set(cx, Math.max(at.y + h, heightAt(cx, cz) + 0.4), cz);
     cam.lookAt(at.x, at.y + (o.aim ?? size * 0.5), at.z);
     cam.updateMatrixWorld();
+  }
+
+  /** Automatic quality (quality.ts), page-wide: its level and when it changed. */
+  readonly quality = quality;
+  /** The player's settings, as the menu sets them. */
+  readonly settings = settings;
+
+  /**
+   * Play `frames` frames as a player's machine would, drawing each, and time them on the wall clock (`Date.now`, since
+   * `performance.now` follows game time here). `step` is the game's update, `draw` the drawing up to the picture being
+   * read back (which waits for the graphics to finish). `auto`: feed each frame's time to Post.pace and automatic quality
+   * as the game's own loop does outside playtests; they never see a frame otherwise, so pictures stay at full quality.
+   */
+  bench(frames: number, auto = false): { total: number[]; step: number[]; draw: number[]; level: number; scale: number } {
+    const G = this.G, gl = G.renderer.getContext() as WebGLRenderingContext, px = new Uint8Array(4);
+    const total: number[] = [], step: number[] = [], draw: number[] = [];
+    for (let i = 0; i < frames; i++) {
+      const a = Date.now();
+      this.game.frame(DT, false);
+      this.t += DT;
+      this.runTimers();
+      const b = Date.now();
+      G.draw();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const c = Date.now();
+      step.push(b - a); draw.push(c - b); total.push(c - a);
+      if (auto) {
+        G.post.pace(c - a);
+        if (quality.feed(c - a, settings, G.post.scale >= 1)) G.applySettings(settings);
+      }
+    }
+    return { total, step, draw, level: quality.level, scale: G.post.scale };
   }
 
   /** Draw the current frame (from the game's own camera, or framed with `o`). The runner screenshots the page after. */

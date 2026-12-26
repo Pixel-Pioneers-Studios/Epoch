@@ -16,6 +16,8 @@ export interface Settings {
   shadows: 'off' | 'low' | 'high';
   /** Soft corner shading, glow, sun shafts and the lake's mirror. `low` leaves them out. */
   effects: 'low' | 'high';
+  /** Give up resolution, shadows and effects below the choices above when frames come slowly (quality.ts). Choosing one of them turns it off. */
+  autoQuality: boolean;
   /** Minutes between autosaves; 0 turns them off. */
   autosave: 0 | 2 | 5 | 10;
   /** 0..1 each: everything, then the world's sounds and the music within that. */
@@ -34,7 +36,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   language: '',
   difficulty: 'survivor',
-  sensitivity: 1, invertY: false, fov: 55, shake: true, resolution: 2, shadows: 'high', effects: 'high', autosave: 5,
+  sensitivity: 1, invertY: false, fov: 55, shake: true, resolution: 2, shadows: 'high', effects: 'high', autoQuality: true, autosave: 5,
   volume: 0.8, sounds: 1, music: 0.8, hud: 'quiet', showControls: true, tutorial: true, showLabels: true, showCompass: true,
 };
 

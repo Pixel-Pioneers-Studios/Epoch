@@ -275,6 +275,8 @@ async function runScenario(sc) {
       save(name, url.split(',')[1], caption);
     },
     check: (label, pass, detail = '') => { res.checks.push({ label, pass: !!pass, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }); return !!pass; },
+    /** A Chrome DevTools command on this page, e.g. ('Emulation.setCPUThrottlingRate', { rate: 4 }). */
+    cdp: (method, params = {}) => S(method, params),
     note: (s) => res.notes.push(typeof s === 'string' ? s : JSON.stringify(s)),
   };
   const started = Date.now();

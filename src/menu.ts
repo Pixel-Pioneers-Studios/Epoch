@@ -3,6 +3,7 @@ import { here } from './place';
 import { laterModels } from './models';
 import { lang, LANGS } from './lang';
 import { settings, setSettings, resetSettings, Settings } from './settings';
+import { quality } from './quality';
 import {
   SlotId, SLOTS, SLOT_NAME, readSlot, deleteSlot, latestSlot, describe, download, parseImport, PENDING_LOAD,
 } from './saves';
@@ -417,15 +418,21 @@ export class Menu {
           b.classList.toggle('on', settings[key] === v);
           b.onclick = (e) => {
             e.preventDefault();
-            setSettings({ [key]: v } as Partial<Settings>);
+            // A quality chosen by hand is kept as it is: automatic quality turns itself off (and its row shows it).
+            const byHand = key === 'resolution' || key === 'shadows' || key === 'effects';
+            if (key === 'autoQuality' || (byHand && settings.autoQuality)) quality.reset();
+            setSettings({ [key]: v, ...(byHand ? { autoQuality: false } : {}) } as Partial<Settings>);
             seg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
             b.classList.add('on');
+            if (byHand) autoSeg?.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'off'));
           };
+          b.dataset.v = v === true ? 'on' : v === false ? 'off' : String(v);
           seg.appendChild(b);
         }
         return seg;
       };
-      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls' | 'tutorial' | 'shake') => choice(key, [[true, 'On'], [false, 'Off']]);
+      const toggle = (key: 'invertY' | 'showLabels' | 'showCompass' | 'showControls' | 'tutorial' | 'shake' | 'autoQuality') => choice(key, [[true, 'On'], [false, 'Off']]);
+      let autoSeg: HTMLElement | null = null;
 
       const tongue = document.createElement('div');
       tongue.className = 'seg';
@@ -445,6 +452,7 @@ export class Menu {
       head('Display');
       row('Field of view', slider('fov', 45, 85, 1, (v) => `${v}°`));
       row('Camera shake', toggle('shake'), 'The jolt when a blow lands');
+      row('Automatic quality', autoSeg = toggle('autoQuality'), 'Lowers the settings below when frames come slowly');
       row('Resolution', choice('resolution', [[1, 'Low'], [1.5, 'Medium'], [2, 'High']]), 'Lower runs faster on big screens');
       row('Shadows', choice('shadows', [['off', 'Off'], ['low', 'Low'], ['high', 'High']]));
       row('Effects', choice('effects', [['low', 'Low'], ['high', 'High']]), 'Soft shading, glow and reflections');
