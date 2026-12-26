@@ -5566,6 +5566,18 @@
  "That worked one time. It won't work twice.": [
   "sovereign3.ts"
  ],
+ "The coals burst over him in a spray of sparks. <b>For a moment he is not a man at all</b>: something tall and grey-plated staggers in the glare. Then the dark has him, and he is gone.": [
+  "sovereign3.ts"
+ ],
+ "The bar drops into its pegs. The door jumps once against it, hard enough to split the boards, <b>and in the doorway, for a moment, there is something that is not a man</b>: tall, plated, reeling back. Then nothing. The house is quiet.": [
+  "sovereign3.ts"
+ ],
+ "The coals burst over him, and he walks on through the sparks, brushing them off his sleeve. <b>\"Fire from the oven. You did that once.\"</b>": [
+  "sovereign3.ts"
+ ],
+ "The bar has hardly dropped into its pegs when the door bursts out off it. He steps out over the pieces. <b>\"A barred door. You did that once.\"</b>": [
+  "sovereign3.ts"
+ ],
  "Nothing comes to the door. Whoever he is, he did not follow you in.": [
   "sovereign3.ts"
  ],
@@ -5614,6 +5626,9 @@
  "The doorway darkens. <b>He has come in after you.</b> He stands a moment, then begins to look along the walls.": [
   "sovereign3.ts"
  ],
+ "You are out under the sky, and he is still in there among the dark corners. <b>The door has a bar, leaning by it.</b>": [
+  "sovereign3.ts"
+ ],
  "The footsteps stop, just the other side of the door. Nothing, for a long moment.": [
   "sovereign3.ts"
  ],
@@ -5645,6 +5660,12 @@
   "sovereign3.ts"
  ],
  "{0} is back, shaking their head. \"Nobody. Nobody at all. Who cries out like that, and is gone?\"": [
+  "sovereign3.ts"
+ ],
+ "Fling the kiln's coals at him": [
+  "sovereign3.ts"
+ ],
+ "Bar the door on him": [
   "sovereign3.ts"
  ],
  "\"You have no mud on feet. Where cave?\"": [

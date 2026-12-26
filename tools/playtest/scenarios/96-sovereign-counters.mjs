@@ -124,7 +124,7 @@ the alarm far off, and whoever came back from it does not go again.`,
       const ex = G.interior.spots.find((s) => s.id === 'exit').pos;
       G.ppos.set(ex.x, 0, ex.z - 0.2); pt.prevPos.clear(); pt.step(0.2); // along the other wall, to the door
       const r = { stage: C.stage, doorway: C.inDoorway(), label: G.interiorInteraction?.()?.label ?? null };
-      G.leave(); pt.step(2.5);
+      G.leave(); pt.step(8); // he stays in there BAR_FOR (7 s), the door to be barred on him (S7, scenario 99), then is gone
       Object.assign(r, { lostBy: C.lostBy, after: C.stage, out: !G.interior, dead: G.dead, weak: G.done.has('sov3-weak:hide') });
       return r;
     });
