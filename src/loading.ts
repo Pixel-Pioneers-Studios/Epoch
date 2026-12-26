@@ -27,8 +27,10 @@ export function progress(part: Part, f: number, what?: string): void {
   if (what && label) label.textContent = what;
 }
 
-const total = Object.values(__MODELS__).reduce((s, m) => s + m.size, 0);
+let total = Object.values(__MODELS__).reduce((s, m) => s + m.size, 0);
 let got = 0;
+/** These are not part of this load: the bar fills without them. */
+export function leaveOut(names: string[]): void { for (const n of names) total -= __MODELS__[n]?.size ?? 0; }
 const count = (bytes: number) => { got += bytes; progress('models', got / total); };
 
 /** One model's bytes: from the player's disk if this exact version is there, otherwise downloaded and kept. */

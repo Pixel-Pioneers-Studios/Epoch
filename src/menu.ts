@@ -1,5 +1,6 @@
 import type { Game, Snapshot } from './game';
 import { here } from './place';
+import { laterModels } from './models';
 import { lang, LANGS } from './lang';
 import { settings, setSettings, resetSettings, Settings } from './settings';
 import {
@@ -292,11 +293,14 @@ export class Menu {
       $('sheet').classList.add('hidden');
       $('title').classList.add('hidden');
       this.game.ui.fade(true);
-      setTimeout(() => {
+      setTimeout(() => void laterModels().then(() => {
         this.game.loadSnapshot(snap);
         setTimeout(() => this.game.ui.fade(false), 300);
         this.game.ui.toast(`<b>${describe(snap).title}</b><br><small>Day ${snap.day}. Loaded.</small>`);
-      }, 500);
+      }, () => { // the models it needs would not come: a page load fetches everything first
+        try { sessionStorage.setItem(PENDING_LOAD, JSON.stringify(snap)); } catch { /* ignore */ }
+        this.reload();
+      }), 500);
       return;
     }
     try { sessionStorage.setItem(PENDING_LOAD, JSON.stringify(snap)); } catch { /* ignore */ }

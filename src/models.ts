@@ -220,25 +220,60 @@ export function loadSovereign(): Promise<void> {
   return sovereignLoad;
 }
 
-/** Unpack every model from its file (`file` gives the bytes: see loading.ts). Must finish before the Game is constructed. */
-export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer>): Promise<void> {
+/** Not seen before Epoch II: a new player's first load leaves them for later (`loadCharacters`, `laterModels`). */
+const LATER_PROTOS: readonly ProtoName[] = ['ox', 'goat', 'dog'];
+const LATER_PROPS = ['epoch4.glb', 'epoch5.glb', 'harness.glb'];
+/** The model files a new player's first load leaves for later, for the loading bar (loading.ts). */
+export const LATER_FILES = [...LATER_PROTOS.map((n) => `${n}.glb`), ...LATER_PROPS, ...new Set(Object.values(DRESSED).map(([, c]) => `${c}.glb`))];
+let laterLoad: Promise<void> | null = null, laterDone = false;
+
+/**
+ * Unpack the models from their files (`file` gives the bytes: see loading.ts). Must finish before the Game is constructed.
+ * With `firstOnly`, only what Epoch I needs: the rest is for `laterModels`, which anything going past Epoch I waits for.
+ */
+export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer>, firstOnly = false): Promise<void> {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
   const loader: Loader = new GLTFLoader();
   // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py);
-  // harness.glb: the yoke and the cart that moves (art/build_beasts.py);
-  // epoch4.glb: the bloomery, the raiders' ships, arms and armour (art/build_epoch4.py); birds.glb: art/build_birds.py.
-  // epoch5.glb: the White City (art/build_epoch5.py).
-  const props = Promise.all(['props.glb', 'structures.glb', 'epoch4.glb', 'epoch5.glb', 'birds.glb', 'harness.glb'].map(async (f) => loadProps(loader, await file(f))));
-  // city.glb: the parts of 2879's streets (art/build_city.py).
+  // birds.glb: art/build_birds.py. Later: harness.glb, the yoke and the cart that moves (art/build_beasts.py);
+  // epoch4.glb: the bloomery, the raiders' ships, arms and armour (art/build_epoch4.py); epoch5.glb: the White City (art/build_epoch5.py).
+  const props = Promise.all(['props.glb', 'structures.glb', 'birds.glb'].map(async (f) => loadProps(loader, await file(f))));
+  // city.glb: the parts of 2879's streets (art/build_city.py), in the intro.
   const city = file('city.glb').then(async (d) => loadKit((await loader.parseAsync(d, '')).scene));
   loaderOf = loader;
   fileOf = file;
-  await Promise.all(PROTOS.map((n) => loadProto(loader, file, n)));
-  await Promise.all(Object.entries(DRESSED).map(async ([name, [body, clothes]]) => {
-    reclothe(name as ProtoName, body, (await loader.parseAsync(await file(`${clothes}.glb`), '')).scene);
-  }));
+  await Promise.all(PROTOS.filter((n) => !LATER_PROTOS.includes(n)).map((n) => loadProto(loader, file, n)));
   await props;
   await city;
+  linkLo();
+  if (!firstOnly) await laterModels();
+}
+
+/** Everything `loadCharacters` left out: started at most once, and done at once if it was all loaded already. */
+export function laterModels(): Promise<void> {
+  if (laterDone) return Promise.resolve();
+  if (!laterLoad) {
+    const loader = loaderOf, file = fileOf;
+    if (!loader || !file) return Promise.reject(new Error('models not loaded yet'));
+    laterLoad = (async () => {
+      await Promise.all([
+        ...LATER_PROTOS.map((n) => loadProto(loader, file, n)),
+        ...LATER_PROPS.map(async (f) => loadProps(loader, await file(f))),
+        ...Object.entries(DRESSED).map(async ([name, [body, clothes]]) => {
+          reclothe(name as ProtoName, body, (await loader.parseAsync(await file(`${clothes}.glb`), '')).scene);
+        }),
+      ]);
+      linkLo();
+      laterDone = true;
+    })().catch((e) => { laterLoad = null; throw e; });
+  }
+  return laterLoad;
+}
+
+/** True once everything past Epoch I is unpacked too. */
+export function laterLoaded(): boolean { return laterDone; }
+
+function linkLo(): void {
   // Each full prop knows its light version (`pine0_hi` -> `pine0_lo`, `house0` -> `house0_lo`) for far tiles (statics.ts).
   for (const [name, geo] of propGeos) {
     if (name.includes('_lo')) continue;
