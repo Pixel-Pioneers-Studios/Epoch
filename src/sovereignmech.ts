@@ -15,7 +15,21 @@ export class SovereignMech {
   clip: M.MechClip = 'stand';
   private gen = 0;
 
+  /** A wall it stands behind: all of it on the near side of this plane is cut away (`behind`). */
+  private cut: THREE.Plane | null = null;
   constructor(private parent: THREE.Object3D) {}
+  /**
+   * Stand behind a wall: whatever of it would come through `plane` (normal pointing back into the room it is in) is not
+   * drawn, so a 2.2 m machine just inside a small doorway shows in the doorway and nowhere else. Null for none.
+   * Needs the renderer's local clipping on. `remove` clears it.
+   */
+  behind(plane: THREE.Plane | null): void {
+    this.cut = plane;
+    this.rig?.root.traverse((o) => {
+      const mat = (o as THREE.Mesh).material;
+      if (mat) for (const m of Array.isArray(mat) ? mat : [mat]) { m.clippingPlanes = plane ? [plane] : null; m.clipShadows = !!plane; m.needsUpdate = true; }
+    });
+  }
 
   /** Put it at (x, y, z), facing `yaw` (radians, 0 = +Z), standing. Resolves to null if `remove` was called while it loaded. */
   place(x: number, y: number, z: number, yaw = 0): Promise<M.MechRig | null> {
@@ -31,6 +45,7 @@ export class SovereignMech {
     r.position.set(x, y, z);
     r.rotation.set(0, yaw, 0);
     r.visible = true;
+    if (this.cut) this.behind(this.cut);
     this.play('stand', 0);
     return this.rig;
   }
@@ -54,6 +69,7 @@ export class SovereignMech {
 
   remove(): void {
     this.gen++;
+    if (this.cut) this.behind(null);
     if (!this.rig) return;
     this.rig.mixer.stopAllAction();
     this.rig.root.removeFromParent();

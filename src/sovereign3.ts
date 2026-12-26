@@ -895,31 +895,80 @@ export class Chase3 {
     this.drive('kiln');
   }
 
-  /** The bar across the door of the house he is in: a pole set in pegs either side of the doorway. */
+  /**
+   * The doorway of `hut` as its model has it (a mud-brick house of any of its sizes, or the hut itself if not bricked
+   * over): `face`, how far out from the middle of the house the wall is round the door, and `back`, how far out the back
+   * of the doorway is, and `top`, how far out the wall is at head height over the door (in a hut's cone, less than `face`).
+   * Rays in from outside: either side of the door for the wall, through it for the back.
+   */
+  private doorway(hut: Game['huts'][number]): { face: number; back: number; top: number } {
+    const g = this.g, c = hut.pos, out = new THREE.Vector3(hut.door.x - c.x, 0, hut.door.z - c.z).normalize();
+    const model = hut.obj.visible ? hut.obj
+      : g.outdoor.children.find((o) => o !== hut.obj && Math.abs(o.position.x - c.x) < 0.01 && Math.abs(o.position.z - c.z) < 0.01) ?? hut.obj;
+    model.updateMatrixWorld(true);
+    const side = new THREE.Vector3(out.z, 0, -out.x), ray = new THREE.Raycaster(), y0 = heightAt(c.x, c.z);
+    ray.layers.enableAll(); // statics.ts draws the buildings merged and keeps the originals on a hidden layer
+    const reach = (across: number, up = 0.9): number | null => {
+      const from = new THREE.Vector3(c.x + out.x * 6 + side.x * across, y0 + up, c.z + out.z * 6 + side.z * across);
+      ray.set(from, out.clone().negate()); ray.far = 6;
+      const hit = ray.intersectObject(model, true)[0];
+      return hit ? 6 - hit.distance : null;
+    };
+    const walls = [reach(-0.75), reach(0.75)].filter((d): d is number => d !== null);
+    const face = walls.length ? Math.max(...walls) : 2.2;
+    const back = reach(0), top = reach(0, 1.9);
+    return { face, back: back !== null && back < face && back > face - 0.8 ? back : face - 0.25, top: top !== null && top < face ? top : face };
+  }
+
+  /** The bar across the door of the house he is in: a pole set in two pegs either side of the doorway. */
   barDoor(): void {
     const g = this.g, door = this.doorAt;
     const hut = g.huts.reduce<Game['huts'][number] | null>((a, h) => (!a || h.door.distanceTo(door) < a.door.distanceTo(door) ? h : a), null);
-    const out = hut ? Math.atan2(door.x - hut.pos.x, door.z - hut.pos.z) : 0;
+    const out = hut ? Math.atan2(hut.door.x - hut.pos.x, hut.door.z - hut.pos.z) : 0;
+    const { face, back, top } = hut ? this.doorway(hut) : { face: 0, back: 0, top: 0 };
     this.bar?.removeFromParent();
-    // One of the town's palisade stakes, laid flat across the doorway: about 1.7 m, wider than the door.
-    const bar = new THREE.Group(), pole = M.prop('stake0');
-    pole.geometry.computeBoundingBox();
-    const bb = pole.geometry.boundingBox!, len = Math.max(0.1, bb.max.y - bb.min.y), k = 1.7 / len;
-    pole.scale.setScalar(k);
+    // One of the town's palisade stakes, laid flat across the doorway: 1.7 m, wider than the door; two short ends of
+    // stake driven into the wall either side carry it.
+    const bar = new THREE.Group(), stake = (len: number): THREE.Mesh => {
+      const m = M.prop('stake0');
+      m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox!, k = len / Math.max(0.1, bb.max.y - bb.min.y);
+      m.scale.setScalar(k);
+      m.userData.mid = ((bb.max.y + bb.min.y) / 2) * k;
+      return m;
+    };
+    const pole = stake(1.7);
     pole.rotation.z = Math.PI / 2;
-    pole.position.x = ((bb.max.y + bb.min.y) / 2) * k;
+    pole.position.set(pole.userData.mid, 0, 0.07);
     bar.add(pole);
-    // In the doorway itself, at the wall (2.2 m out from the middle of the house; `door` is where you stand, 2.8 m out).
-    const wall = hut ? hut.pos.clone().add(new THREE.Vector3(Math.sin(out) * 2.25, 0, Math.cos(out) * 2.25)) : door.clone();
-    bar.position.set(wall.x, heightAt(wall.x, wall.z) + 0.95, wall.z);
-    bar.rotation.y = out + Math.PI / 2;
+    for (const s of [-0.62, 0.62]) {
+      const peg = stake(0.34);
+      peg.rotation.x = Math.PI / 2; // out of the wall, point first into it
+      peg.position.set(s, -0.07, 0.02 - peg.userData.mid);
+      bar.add(peg);
+    }
+    // Local +z is out of the house: the group stands on the wall face round the door, the pole just proud of it.
+    const at = hut ? hut.pos.clone().add(new THREE.Vector3(Math.sin(out) * face, 0, Math.cos(out) * face)) : door.clone();
+    bar.position.set(at.x, heightAt(at.x, at.z) + 0.95, at.z);
+    bar.rotation.y = out;
     bar.name = 'sov3:bar';
     g.outdoor.add(bar);
     this.bar = bar;
-    // He is in there: whatever comes now comes to the doorway.
-    this.pos.set(wall.x - Math.sin(out) * 0.4, heightAt(wall.x, wall.z), wall.z - Math.cos(out) * 0.4);
+    // He is in there, come to the doorway: just inside it, so what shows in the dark of the door is him, plates and all.
+    // He is taller and broader than the door, and his arms fly wide as he reels: what would come through the wall is cut
+    // away at its face (`back`, the doorway's depth, is all of him there is to see).
+    const wall = Math.min(face, top), inAt = hut ? Math.min(wall - 0.25, Math.max(back - 0.1, face - 0.36)) : 0;
+    const me = hut ? hut.pos.clone().add(new THREE.Vector3(Math.sin(out) * inAt, 0, Math.cos(out) * inAt)) : door.clone();
+    this.pos.set(me.x, heightAt(at.x, at.z), me.z);
     this.face = out;
-    if (!this.drive('bar')) {
+    if (this.drive('bar')) {
+      if (hut) {
+        g.renderer.localClippingEnabled = true;
+        // A little inside the face: the plaster is lumpy, and a limb crossing it would show as a sliver along its bumps.
+        const inward = new THREE.Vector3(-Math.sin(out), 0, -Math.cos(out));
+        g.sovereignMech.behind(new THREE.Plane().setFromNormalAndCoplanarPoint(inward, at.clone().addScaledVector(inward, 0.07 + face - wall)));
+      }
+    } else {
       // The door bursts out off it, and he is out after you.
       bar.removeFromParent(); this.bar = null;
       this.pos.set(door.x + Math.sin(out) * 0.6, heightAt(door.x, door.z), door.z + Math.cos(out) * 0.6);
