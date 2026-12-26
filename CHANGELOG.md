@@ -11,9 +11,12 @@ What changed in Epoch, newest first.
 ## 2026-12-25
 
 ### Added
+- The itch.io build's title has a small "Leave feedback" link to the game's itch page (in Spanish too).
 - Epoch III: on some nights a man comes out of the dark. He watches you from range, standing dead still while you look at him, then runs you down, faster than you can run. Three things lose him: going into a house, getting out of his sight, or getting among people. He remembers which one saved you. Caught, you die the usual way.
 
 ### Changed
+- On a short screen (a small laptop, or the game embedded at 960x540) the whole title menu fits without scrolling. "Watch the intro" sits on one line with the other small links.
+- A first visit gets to the title sooner: it downloads 30 MB instead of 43 MB first (on a 10 Mbit/s line, the title shows after about 25 s instead of 36 s). The animals, buildings and clothes of the later epochs come in the background while you play Epoch I.
 - You can no longer sleep through the epochs on the furs. They let the years pass only once every step of the mission is done and half the goals after it (three at most). Sharing bread baked from two wild grains no longer counts as the feast. The goal list keeps showing the steps you skipped.
 - The walk through the mountain pass no longer stops for a moment when the next land is ready. The next land is built, its shaders compiled and its first frames drawn while you walk the first half, so at the bend the game only switches over. Your stride carries on across the bend.
 - Oxen let out of the yoke for the night no longer lie down in a hut's or the store's doorway.

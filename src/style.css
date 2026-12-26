@@ -247,6 +247,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .menu-btn.small { min-width: 0; padding: 6px 14px; font-size: 11px; letter-spacing: 0.1em; }
 .menu-link { margin-top: 10px; background: none; border: 0; color: var(--dim); font-size: 12px; letter-spacing: 0.08em; text-decoration: underline; text-underline-offset: 3px; }
 .menu-link:hover { color: var(--ink); }
+.menu-links { display: flex; gap: 22px; justify-content: center; }
+/* A short window (a game embedded at 960x540 on itch.io, a small laptop screen): the whole title menu still fits without scrolling. */
+@media (max-height: 640px) {
+  #title { padding: 10px; }
+  #title .panel { padding: 18px 36px 14px; line-height: 1.4; }
+  #title h1 { font-size: 46px; }
+  #title .tag { margin-bottom: 6px; }
+  #title .menu { margin-top: 12px; gap: 6px; }
+  #title .menu-btn { padding: 7px 28px; }
+  #title .menu-link { margin-top: 4px; }
+}
 .menu-panel { min-width: 360px; text-align: center; }
 .menu-panel h2 { margin: 6px 0 0; font-size: 26px; }
 .menu-note { color: var(--amber); font-size: 12px; margin: 12px 0 0; min-height: 1em; }

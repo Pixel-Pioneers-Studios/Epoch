@@ -1901,5 +1901,7 @@
  "<b>A cry, out in the dark</b>, like someone hurt. {0} go{1} to look.": "<b>Un grito, ahí fuera en la oscuridad</b>, como de alguien herido. {0} va{1?es=|=n} a mirar.",
  "<b>A cry, out past the last houses</b>, like someone hurt. {0} hurr{1} off toward it, and you are left on your own.": "<b>Un grito, más allá de las últimas casas</b>, como de alguien herido. {0} corre{1?ies=|y=n} hacia allí, y te quedas solo.",
  "{0} stands where the cry came from and turns about, and about. <b>Nobody is there.</b>": "{0} se planta donde sonó el grito y da vueltas, y más vueltas. <b>No hay nadie.</b>",
- "{0} is back, shaking their head. \"Nobody. Nobody at all. Who cries out like that, and is gone?\"": "{0} vuelve negando con la cabeza. \"Nadie. Nadie en absoluto. ¿Quién grita así y desaparece?\""
+ "{0} is back, shaking their head. \"Nobody. Nobody at all. Who cries out like that, and is gone?\"": "{0} vuelve negando con la cabeza. \"Nadie. Nadie en absoluto. ¿Quién grita así y desaparece?\"",
+ "<small>Still fetching the next age. Check your connection and try again.</small>": "<small>Aún se está descargando la siguiente era. Comprueba tu conexión y vuelve a intentarlo.</small>",
+ "Leave feedback": "Deja tu opinión"
 }

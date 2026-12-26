@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { num } from './lang';
 import { Game, RETRY_RECORD } from './game';
 import { World } from './world';
-import { loadCharacters } from './models';
+import { LATER_FILES, laterModels, loadCharacters } from './models';
 import { Menu } from './menu';
 import { Sound } from './sound';
 import { drawTextures } from './textures';
-import { breathe, failed, loaded, modelFile, progress, tidy } from './loading';
+import { breathe, failed, leaveOut, loaded, modelFile, progress, tidy } from './loading';
 import { pendingJourney, showJourney } from './journey';
 import { ERAS, isLater, LAST_EPOCH, yearsInto } from './epochs';
 import { here, setPlace, JOURNEY, PLACES, type PlaceId } from './place';
@@ -17,12 +17,25 @@ const INTRO_SEEN = 'epoch.introSeen';
 /** On the way to a new land: its map covers the loading. */
 const trip = pendingJourney();
 const arrived = trip ? showJourney(trip) : null;
+/**
+ * Someone new (no save of any kind, starting at the beginning) is shown the title as soon as Epoch I's models are in; what
+ * later epochs need follows in the background. Anyone else loads everything first, as before. Playtests load it all, unless `&lazy`.
+ */
+const asked = new URLSearchParams(location.search);
+const fresh = here.id === 'valley' && !trip && !latestSlot() && !Game.loadSave() && !sessionStorage.getItem(PENDING_LOAD)
+  && !sessionStorage.getItem('epoch.retry') && !isLater(Number(asked.get('epoch'))) && (!asked.has('playtest') || asked.has('lazy'));
+/** Whatever needs the later epochs' models waits for them (at once, unless this is a new player's first minute). */
+const withLater = (go: () => void) => laterModels().then(go, (e) => {
+  console.warn('later models', e);
+  game.ui.toast('<small>Still fetching the next age. Check your connection and try again.</small>');
+});
 
 /** Everything up front, behind the loading screen: models, sounds, the valley itself, and the intro if it is next. */
 async function load(): Promise<Game> {
   progress('models', 0, `Fetching ${here.name.replace('The ', 'the ')}`);
   const sound = new Sound();
-  const models = loadCharacters(modelFile);
+  if (fresh) leaveOut(LATER_FILES);
+  const models = loadCharacters(modelFile, fresh);
   models.catch(() => {}); // reported below, once the sounds are done
   // Sound is never worth failing over: without it the game plays on in silence.
   await sound.prepare((f) => progress('sounds', f)).catch((e) => console.warn('no sound', e));
@@ -42,8 +55,11 @@ async function load(): Promise<Game> {
 /** The game being played. Moving on to a new land replaces it with one built for that land (see moveOn). */
 let game = await load().catch((e) => { failed(e); throw e; });
 void tidy();
+// Tried again by whatever needs it, if this fails.
+if (fresh) laterModels().catch((e) => console.warn('later models', e));
 
 document.getElementById('title')!.classList.remove('hidden');
+performance.mark('epoch-title'); // for the playtests that time the first load
 const hideTitle = () => document.getElementById('title')!.classList.add('hidden');
 
 // New game: the intro (first time only), then straight through the gate. Nobody picks a path; what you do decides it.
@@ -73,7 +89,7 @@ const playIntro = () => {
 document.getElementById('retry')!.onclick = () => { game.skipExitSave = true; game.retry(); };
 document.getElementById('wake')!.onclick = () => game.revive();
 document.getElementById('again')!.onclick = () => location.reload();
-document.getElementById('next-epoch')!.onclick = () => game.nextEpoch();
+document.getElementById('next-epoch')!.onclick = () => withLater(() => game.nextEpoch());
 
 // An old start-of-epoch checkpoint (saved by every build before full saves): still offered when there is no full save.
 const save = Game.loadSave();
@@ -168,6 +184,7 @@ function passYears(epoch: number, to: PlaceId): (k: number) => void {
  * Where the way on is over the sea it is the same, with a ship for the canyon and thick fog for the bend (crossing.ts).
  */
 async function moveOn(): Promise<void> {
+  await laterModels().catch(() => {}); // a fresh Game for the next land needs them; a failure shows when it is built
   const trip = pendingJourney(), save = Game.loadSave();
   sessionStorage.removeItem('epoch.retry');
   if (!trip || !save) { location.reload(); return; }
