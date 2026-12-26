@@ -5197,6 +5197,9 @@
  "The jolt when a blow lands": [
   "menu.ts"
  ],
+ "Lowers the settings below when frames come slowly": [
+  "menu.ts"
+ ],
  "Lower runs faster on big screens": [
   "menu.ts"
  ],

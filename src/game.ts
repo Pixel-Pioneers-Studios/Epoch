@@ -49,6 +49,7 @@ import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, l
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
 import { Sovereign, type SovereignRecord } from './sovereign';
+import { quality } from './quality';
 import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
 export type Path = 'wanderer' | 'ascendant';
@@ -1468,7 +1469,10 @@ export class Game {
     this.clock.update();
     const took = this.clock.getDelta(), dt = Math.min(took, 0.05);
     if (this.manual) return;
-    if (!this.suspended) this.post.pace(took * 1000);
+    if (!this.suspended) {
+      this.post.pace(took * 1000);
+      if (quality.feed(took * 1000, settings, this.post.scale >= 1)) this.applySettings(settings);
+    }
     this.frame(dt);
   };
 
@@ -6575,12 +6579,14 @@ export class Game {
     this.jolt.shake = s.shake;
     this.fov = s.fov;
     // Only if it has changed: setting it wipes the picture, and the next land's game is made while this one's is on the screen.
-    const px = Math.min(devicePixelRatio, s.resolution), was = this.renderer.getSize(new THREE.Vector2());
+    // What is drawn: the player's choice, or less while automatic quality has had to give something up (quality.ts).
+    const look = quality.look(s);
+    const px = look.resolution, was = this.renderer.getSize(new THREE.Vector2());
     if (this.renderer.getPixelRatio() !== px) this.renderer.setPixelRatio(px);
     if (was.x !== innerWidth || was.y !== innerHeight) this.renderer.setSize(innerWidth, innerHeight);
-    const size = s.shadows === 'high' ? 2048 : 1024;
-    this.post.full = this.world.water.mirror = s.effects === 'high';
-    this.sun.castShadow = s.shadows !== 'off';
+    const size = look.shadows === 'high' ? 2048 : 1024;
+    this.post.full = this.world.water.mirror = look.effects === 'high';
+    this.sun.castShadow = look.shadows !== 'off';
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose();
