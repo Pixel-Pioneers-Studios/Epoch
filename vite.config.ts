@@ -15,5 +15,6 @@ const models = Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.gl
 export default defineConfig({
   base: '/Epoch/',
   plugins: [languages()],
-  define: { __MODELS__: JSON.stringify(models) },
+  // EPOCH_ITCH=1 (npm run build:itch) is the build for itch.io: the same game, plus a link to its page there.
+  define: { __MODELS__: JSON.stringify(models), __ITCH__: JSON.stringify(process.env.EPOCH_ITCH === '1') },
 });

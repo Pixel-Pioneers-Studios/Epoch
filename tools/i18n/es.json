@@ -1883,5 +1883,7 @@
  "<b>Someone is out there.</b> A man stands at the edge of the dark, too still, watching you.": "<b>Hay alguien ahí fuera.</b> Un hombre está al borde de la oscuridad, demasiado quieto, mirándote.",
  "<b>He is coming, and he is faster than you.</b> Get inside, get out of his sight, or get among people.": "<b>Viene a por ti, y es más rápido que tú.</b> Entra en una casa, sal de su vista o ponte entre la gente.",
  "The man in the dark caught you": "El hombre de la oscuridad te alcanzó",
- "He stands a long moment where he is. Then he turns, and is gone into the dark.": "Se queda un largo momento donde está. Luego se da la vuelta y desaparece en la oscuridad."
+ "He stands a long moment where he is. Then he turns, and is gone into the dark.": "Se queda un largo momento donde está. Luego se da la vuelta y desaparece en la oscuridad.",
+ "<small>Still fetching the next age. Check your connection and try again.</small>": "<small>Aún se está descargando la siguiente era. Comprueba tu conexión y vuelve a intentarlo.</small>",
+ "Leave feedback": "Deja tu opinión"
 }

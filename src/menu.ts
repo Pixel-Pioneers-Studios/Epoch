@@ -9,6 +9,9 @@ import {
 import CHANGELOG from '../CHANGELOG.md?raw';
 
 const ISSUES = 'https://github.com/Pixel-Pioneers-Studios/Epoch/issues/new';
+/** True in the build for itch.io (vite.config.ts), whose title links to the game's page there, for a rating or a comment. */
+declare const __ITCH__: boolean;
+const ITCH_PAGE = 'https://wronglysod.itch.io/epoch';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -130,7 +133,20 @@ export class Menu {
     intro.className = 'menu-link';
     intro.textContent = 'Watch the intro';
     intro.onclick = () => this.onReplayIntro();
-    box.appendChild(intro);
+    const links = document.createElement('div');
+    links.className = 'menu-links';
+    links.appendChild(intro);
+    box.appendChild(links);
+    if (__ITCH__) {
+      const a = document.createElement('a');
+      a.className = 'menu-link';
+      a.id = 'itch-feedback';
+      a.href = ITCH_PAGE;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'Leave feedback';
+      links.appendChild(a);
+    }
   }
 
   /* ------------------------------------------------------------------ pause */

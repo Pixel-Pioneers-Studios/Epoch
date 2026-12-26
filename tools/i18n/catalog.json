@@ -5032,6 +5032,9 @@
  "The game could not finish loading. Check your connection and try again.": [
   "loading.ts"
  ],
+ "<small>Still fetching the next age. Check your connection and try again.</small>": [
+  "main.ts"
+ ],
  "Fetching {0}": [
   "main.ts"
  ],
@@ -5105,6 +5108,9 @@
   "menu.ts"
  ],
  "Watch the intro": [
+  "menu.ts"
+ ],
+ "Leave feedback": [
   "menu.ts"
  ],
  "Can't quicksave: {0}": [

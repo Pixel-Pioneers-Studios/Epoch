@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 
@@ -179,6 +179,13 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       t.check('No request leaves the nested path', !outside.length, outside);
       t.check('No failed request and no console error on the way to the title', !failed.length && !errors.length, { failed, errors });
 
+      // The itch build's own link, to its page there for a rating or a comment.
+      const link = await inFrame(`(() => { const a = document.getElementById('itch-feedback'); return a && { text: a.textContent, href: a.href, target: a.target, rel: a.rel, shown: a.offsetHeight > 0 && a.getBoundingClientRect().bottom <= innerHeight && document.getElementById('title').scrollTop === 0 }; })()`);
+      t.check('The title has a plain "Leave feedback" link to the itch page, in a new tab', link?.text === 'Leave feedback' && link.href === 'https://wronglysod.itch.io/epoch'
+        && link.target === '_blank' && link.rel.includes('noopener') && link.shown, link);
+      const { data } = await b.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 }, top);
+      writeFileSync(join(ROOT, 'playtest-out', 'itch-title.jpg'), Buffer.from(data, 'base64'));
+
       // 2. A new game reaches play.
       await inFrame(`document.querySelector('#title-menu .menu-btn').click()`, true);
       await until(`!!document.querySelector('.cs-skip')`, 30000, 'the intro').then(() => inFrame(`document.querySelector('.cs-skip').click()`, true)).catch(() => { /* no intro */ });
@@ -274,7 +281,8 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       // ...and the same load was in Spanish: its words are a lazy chunk of their own.
       const es = log.filter((e) => e.t >= s0 && /\/assets\/es-[\w-]+\.js$/.test(e.path)).length;
       const word = await inFrame(`document.querySelector('#title-menu .menu-btn')?.textContent ?? ''`);
-      t.check('Spanish loads from the nested path', es > 0 && /^(Continuar|Empezar)/.test(word), { es, word });
+      const linkEs = await inFrame(`document.getElementById('itch-feedback')?.textContent`);
+      t.check('Spanish loads from the nested path', es > 0 && /^(Continuar|Empezar)/.test(word) && linkEs === 'Deja tu opinión', { es, word, linkEs });
       const outside2 = log.filter((e) => !e.path.startsWith(NEST)).map((e) => e.path);
       t.check('Still no request outside the nested path, after reloads and Spanish', !outside2.length, outside2);
     } finally {
