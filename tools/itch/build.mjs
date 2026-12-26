@@ -12,7 +12,7 @@ const LIMITS = { files: 1000, file: 200e6, total: 500e6 };
 
 execFileSync('npx', ['tsc'], { cwd: root, stdio: 'inherit' });
 execFileSync('npx', ['vite', 'build', '--base=./', '--outDir', out, '--emptyOutDir'], {
-  cwd: root, stdio: 'inherit', env: { ...process.env, EPOCH_ITCH: '1' },
+  cwd: root, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', EPOCH_ITCH: '1' }, // not development, when called from the playtest harness's dev server
 });
 
 const files = [];
