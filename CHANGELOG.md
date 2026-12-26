@@ -8,6 +8,9 @@ What changed in Epoch, newest first.
 - Epoch III: the man in the dark learns. A trick that has saved you twice stops working, and you see it coming the night before. Hide in a house and he follows you to the door, stands there, and speaks through it; his prints stay on the doorstep. The next time he comes in after you, though while he searches the far wall you can slip out past him. Lose him behind a house and you see him on a flat roof, looking down; the next time he climbs up and spots you over the roofs, but he is slow to come down. Run to the townspeople and a cry draws two of them off into the dark, where nobody is; the next time it draws off everyone near you, though it starts him far off, and whoever came back from it will not go again.
 - He says one cold line when he gets close, in English and Spanish: "That worked one time. It won't work twice."
 
+### Changed
+- The first hint, "look around", now says to click the game first while the mouse isn't captured yet, for example after watching the whole intro without touching anything. Before, moving the mouse did nothing and the hint just sat there.
+
 ## 2026-12-25
 
 ### Added

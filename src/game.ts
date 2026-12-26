@@ -5230,6 +5230,7 @@ export class Game {
       hp: this.hp, remedy: i.salve + i.cooked + i.bread > 0, spear: i.spear, club: i.club, stick: i.stick, flint: i.flint,
       deer: Math.min(99, ...this.deer.filter((d) => d.alive).map((d) => far(d.pos))),
       met: this.met, hunters: this.npcs.filter((n) => n.role === 'hunter').length,
+      locked: document.pointerLockElement === this.renderer.domElement,
       pressed: (k) => inp.wasPressed(k), held: (k) => inp.down.has(k),
     }, dt);
     if (rate < 1) this.jolt.beat(0.15, rate);

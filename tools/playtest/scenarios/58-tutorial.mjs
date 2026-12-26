@@ -10,6 +10,19 @@ Each goes once you have done it and never comes back, T turns it off, and doing 
     await t.page((pt) => { pt.newGame(); pt.G.setDressed('hide'); pt.setPhase(0.25); pt.tutorial(true); pt.G.deer.forEach((d) => { d.home = pt.G.world.steppe; d.pos.set(80, 0, 0); }); pt.step(1); });
     const first = await t.page(shown);
     t.check('it starts with looking round', /look around/.test(first), first);
+    // Until the mouse is the game's, moving it turns nothing: after the intro (no click for a minute) a stranger moves the mouse,
+    // nothing happens, and "Mouse: look around" sits there. The harness never has pointer lock, so this is that player.
+    t.check('with the mouse not yet captured, it says to click first', /^Click\b.*look around/.test(first), first);
+    const caught = await t.page((pt) => {
+      const c = pt.G.renderer.domElement;
+      Object.defineProperty(document, 'pointerLockElement', { configurable: true, get: () => c });
+      pt.step(0.1);
+      const s = document.getElementById('tutor').innerText.replace(/\s+/g, ' ').trim();
+      delete document.pointerLockElement;
+      pt.step(0.1);
+      return s;
+    });
+    t.check('once it is captured, just the mouse', /^Mouse look around/.test(caught), caught);
     await t.shot('look', 'The first hint, after landing');
     const walk = await t.page((pt) => {
       const G = pt.G, out = {}, txt = () => document.getElementById('tutor').innerText.replace(/\s+/g, ' ').trim();

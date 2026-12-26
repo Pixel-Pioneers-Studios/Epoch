@@ -30,6 +30,8 @@ export interface Moment {
   deer: number;
   met: boolean;
   hunters: number;
+  /** The mouse is the game's (pointer lock): until it is, moving it turns nothing, so the look hint asks for a click first. */
+  locked: boolean;
   pressed(k: string): boolean;
   held(k: string): boolean;
 }
@@ -44,6 +46,8 @@ interface Step {
   after?: string[];
   /** The world slows while the blow comes, to give you time to read. */
   slow?: boolean;
+  /** Said another way at this moment (a key that does nothing yet). */
+  say?(m: Moment): { key: string; text: string } | null;
 }
 
 const armed = (m: Moment) => m.arm === 'spear' || m.arm === 'club' || m.arm === 'sword';
@@ -54,7 +58,8 @@ export const STEPS: Step[] = [
   { id: 'guard', key: 'R', text: 'raise your guard, just as it lands', slow: true, after: ['dodge'], when: (m) => armed(m) && m.windup > 0.45, did: (m) => m.guarding && m.fight },
   { id: 'strike', key: 'Click', text: 'strike', when: (m) => m.fight && m.foe < 7, did: (m) => m.striking },
   { id: 'heavy', key: 'Hold click', text: 'draw back for a heavy blow', after: ['strike', 'dodge'], when: (m) => m.fight && m.foe < 7 && m.windup === 0, did: (m) => m.heavy },
-  { id: 'look', key: 'Mouse', text: 'look around', hold: 0.5, when: (m) => m.epoch === 1 && !m.fight, did: () => false },
+  { id: 'look', key: 'Mouse', text: 'look around', hold: 0.5, when: (m) => m.epoch === 1 && !m.fight, did: () => false,
+    say: (m) => (m.locked ? null : { key: 'Click', text: 'the game, then move the mouse to look around' }) },
   { id: 'move', key: 'W A S D', text: 'walk', hold: 0.8, when: (m) => m.epoch === 1 && !m.fight, did: (m) => m.moving },
   { id: 'run', key: 'Shift', text: 'hold it to run', hold: 0.6, after: ['move'], when: (m) => m.moving && !m.fight, did: (m) => m.running },
   { id: 'heal', key: 'V', text: 'treat your wounds', when: (m) => !m.fight && m.hp < 75 && m.remedy, did: (m) => m.pressed('v') && m.remedy },
@@ -94,6 +99,7 @@ export class Tutor {
   private spent = false;
   private wasOn = settings.tutorial;
   private html = '';
+  private m: Moment | null = null;
 
   knows(id: string): boolean { return this.known.has(id); }
   /** What it is teaching at this moment. */
@@ -108,6 +114,7 @@ export class Tutor {
 
   /** Once a frame, in real seconds. Returns how fast the world should run: 1, or less while a blow is being taught. */
   update(m: Moment, dt: number): number {
+    this.m = m;
     const turned = this.lastYaw === null ? 0 : Math.abs(m.yaw - this.lastYaw);
     this.lastYaw = m.yaw;
     this.calm = m.fight ? 0 : this.calm + dt;
@@ -154,7 +161,8 @@ export class Tutor {
   }
 
   private row(s: Step, done: boolean): string {
-    return `<div class="tutor-row${done ? ' done' : ''}${s.slow ? ' urgent' : ''}"><kbd>${s.key}</kbd><span>${s.text}</span>${done ? '<i>✓</i>' : ''}</div>`
+    const { key, text } = (!done && this.m && s.say?.(this.m)) || s;
+    return `<div class="tutor-row${done ? ' done' : ''}${s.slow ? ' urgent' : ''}"><kbd>${key}</kbd><span>${text}</span>${done ? '<i>✓</i>' : ''}</div>`
       + (done || s.slow ? '' : '<small><kbd>T</kbd> no more hints</small>');
   }
 
