@@ -110,6 +110,8 @@ const PACK_BREAKS = 0.5;
 /** How long one crouches and snarls before it springs: your warning, seconds. */
 const WOLF_WIND = 0.6;
 const WOLF_BITE = 18;
+/** The black wolf's first springs at you on the slope (Days.lesson): a longer crouch, a longer breath between, a shallower bite. */
+const LESSON_WIND = 1.1, LESSON_BITE = 11, LESSON_FLOOR = 30;
 /** How often it leaps back from a blow it can see coming. */
 const WOLF_WARY = 0.75;
 
@@ -586,6 +588,8 @@ export class Predator {
   turn = false;
   turnT = 0;
   wind = 0;
+  /** This spring is one of the black wolf's first at you (Days.lesson). */
+  gentle = false;
   open = 0;
   /** Leaping back out of the way of your blow, seconds left; and whether it has made up its mind about this one. */
   hop = 0;
@@ -1297,6 +1301,9 @@ export class Game {
     this.yaw = this.pface;
     this.pitch = 0.2;
     this.player.root.visible = false;
+    // Hidden until you are through, so the frame you are first seen in waited for your shaders (0.1 to 0.2 s, after the
+    // intro): have the card link them now, in the background.
+    for (const o of [this.player.root, this.pack!.obj]) { o.visible = true; void this.post.compileAsync(o, this.camera, this.scene); o.visible = false; }
     this.days.begin();
   }
 
@@ -2515,7 +2522,9 @@ export class Game {
       // The fire outranks people standing beside it, but not when there is nothing you can do there yet (a greyed-out
       // "Build a fire pit" in front of the person you walked up to talk to), and less so when you are facing away from it.
       const away = 1 - Math.cos(this.offFacing(this.world.firePos));
-      const rank = this.epoch >= 4 && fi.id === 'feast' && !this.feasted ? -0.5 : fi.disabled ? fd + 1.5 : fd - 1.5 + away;
+      // The first feast is what the whole tribe came to the fire for, and they crowd round it: whoever stood between you and
+      // the meat took the key ("Talk") from the feast.
+      const rank = fi.id === 'feast' && !this.feasted ? -0.5 : fi.disabled ? fd + 1.5 : fd - 1.5 + away;
       // Cold stones off to one side do not come before whoever you are looking at.
       cand(rank, fi.disabled ? 4.1 : 2.6, () => fi, fi.id, facing && !this.fireLit ? rank + 5 * Math.min(this.offFacing(this.world.firePos), 0.5) : rank);
     }
@@ -5209,12 +5218,15 @@ export class Game {
     if (!this.userFreed && (act?.isActive ?? false)) this.tryLock();
   }
 
+  /** How long a wolf stays down on its haunches before it springs. */
+  private windFor(p: Predator): number { return this.days.lesson(p) ? LESSON_WIND : WOLF_WIND; }
+
   /** How far into its swing the nearest blow coming at you is: 0 if there is none, 1 once it is on its way. */
   private windup(): number {
     let best = 0;
     if (!this.safeFromPredators()) for (const p of this.preds) {
       if (p.pos.distanceTo(this.ppos) > 6) continue;
-      if (p.kind === 'wolf' && p.state === 'stalk' && p.wind > 0) best = Math.max(best, p.wind / WOLF_WIND);
+      if (p.kind === 'wolf' && p.state === 'stalk' && p.wind > 0) best = Math.max(best, p.wind / this.windFor(p));
       else if (p.state === 'charge' && !p.missed && (p.kind === 'wolf' || p.prey === 'you')) best = 1;
     }
     for (const f of this.foes.live()) if (f.state === 'wind' && f.target === 'you' && !f.landed && f.pos.distanceTo(this.ppos) < 6) best = Math.max(best, f.t / f.s.wind);
@@ -7977,7 +7989,8 @@ export class Game {
         }
       }
       // Teeth in you, it lets go and backs off. Missed, it flies past and lands sprawling: that is your opening.
-      const bit = !safe && !p.missed && pd < (p.t <= 0 ? 1.8 : 1.3) && this.predBite(p, WOLF_BITE, this.days.lone(p) ? 'The black wolf dragged you down' : this.isNight() ? 'Wolves dragged you down in the dark' : 'Wolves dragged you down');
+      const bite = p.gentle ? Math.max(3, Math.min(LESSON_BITE, this.hp - LESSON_FLOOR)) : WOLF_BITE;
+      const bit = !safe && !p.missed && pd < (p.t <= 0 ? 1.8 : 1.3) && this.predBite(p, bite, this.days.lone(p) ? 'The black wolf dragged you down' : this.isNight() ? 'Wolves dragged you down in the dark' : 'Wolves dragged you down');
       if (pd < 1.3 && !bit) p.missed = true;
       if (bit || p.t <= 0) {
         p.missed = false;
@@ -8049,15 +8062,20 @@ export class Game {
         p.wind += dt;
         p.crouch = 1;
         p.snarl = 1;
-        this.predFace(p, this.ppos, p.wind < WOLF_WIND * 0.75 ? 10 : 2, dt); // committed at the last
+        const wind = this.windFor(p);
+        this.predFace(p, this.ppos, p.wind < wind * 0.75 ? 10 : 2, dt); // committed at the last
         if (pd > 4.6) { p.wind = 0; return; }
-        if (p.wind < WOLF_WIND) return;
+        if (p.wind < wind) return;
         p.wind = 0;
         p.turn = false;
         p.state = 'charge';
         p.t = 0.34;
         p.cool = 2.2;
-        this.packBiteT = this.hp > 50 && Math.random() < 0.3 ? 0.15 : 0.9 + Math.random() * 1.1; // now and then two, one on the heels of the other, but not once you are badly hurt
+        p.gentle = this.days.lesson(p);
+        this.days.sprang(p);
+        // The first fight: time to see what happened, and to be told what to do about the next one.
+        if (p.gentle) this.packBiteT = 3.2 + Math.random() * 1.2;
+        else this.packBiteT = this.hp > 50 && Math.random() < 0.3 ? 0.15 : 0.9 + Math.random() * 1.1; // now and then two, one on the heels of the other, but not once you are badly hurt
         return;
       }
       if (pd > 9) { this.predGo(p, this.ppos, 6, 2.3, dt); return; }

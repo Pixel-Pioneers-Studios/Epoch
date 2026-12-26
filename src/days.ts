@@ -24,6 +24,8 @@ export type Weather = 'clear' | 'rain' | 'mist' | 'mammoths';
 
 /** Seconds it holds someone down, or has them by the arm, before the others find the courage to come. */
 const ALONE = 11;
+/** Springs at you in the first fight that come slowly (lesson). */
+const LESSON = 4;
 const HERD_PATH: [number, number][] = [[152, -4], [112, 2], [78, 26], [44, 64], [0, 64], [-44, 58], [-74, 66]];
 const AWAY: [number, number][] = [[-84, 48], [-120, 40], [-168, 44]];
 
@@ -81,6 +83,14 @@ export class Days {
     this.shade = 0;
     if (this.snatch === 'drag' || this.edge === 'come' || this.edge === 'stare') { p.state = 'flee'; p.target = null; }
   }
+  /**
+   * The first fight of your life: the black wolf on the slope, its first LESSON springs at you. It crouches longer, waits longer
+   * between, and bites less deep (game.ts), so that somebody who has never played can see it coming, read what to do and do it.
+   * It is still a wolf: it bites, and after these it fights as every wolf does.
+   */
+  lesson(p: Predator): boolean { return p === this.wolf && this.hunt === 'attack' && this.onYou && this.springs < LESSON; }
+  sprang(p: Predator): void { if (p === this.wolf && this.hunt === 'attack') this.springs++; }
+  private springs = 0;
   /** Out alone by day, and after you. */
   lone(p: Predator): boolean { return p === this.wolf && (this.hunt === 'attack' || this.hunt === 'after'); }
   private onYou = false;
@@ -153,7 +163,7 @@ export class Days {
       // The pack is the first thing you are told to open, so there is time to get to it before that.
       if (!(you < 20 || (you < 52 && this.sees(n.pos)) || this.t > (g.done.has('packed') ? 14 : 26))) return;
       this.hunt = 'attack';
-      this.t = this.beat = this.bites = 0;
+      this.t = this.beat = this.bites = this.springs = 0;
       this.onYou = false;
       // From the far side, so that all three of you are in the picture.
       const a = Math.atan2(n.pos.z - g.ppos.z, n.pos.x - g.ppos.x) + 0.7;
@@ -172,7 +182,7 @@ export class Days {
         this.onYou = true;
         p.state = 'stalk';
         p.cool = 0.8;
-        g.packBiteT = 0.9;
+        g.packBiteT = 2.2; // a breath first: you have only just come down the slope
         g.sound.play('snarl', { at: p.pos, vol: 1, carry: 10 });
       } else if (this.onYou && yd > 17) this.onYou = false;
       // Nobody came. The rest of them do, at last, with sticks.

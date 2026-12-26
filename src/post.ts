@@ -239,6 +239,15 @@ export class Post {
     this.renderer.setRenderTarget(null);
   }
 
+  /** compile(), but the card links the shaders in the background: resolves once they can be drawn with without waiting. */
+  compileAsync(scene: THREE.Object3D, camera: THREE.Camera, lights: THREE.Scene | null = null): Promise<unknown> {
+    this.fit();
+    this.renderer.setRenderTarget(this.scene);
+    const done = this.renderer.compileAsync(scene, camera, lights);
+    this.renderer.setRenderTarget(null);
+    return done;
+  }
+
   /** compile(), for `things` as they will be drawn under the lights of `lights`, a scene of lights only (Game.prepare). */
   compileFor(things: THREE.Object3D, camera: THREE.Camera, lights: THREE.Scene): void {
     this.renderer.setRenderTarget(this.scene);

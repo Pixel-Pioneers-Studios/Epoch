@@ -1357,13 +1357,31 @@ export function playIntro(onDone: () => void, from = 0): void {
   try { score = new Score(); } catch { /* no audio, still fine */ }
 
   let shot = -1, t = 0, last = performance.now(), done = false, shownLine = '', shownCard = '';
+  /**
+   * Shots built before their cut. The street and the sky each took 0.3 to 0.45 s to build and draw for the first time,
+   * and that showed as the picture stopping just as it cut to them. They are built while the first shot is still black,
+   * their shaders linked in the background, and each drawn once when they are (for the shadows' shaders, which compiling
+   * does not reach). Drawing one before it is linked waits for the card: that was seconds, the first time on a machine.
+   */
+  const ready = new Map<number, Stage>(), linked = new Set<number>(), drawn = new Set<number>();
+  const prepare = (i: number) => {
+    if (i >= SHOTS.length || ready.has(i)) return;
+    const s = SHOTS[i].stage(SHOTS[i].dur);
+    s.update(0, 0, 1 / 60);
+    ready.set(i, s);
+    void post.compileAsync(s.scene, s.camera).then(() => linked.add(i));
+  };
   const enter = (i: number) => {
     shot = i; t = 0;
     if (stage) { dispose(stage.scene); stage = null; }
     if (shot >= SHOTS.length) return finish();
-    stage = SHOTS[shot].stage(SHOTS[shot].dur);
+    stage = ready.get(shot) ?? null;
+    ready.delete(shot);
+    if (!stage) {
+      stage = SHOTS[shot].stage(SHOTS[shot].dur);
+      stage.update(0, 0, 1 / 60);
+    }
     Object.assign(post.look, { contact: 0, night: 0, shafts: 0, exposure: stage.exposure ?? 1.25, bloom: stage.bloom });
-    stage.update(0, 0, 1 / 60);
     post.compile(stage.scene, stage.camera);
     // Building a shot can take a moment; don't let that count as screen time.
     last = performance.now();
@@ -1379,6 +1397,8 @@ export function playIntro(onDone: () => void, from = 0): void {
     onDone();
     setTimeout(() => {
       if (stage) dispose(stage.scene);
+      for (const s of ready.values()) dispose(s.scene);
+      ready.clear();
       post.dispose();
       renderer.dispose();
       root.remove();
@@ -1400,6 +1420,10 @@ export function playIntro(onDone: () => void, from = 0): void {
 
   const frame = (now: number) => {
     if (done) return;
+    // On black, before the first words: nothing on screen moves, so the time it takes is not seen.
+    if (shot === 0 && t > 0.05 && ready.size === 0 && !dbg.paused) { prepare(1); prepare(2); now = last = performance.now(); }
+    // Drawn here, under the shot on screen, which is drawn over it before anything is shown.
+    for (const [i, s] of ready) if (linked.has(i) && !drawn.has(i)) { drawn.add(i); post.render(s.scene, s.camera); now = last = performance.now(); break; }
     const dt = dbg.paused ? 0 : Math.min((now - last) / 1000, 0.1);
     t += dt; last = now;
     if (t >= SHOTS[shot].dur) { enter(shot + 1); if (done) return; }
