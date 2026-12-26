@@ -1427,7 +1427,7 @@ export class Game {
       this.grounded = true;
       this.crouchAmt = 0;
       if (A.onBack) this.setPackDown();
-      this.ui.toast('A tribe shelters in a cave over the ridge. <b>Your pack</b> is at your feet: open it to choose what to take.');
+      this.packSay = 0; // said once the click hint has had the screen to itself (updateTutor)
     }
   }
 
@@ -5254,7 +5254,18 @@ export class Game {
       pressed: (k) => inp.wasPressed(k), held: (k) => inp.down.has(k),
     }, dt);
     if (rate < 1) this.jolt.beat(0.15, rate);
+    // One thing at a time: while the first hint asks for a click, the pack's toast waits until the mouse is the game's.
+    if (this.packSay !== null) {
+      this.packSay += dt;
+      const locked = document.pointerLockElement === this.renderer.domElement;
+      if (locked || !settings.tutorial || this.packSay > 30 || (this.packSay > 2.5 && this.tutor.step !== 'look')) {
+        this.packSay = null;
+        this.ui.toast('A tribe shelters in a cave over the ridge. <b>Your pack</b> is at your feet: open it to choose what to take.');
+      }
+    }
   }
+  /** Seconds the pack's toast has waited for the mouse to be captured, or null once said (or not due). */
+  private packSay: number | null = null;
 
   /** An arrow round the middle of the screen at whatever is about to strike from out of sight. */
   private updateThreat(): void {

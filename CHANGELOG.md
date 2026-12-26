@@ -14,6 +14,7 @@ What changed in Epoch, newest first.
 - Epoch III: two ways to drive the man in the dark off, each of which works once ever. With him coming at you by the kiln, fling its live coals at him; or get out past him while he searches a house, and bar the door on him. The first time, his human form breaks, something tall and plated shows for a moment where he stood, and he is gone for the night. Try the same thing again and it fails, and he tells you so.
 
 ### Changed
+- The first seconds after landing show one thing at a time: the note about your pack waits until you have clicked into the game, and walking before that click still shows the walk hint, ticked.
 - The first wolf teaches. The black wolf on the slope crouches longer before its first four springs at you, waits longer between them and bites less deep, so a new player can read the hint, see what it means and do it. Each hint stays up long enough to read. After those four it fights like any wolf, and other wolves are unchanged.
 - The year and day in the top corner have a soft dark backing and a firmer outline, so they read on a bright sky.
 - The intro no longer stops for a moment as it cuts to the street and to the sky, and the first seconds after it stutter less.

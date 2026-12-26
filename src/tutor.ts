@@ -132,6 +132,9 @@ export class Tutor {
       this.learn(s.id);
       if (s.slow && m.windup > 0) this.spent = true;
       if (this.now === s) this.tickT = 0.9;
+      // Walking before the mouse is captured: the walk is learned while the click hint has the screen, and would never be shown.
+      // Show it there and then, ticked, so the keys are seen once.
+      else if (s.id === 'move' && !m.locked && settings.tutorial && !m.fight) { this.now = s; this.tickT = 1.4; }
     }
     if (!settings.tutorial) { this.now = null; this.draw(''); return 1; }
 
