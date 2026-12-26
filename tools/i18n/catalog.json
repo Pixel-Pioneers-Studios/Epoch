@@ -4930,6 +4930,15 @@
  "<b>In 2879, the last fortress falls.</b>": [
   "game.ts"
  ],
+ "<br><br>And while you lay there, <b>{0} forgot {1}.</b>": [
+  "game.ts"
+ ],
+ "{0} comes to you with empty hands. \"I knew it. Last night I knew it.\" <b>{1} has forgotten {2}.</b> You can teach it again.": [
+  "game.ts"
+ ],
+ "<b>{0} has forgotten {1}.</b> Whatever they knew of it went while you lay in the dark. You can teach it again.": [
+  "game.ts"
+ ],
  "<b>You wake by the fire, aching.</b> Somebody dragged you here.": [
   "game.ts"
  ],
@@ -5575,6 +5584,9 @@
  "You are out under the sky, and he is still in there among the dark corners. <b>By the time he ducks out, you are gone.</b>": [
   "sovereign3.ts"
  ],
+ "His arm comes down, empty. <b>He had you, and he let you go.</b> He turns his back on you and walks into the dark, not looking back.": [
+  "sovereign3.ts"
+ ],
  "Your blow lands as if on a post. <b>He gives a step, and nothing more.</b> You cannot fight him: lose him.": [
   "sovereign3.ts"
  ],
@@ -5587,7 +5599,13 @@
  "The man in the dark caught you": [
   "sovereign3.ts"
  ],
+ "He has you. <b>His arm is up, and it stays there.</b> Something moves in his face, the first thing you have ever seen on it.": [
+  "sovereign3.ts"
+ ],
  "Through the wall you hear him coming. Not running. <b>Footsteps, straight to the door.</b>": [
+  "sovereign3.ts"
+ ],
+ "<b>{0} has seen him too.</b> They stop dead, staring at the man in the dark, and back away from him.": [
   "sovereign3.ts"
  ],
  "He speaks, flat, every word the same weight: <b>\"{0}\"</b>": [

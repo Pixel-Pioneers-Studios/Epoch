@@ -173,6 +173,7 @@ chase ends with it.`,
       pt.step(25); C.end();
       pt.teleport(x, z);
       G.day = 10; pt.setPhase(0.8); G.hp = 100;
+      G.done.add('sov3-spared'); // the once he holds back is 98-sovereign-caught
       const ok = C.start();
       C.stage = 'hunt';
       const took = pt.until(() => G.dead, 25);

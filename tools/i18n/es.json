@@ -1903,5 +1903,11 @@
  "{0} stands where the cry came from and turns about, and about. <b>Nobody is there.</b>": "{0} se planta donde sonó el grito y da vueltas, y más vueltas. <b>No hay nadie.</b>",
  "{0} is back, shaking their head. \"Nobody. Nobody at all. Who cries out like that, and is gone?\"": "{0} vuelve negando con la cabeza. \"Nadie. Nadie en absoluto. ¿Quién grita así y desaparece?\"",
  "<small>Still fetching the next age. Check your connection and try again.</small>": "<small>Aún se está descargando la siguiente era. Comprueba tu conexión y vuelve a intentarlo.</small>",
- "Leave feedback": "Deja tu opinión"
+ "Leave feedback": "Deja tu opinión",
+ "<br><br>And while you lay there, <b>{0} forgot {1}.</b>": "<br><br>Y mientras estabas allí tendido, <b>{0} dejó de saber {1}.</b>",
+ "{0} comes to you with empty hands. \"I knew it. Last night I knew it.\" <b>{1} has forgotten {2}.</b> You can teach it again.": "{0} viene a ti con las manos vacías. \"Lo sabía. Anoche lo sabía.\" <b>{1} ya no sabe {2}.</b> Puedes enseñárselo otra vez.",
+ "<b>{0} has forgotten {1}.</b> Whatever they knew of it went while you lay in the dark. You can teach it again.": "<b>{0} ya no sabe {1}.</b> Lo que sabía se fue mientras yacías en la oscuridad. Puedes enseñárselo otra vez.",
+ "His arm comes down, empty. <b>He had you, and he let you go.</b> He turns his back on you and walks into the dark, not looking back.": "Su brazo baja, vacío. <b>Te tenía, y te dejó ir.</b> Te da la espalda y se adentra en la oscuridad, sin mirar atrás.",
+ "He has you. <b>His arm is up, and it stays there.</b> Something moves in his face, the first thing you have ever seen on it.": "Te tiene. <b>Tiene el brazo en alto, y ahí se queda.</b> Algo se mueve en su cara, lo primero que has visto nunca en ella.",
+ "<b>{0} has seen him too.</b> They stop dead, staring at the man in the dark, and back away from him.": "<b>{0} también lo ha visto.</b> Se queda clavado, mirando al hombre de la oscuridad, y retrocede apartándose de él."
 }

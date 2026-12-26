@@ -3358,7 +3358,7 @@ export class Game {
     }
     if ((this.askT -= dt) > 0) return;
     this.askT = this.met ? 20 : 12; // look again soon if nobody can come right now
-    if (this.talking() || this.lesson || this.busy || this.coaching() || this.rival || this.interior || this.foes.raid) return;
+    if (this.talking() || this.lesson || this.busy || this.coaching() || this.rival || this.interior || this.foes.raid || this.chase3.on) return;
     if (this.npcs.some((n) => n.task === 'approach' || n.task === 'guard')) return;
     const pool = this.npcs.filter((n) => n.task === 'wander' && n.rig.root.visible && !n.inside && n !== this.dialogueNpc
       && n.pos.distanceTo(this.ppos) < (this.met ? 35 : 30) && n.pos.distanceTo(this.ppos) > 3.5);
@@ -4233,6 +4233,9 @@ export class Game {
   /** Apply a learned skill and return the announcement. */
   private learn(n: Npc, skill: Skill): string {
     const to = SKILL_ROLE[skill];
+    // Remembered in order, so a death to Sovereign can take the latest one back (forgetSkill).
+    this.done.delete(`taught:${this.epoch}:${n.name}:${skill}`);
+    this.done.add(`taught:${this.epoch}:${n.name}:${skill}`);
     if (to && n.role !== to && n.role !== 'none') this.release(n); // their old job goes; a soldier hands back the shield
     if (skill === 'fire') {
       n.knowsFire = true;
@@ -8544,7 +8547,8 @@ export class Game {
       wake.textContent = this.wakeSpot().fire ? 'Wake by the fire' : 'Wake up';
       document.getElementById('death-text')!.innerHTML = `${cause}, in ${era.year}.<br><br>You were immortal, not invulnerable. `
         + 'Without you, they go on the way history always went. '
-        + `<b>In 2879, the last fortress falls.</b>`;
+        + `<b>In 2879, the last fortress falls.</b>`
+        + (this.forgot ? `<br><br>And while you lay there, <b>${this.forgot.n.name} forgot ${SKILLS[this.forgot.skill].name}.</b>` : '');
       this.ui.show('death');
       this.onDeathShown?.();
     }, this.mourners.length ? 4200 : 2600); // long enough to see them reach you
@@ -8553,6 +8557,45 @@ export class Game {
   private deadT = 0;
   /** Who came running when you fell: the first kneels by you, and is there beside you when you come to. */
   private mourners: Npc[] = [];
+  /** Who forgot what when Sovereign caught you: told on the death screen, and acted out when you wake. */
+  forgot: { n: Npc; skill: Skill } | null = null;
+
+  /**
+   * Sovereign caught you (sovereign3.ts): divergence goes up, and the latest skill taught this epoch that someone still
+   * holds is forgotten. Teaching it again works as it did the first time, so this never blocks the epoch.
+   */
+  forgetSkill(): void {
+    this.divergence += 4;
+    this.forgot = null;
+    const pre = `taught:${this.epoch}:`;
+    for (const k of [...this.done].reverse()) {
+      if (!k.startsWith(pre)) continue;
+      const cut = k.lastIndexOf(':'), name = k.slice(pre.length, cut), skill = k.slice(cut + 1) as Skill;
+      const n = this.npcs.find((o) => o.name === name), role = SKILL_ROLE[skill];
+      if (!n || (skill === 'fire' ? !n.knowsFire : !role || n.role !== role)) continue;
+      this.done.delete(k);
+      if (skill === 'fire') { n.knowsFire = false; if (n.role === 'firekeeper') this.release(n); } else this.release(n);
+      this.forgot = { n, skill };
+      return;
+    }
+  }
+
+  /** On waking: whoever forgot comes to you empty-handed, if they are out; either way you hear of it. */
+  private tellForgot(at: THREE.Vector3): void {
+    const f = this.forgot;
+    this.forgot = null;
+    if (!f) return;
+    const { n } = f, what = SKILLS[f.skill].name;
+    if (!n.inside && n.rig.root.visible && n.lie <= 0 && n.pos.distanceTo(at) < 60) {
+      const to = at.clone().add(n.pos.clone().sub(at).setY(0).normalize().multiplyScalar(1.6));
+      n.task = 'errand';
+      n.target = null;
+      n.errand = { to, look: at.clone(), t: 14 };
+      this.ui.toast(`${n.name} comes to you with empty hands. "I knew it. Last night I knew it." <b>${n.name} has forgotten ${what}.</b> You can teach it again.`, 'big');
+    } else {
+      this.ui.toast(`<b>${n.name} has forgotten ${what}.</b> Whatever they knew of it went while you lay in the dark. You can teach it again.`, 'big');
+    }
+  }
 
   /** Anyone of the tribe who sees you go down shouts and runs to you. */
   private mourn(): void {
@@ -8669,6 +8712,7 @@ export class Game {
       });
       this.mourners = [];
       this.ui.toast(w.text);
+      this.tellForgot(w.pos);
       this.tryLock();
     });
   }

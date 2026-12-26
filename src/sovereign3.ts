@@ -4,7 +4,8 @@ import { heightAt } from './noise';
 import type { Trick } from './sovereign';
 import type { Game, Npc, Villager } from './game';
 import { INTERIOR_ORIGIN, clampInterior } from './interiors';
-import { PRINT_TEX, decal } from './sovereign1';
+import { canvas, decal } from './sovereign1';
+import { hard } from './foes';
 
 /**
  * Sovereign in Epoch III (PLAN.md section 4, escalation 3): the chase. Built the way `g.rival` is (game.ts: brood,
@@ -29,14 +30,21 @@ import { PRINT_TEX, decal } from './sovereign1';
  * - tribe. Sign: a cry in the dark, and two of the town walk off toward it; nobody is there. Counter: the same cry
  *   draws off everyone near you before he comes (`lure`). Weakness: he made the noise, so he starts far off (LURE_R), and
  *   whoever comes back has seen the trick and does not go again (`wise`).
- * Not here yet (S6 part 2b): the night he passes up a kill, and the skill the tribe forgets when he catches you.
+ *
+ * The man in him (PLAN.md section 4, "the human piece"): once in the epoch, with the blow up that would kill you, he
+ * does not bring it down (`spareT`). The arm stays up, his form breaks for a moment, and he lowers it and goes.
+ *
+ * Seen: anyone of the town who sees him out there stops, stares at him and backs off from him (`react`).
+ *
+ * Caught (the blow that kills you): the usual death, and the town forgets one skill you taught this epoch, the latest
+ * one still held (`g.forgetSkill`), and divergence goes up. It can be taught again, so it never blocks the epoch.
  *
  * Nothing traps you: a hut has a door and he cannot stand in it for ever, never during a lesson, a raid, a talk or the
  * arrival, and the night ends.
  */
 export type Stage3 = 'stalk' | 'hunt' | 'lost' | 'door' | 'search' | 'high';
 /** How it lost him: a trick, the night ending, him giving up, or the weakness of his hide counter. */
-export type LostBy = Trick | 'dawn' | 'gone' | 'slip';
+export type LostBy = Trick | 'dawn' | 'gone' | 'slip' | 'spared';
 /** He comes from this night of the epoch on, every second night, this long after dark (seconds, with you out in it). */
 export const FIRST_NIGHT = 2, EVERY_NIGHTS = 2, AFTER_DARK = 30;
 /** How far off he stalks, and how close you may come before he hunts; how long he stalks at most. */
@@ -51,8 +59,12 @@ export const TRIBE_N = 3, TRIBE_R = 9;
 /** Hunting this long without getting nearer, he gives up. */
 export const GIVE_UP = 8;
 const REACH = 1.7, HIT_R = 2.2, WIND = 0.45, RECOVER = 0.8, BLOW = 48;
+/** Passing up the kill: seconds the arm stays up, then seconds to lower it. */
+export const SPARE_HOLD = 2.6, SPARE_LOWER = 1;
 /** Near enough to speak: his one line. */
 export const SPEAK_R = 8;
+/** Townspeople this near him, with nothing between, see him (and react). */
+export const SAW_R = 28;
 export const COLD_LINE = 'That worked one time. It won\'t work twice.';
 /** Inside a house: how fast he searches, and how near and how far round he sees you in the dark of it. */
 export const SEARCH_SPEED = 1.5, SEARCH_SEE = 2.8, DOORWAY = 1.5;
@@ -72,7 +84,23 @@ const LINES: Record<LostBy, string> = {
   dawn: 'Grey light comes up over the roofs, and the man in the dark is gone.',
   gone: 'He stands a long moment where he is. Then he turns, and is gone into the dark.',
   slip: 'You are out under the sky, and he is still in there among the dark corners. <b>By the time he ducks out, you are gone.</b>',
+  spared: 'His arm comes down, empty. <b>He had you, and he let you go.</b> He turns his back on you and walks into the dark, not looking back.',
 };
+
+/**
+ * His prints pressed into the town's trodden mud, for night: the hollow dark, the chevron tread darker, and the mud squeezed
+ * up round the sole catching the moon, a pale rim. Dark marks alone (sovereign1's PRINT_TEX) vanish on dark ground.
+ */
+const PRINT_TEX = () => canvas(64, 160, (g) => {
+  const sole = (y0: number, y1: number, w: number) => { g.beginPath(); g.roundRect(32 - w / 2, y0, w, y1 - y0, 7); };
+  g.strokeStyle = 'rgba(214,204,182,0.75)'; g.lineWidth = 6;
+  sole(8, 104, 44); g.stroke(); sole(114, 152, 38); g.stroke();
+  g.fillStyle = 'rgba(40,30,22,0.8)';
+  sole(8, 104, 44); g.fill(); sole(114, 152, 38); g.fill();
+  g.strokeStyle = 'rgba(12,9,6,0.95)'; g.lineWidth = 3.5;
+  for (let y = 16; y < 100; y += 11) { g.beginPath(); g.moveTo(15, y + 5); g.lineTo(32, y); g.lineTo(49, y + 5); g.stroke(); }
+  for (let y = 122; y < 148; y += 11) { g.beginPath(); g.moveTo(17, y + 5); g.lineTo(32, y); g.lineTo(47, y + 5); g.stroke(); }
+});
 
 /** Walkable spots of a house's floor, round the wall: where he looks, in turn. */
 const LOOK_AT = [[-2.6, 1.2], [-2.7, -1.4], [-1, -2.8], [1, -2.8], [2.7, -1.4], [2.6, 1.2], [0, -0.6]];
@@ -97,6 +125,8 @@ export class Chase3 {
   sign: Trick | null = null;
   /** Said his line this encounter. */
   spoke = false;
+  /** Seconds into passing up the kill (arm up, then down), or -1. */
+  spareT = -1;
   /** Where you were last out in the open: the door of the house you went into. */
   readonly lastOut = new THREE.Vector3();
   /** The door he is going to (hide), and seconds he has stood at it. */
@@ -126,6 +156,10 @@ export class Chase3 {
   lure: { at: THREE.Vector3; folk: Drawn[]; sign: boolean; said: number } | null = null;
   /** Townspeople who went out to a false alarm and found nobody: they do not go again. Names; villagers by object. */
   private readonly wiseV = new WeakSet<Villager>();
+  /** Townspeople who have seen him this encounter, and whether you were told of the first; seconds to the next look. */
+  private sawHim = new WeakSet<object>();
+  private sawSaid = false;
+  private lookT = 0;
   /** Seconds out in the dark tonight, before he comes. */
   darkT = 0;
   private walkT = 0;
@@ -220,6 +254,8 @@ export class Chase3 {
     this.seenToast = false;
     this.spoke = this.wentHigh = this.perch = this.perchSeen = this.toDoor = false;
     this.high = null; this.downT = 0; this.climb = 0;
+    this.spareT = -1;
+    this.sawHim = new WeakSet(); this.sawSaid = false;
     g.sovereign.encounter();
     const rec = g.sovereign.rec;
     this.sign = rec.learning && rec.learnedAt <= rec.encounters ? rec.learning : null;
@@ -251,6 +287,7 @@ export class Chase3 {
   /** Gone for the night (or for good, on a death or a new land). */
   end(): void {
     this.stage = null;
+    this.spareT = -1;
     this.high = null;
     this.g.sovereignForm.remove();
   }
@@ -286,6 +323,7 @@ export class Chase3 {
     }
     if (g.mode !== 'play' || g.dead) { this.end(); return; }
     this.t += dt;
+    if ((this.lookT -= dt) <= 0) { this.lookT = 0.25; this.react(); }
     if (this.stage === 'lost') { this.leave(dt); return; }
     if (!g.isNight()) { this.lose('dawn'); return; }
     if (this.stage === 'search') { this.search(dt); return; }
@@ -354,9 +392,41 @@ export class Chase3 {
     this.wind += dt;
     this.swung = false;
     if (this.wind < WIND) return;
+    // The blow that would kill you, the first time in the epoch: the man in him holds it.
+    if (d < HIT_R && !g.done.has('sov3-spared') && g.hp - BLOW * hard().dmg <= 0) { this.spare(); return; }
     this.wind = -RECOVER;
     this.swung = true;
-    if (d < HIT_R) g.hurt(BLOW, 'The man in the dark caught you', this.pos);
+    if (d < HIT_R && g.hurt(BLOW, 'The man in the dark caught you', this.pos) && g.dead) g.forgetSkill();
+  }
+
+  /** He has you, and does not strike: the arm stays up, his face goes through something, and he lowers it and goes. */
+  private spare(): void {
+    const g = this.g;
+    g.done.add('sov3-spared');
+    this.stage = 'lost';
+    this.lostBy = 'spared';
+    this.t = 0;
+    this.spareT = 0;
+    this.wind = WIND;
+    this.swung = false;
+    this.moving = 0;
+    if (g.dialogueNpc) g.closeDialogue();
+    g.ui.toast('He has you. <b>His arm is up, and it stays there.</b> Something moves in his face, the first thing you have ever seen on it.', 'big');
+  }
+
+  /** Arm up, still, facing you; then his form breaks for a moment and the arm comes down. */
+  private spared(dt: number): void {
+    const g = this.g, was = this.spareT;
+    this.spareT += dt;
+    this.moving = 0;
+    this.turnTo(g.ppos, dt);
+    if (was < SPARE_HOLD && this.spareT >= SPARE_HOLD) g.sovereignForm.shift(0.7);
+    this.wind = this.spareT < SPARE_HOLD ? WIND : WIND * Math.max(0, 1 - (this.spareT - SPARE_HOLD) / SPARE_LOWER);
+    if (this.spareT >= SPARE_HOLD + SPARE_LOWER) {
+      this.spareT = -1; this.wind = 0; this.t = 0;
+      g.ui.toast(LINES.spared, 'big');
+    }
+    this.pose(dt);
   }
 
   /** It lost him (or the night ended): count it, and he walks back the way he came. */
@@ -383,6 +453,7 @@ export class Chase3 {
 
   private leave(dt: number): void {
     const g = this.g;
+    if (this.spareT >= 0) { this.spared(dt); return; }
     if (this.toDoor) { this.comeToDoor(dt); return; }
     if (this.perch && this.high) { this.onHigh(dt); return; }
     if (this.climb > 0) { this.comeDown(dt); this.pose(dt); return; }
@@ -391,6 +462,42 @@ export class Chase3 {
     if (this.t > 1.2 && this.away.distanceTo(this.pos) > 2) this.walk(this.away, LEAVE_SPEED, dt); else this.moving = 0;
     this.pose(dt);
     if (this.t > 20 || this.away.distanceTo(this.pos) <= 2 && this.t > 3 || (this.t > 3 && (g.interior || !this.inView() || far > 45))) this.end();
+  }
+
+  /**
+   * Anyone of the town who sees him out there (near enough, nothing between) stops what they were doing, stares at him and
+   * backs away from him a few steps; whoever was coming over to talk to you thinks better of it. Once each, an encounter.
+   */
+  private react(): void {
+    const g = this.g, nav = g.world.nav;
+    const out = this.stage === 'stalk' || this.stage === 'hunt' || this.stage === 'high';
+    // Stopped short of the people, he stands and looks at them: they see him then, if not before.
+    if (!out && !(this.stage === 'lost' && (this.lostBy === 'tribe' || this.lostBy === 'spared') && this.t < 4)) return;
+    const lured = new Set<object>(this.lure?.folk.map((d) => d.p) ?? []);
+    const free = ['wander', 'tend', 'watch', 'feast', 'farm', 'approach', 'practice'];
+    const sees = (p: THREE.Vector3) => Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < SAW_R && nav.clearLine(p.x, p.z, this.pos.x, this.pos.z);
+    const back = (p: THREE.Vector3) => {
+      const dx = p.x - this.pos.x, dz = p.z - this.pos.z, l = Math.hypot(dx, dz) || 1;
+      const x = p.x + (dx / l) * 3, z = p.z + (dz / l) * 3;
+      return nav.open(x, z) ? new THREE.Vector3(x, heightAt(x, z), z) : p.clone();
+    };
+    for (const n of g.npcs) {
+      if (n.inside || !n.rig.root.visible || lured.has(n) || this.sawHim.has(n) || !free.includes(n.task) || n === g.dialogueNpc || !sees(n.pos)) continue;
+      this.sawHim.add(n);
+      n.task = 'errand';
+      n.target = null;
+      n.errand = { to: back(n.pos), look: this.pos, t: 6, fear: 0.7 };
+      if (!this.sawSaid) {
+        this.sawSaid = true;
+        g.sound.play('gasp', { at: n.pos, vol: 0.8, carry: 20, rate: g.voice(n) });
+        g.ui.toast(`<b>${n.name} has seen him too.</b> They stop dead, staring at the man in the dark, and back away from him.`);
+      }
+    }
+    for (const v of g.villagers) {
+      if (!v.rig.root.visible || !v.rig.root.parent || lured.has(v) || this.sawHim.has(v) || !sees(v.pos)) continue;
+      this.sawHim.add(v);
+      v.target = back(v.pos); v.wait = 6;
+    }
   }
 
   /* ------------------------------------------------------------ his line */
@@ -490,7 +597,7 @@ export class Chase3 {
     for (let k = 0, n = Math.floor(len / 0.8); k <= n; k++) {
       const side = k % 2 ? 0.13 : -0.13, f = len - k * 0.8;
       const x = to.x - dir.x * f + dir.z * side, z = to.z - dir.z * f - dir.x * side;
-      o.add(decal(tex, 0.14, 0.34, x, z, yaw));
+      o.add(decal(tex, 0.15, 0.36, x, z, yaw));
       g.world.addSoft(x, z, 0.3);
     }
     g.outdoor.add(o);

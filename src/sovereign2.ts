@@ -212,9 +212,11 @@ export class Signs2 {
     const g = this.g, w = g.world, f = w.firePos, def = STATIONS[t];
     let at = this.spot(def.key);
     if (!at) {
-      let best = -1e9;
+      const cands: { s: number; at: THREE.Vector3 }[] = [];
       const others = STATION_LIST.filter((o) => o !== t).map((o) => this.spot(STATIONS[o].key)).filter((p): p is THREE.Vector3 => !!p);
-      for (let i = 0; i < 48; i++) for (const r of def.r) {
+      // Further out only when its own ring has no room (the huts crowd the near ring in some villages); never blind.
+      for (const out of [0, 3, 6]) for (let i = 0; i < 48 && !(cands.length && i === 0); i++) for (const r0 of def.r) { // a ring with room ends it
+        const r = r0 + out;
         const a = (i / 48) * TAU, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
         if (!w.isClear(x, z, def.block + 0.6) || !w.nav.open(x, z) || g.fields.some((fl) => Math.hypot(fl.pos.x - x, fl.pos.z - z) < 5)) continue;
         if (others.some((o) => Math.hypot(o.x - x, o.z - z) < 6)) continue;
@@ -222,8 +224,11 @@ export class Signs2 {
         if (hut < 4.5 || g.huts.some((h) => Math.hypot(h.pos.x - x, h.pos.z - z) < 4.5)) continue; // not in a doorway
         const tilt = Math.abs(heightAt(x + 1, z) - heightAt(x - 1, z)) + Math.abs(heightAt(x, z + 1) - heightAt(x, z - 1));
         const s = Math.min(hut, 8) - tilt * (t === 'water' ? 10 : 6) - Math.abs(r - def.r[1]) * 0.1;
-        if (s > best) { best = s; at = v3(x, z); }
+        cands.push({ s, at: v3(x, z) });
       }
+      // The best spot that also has a trail he can lay from it that you can walk: one hemmed in by huts and the shelter has not.
+      cands.sort((p, q) => q.s - p.s);
+      at = cands.slice(0, 12).find((c) => c.at.distanceTo(this.trailEnd(t, c.at)) >= 14)?.at ?? cands[0]?.at ?? null;
       at ??= v3(f.x + def.r[1] * Math.cos(STATION_LIST.indexOf(t) * 1.6), f.z + def.r[1] * Math.sin(STATION_LIST.indexOf(t) * 1.6));
       this.setSpot(def.key, at);
     }
@@ -315,35 +320,53 @@ export class Signs2 {
     return true;
   }
 
+  /** Not clear only because it is a field or a road: ground you walk across, with nothing solid on it. */
+  private onSoft(x: number, z: number): boolean {
+    const w = this.g.world;
+    return !w.anyWithin(x, z, 0.5) && w.soft.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 0.5);
+  }
+
   /** Where the trail from `t` runs out to: away from the fire and the huts, over open ground you can walk. */
   private trailEnd(t: Target2, tell: THREE.Vector3): THREE.Vector3 {
     const g = this.g;
     const f = g.world.firePos;
     let end: THREE.Vector3 | null = null, best = -1e9;
     const base = t === 'fire' ? 0 : Math.atan2(tell.z - f.z, tell.x - f.x);
-    // First as far from the huts as it can be; if there is no such way (a thing standing among the huts), past them.
-    for (let pass = 0; pass < 80; pass++) {
-      const strict = pass < 40, i = pass % 40;
-      if (!strict && end) break;
-      const a = base + (i / 40) * TAU, x = tell.x + Math.cos(a) * TRAIL, z = tell.z + Math.sin(a) * TRAIL;
-      if (!g.world.isClear(x, z, 1.4) || !g.world.nav.open(x, z)) continue;
-      // A way you can walk, all along: no tree, rock or house in it, and no climb steeper than you can take.
-      let clear = 0, walk = true;
-      const others = STATION_LIST.filter((o) => o !== t).map((o) => this.stationAt(o)).filter((p): p is THREE.Vector3 => !!p);
-      for (let k = 1; k <= TRAIL; k += 1) {
-        const px = tell.x + Math.cos(a) * k, pz = tell.z + Math.sin(a) * k;
-        if (g.huts.some((h) => Math.hypot(h.pos.x - px, h.pos.z - pz) < (strict ? 4.5 : 3) || Math.hypot(h.door.x - px, h.door.z - pz) < 2.5)) walk = false; // not past a door
-        if (k < 3) continue; // the first steps are its own ground
-        if (others.some((o) => Math.hypot(o.x - px, o.z - pz) < 2.5)) walk = false; // nor through the rack, the trestle, the basket
-        if (t !== 'fire' && Math.hypot(f.x - px, f.z - pz) < 2.5) walk = false; // nor through the fire
-        if (!g.world.nav.open(px, pz) || Math.abs(heightAt(px + Math.cos(a), pz + Math.sin(a)) - heightAt(px, pz)) > 0.5) walk = false;
-        if (g.world.isClear(px, pz, 0.5)) clear++; else if (k > 4) walk = false; // the first steps are by the rack or the hearth
+    // First as far from the huts as it can be; if there is no such way (a thing standing among the huts), past them; then
+    // ending by a hut. Inside the palisade there may be no 22 m way at all from a thing near it: then a shorter one. Never
+    // one you can't walk.
+    const others = STATION_LIST.filter((o) => o !== t).map((o) => this.stationAt(o)).filter((p): p is THREE.Vector3 => !!p);
+    for (const L of [TRAIL, 18, 14]) for (const mode of [0, 1, 2]) {
+      if (end) break;
+      for (let i = 0; i < 40; i++) {
+        const a = base + (i / 40) * TAU, x = tell.x + Math.cos(a) * L, z = tell.z + Math.sin(a) * L;
+        if (!g.world.isClear(x, z, 1.4) || !g.world.open(x, z)) continue;
+        // A way you can walk, all along: no tree, rock or house in it, and no climb steeper than you can take.
+        let clear = 0, walk = true;
+        for (let k = 1; k <= L && walk; k += 1) {
+          const px = tell.x + Math.cos(a) * k, pz = tell.z + Math.sin(a) * k;
+          if (g.huts.some((h) => Math.hypot(h.pos.x - px, h.pos.z - pz) < (mode ? 3 : 4.5) || Math.hypot(h.door.x - px, h.door.z - pz) < 2.5)) walk = false; // not past a door
+          if (k < 3) continue; // the first steps are its own ground
+          if (others.some((o) => Math.hypot(o.x - px, o.z - pz) < 2.5)) walk = false; // nor through the rack, the trestle, the basket
+          if (t !== 'fire' && Math.hypot(f.x - px, f.z - pz) < 2.5) walk = false; // nor through the fire
+          // world.open, not nav.open: the palisade is not in the nav grid, and a trail through it leads nowhere you can go.
+          if (!g.world.open(px, pz) || !g.world.open(px - Math.cos(a) * 0.5, pz - Math.sin(a) * 0.5) || Math.abs(heightAt(px + Math.cos(a), pz + Math.sin(a)) - heightAt(px, pz)) > 0.5) walk = false;
+          if (g.world.isClear(px, pz, 0.5)) clear++; else if (k > 4 && !this.onSoft(px, pz)) walk = false; // the first steps are by the rack or the hearth; a field you walk over
+        }
+        if (!walk) continue;
+        const hut = Math.min(30, ...g.huts.map((h) => Math.hypot(h.pos.x - x, h.pos.z - z)));
+        if (hut < (mode < 2 ? 7 : 4)) continue; // not at somebody's door
+        const s = clear * 2 + hut * 0.4 + Math.hypot(x - f.x, z - f.z) * 0.2;
+        if (s > best) { best = s; end = v3(x, z); }
       }
-      if (!walk) continue;
-      const hut = Math.min(30, ...g.huts.map((h) => Math.hypot(h.pos.x - x, h.pos.z - z)));
-      if (hut < 7) continue; // not at somebody's door
-      const s = clear * 2 + hut * 0.4 + Math.hypot(x - f.x, z - f.z) * 0.2;
-      if (s > best) { best = s; end = v3(x, z); }
+    }
+    // Hemmed in all round: as far as a straight walkable way goes, whatever stands at its end.
+    if (!end) for (let i = 0, far = 0; i < 40; i++) {
+      const a = base + (i / 40) * TAU, c = Math.cos(a), sn = Math.sin(a);
+      let k = 3;
+      while (k < TRAIL && g.world.open(tell.x + c * k, tell.z + sn * k) && g.world.open(tell.x + c * (k + 0.5), tell.z + sn * (k + 0.5))
+        && (k <= 4 || g.world.isClear(tell.x + c * k, tell.z + sn * k, 0.5) || this.onSoft(tell.x + c * k, tell.z + sn * k)) && Math.abs(heightAt(tell.x + c * (k + 1), tell.z + sn * (k + 1)) - heightAt(tell.x + c * k, tell.z + sn * k)) <= 0.5) k++;
+      if (k - 1 > far) { far = k - 1; end = v3(tell.x + c * far, tell.z + sn * far); }
     }
     return end ?? v3(tell.x + TRAIL, tell.z);
   }

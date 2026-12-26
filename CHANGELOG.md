@@ -7,6 +7,15 @@ What changed in Epoch, newest first.
 ### Added
 - Epoch III: the man in the dark learns. A trick that has saved you twice stops working, and you see it coming the night before. Hide in a house and he follows you to the door, stands there, and speaks through it; his prints stay on the doorstep. The next time he comes in after you, though while he searches the far wall you can slip out past him. Lose him behind a house and you see him on a flat roof, looking down; the next time he climbs up and spots you over the roofs, but he is slow to come down. Run to the townspeople and a cry draws two of them off into the dark, where nobody is; the next time it draws off everyone near you, though it starts him far off, and whoever came back from it will not go again.
 - He says one cold line when he gets close, in English and Spanish: "That worked one time. It won't work twice."
+- Epoch III: once in the epoch, with the blow up that would kill you, the man in the dark holds it. His arm stays up, his body flickers, and he lowers it and walks away.
+- Epoch III: if he catches you, the town forgets the last skill you taught this epoch, and divergence goes up. The one who forgot meets you when you wake. You can teach it again, and the epoch can still be finished.
+- Epoch III: townspeople who see him stop, stare at him and back away, and nobody comes over to chat while he is out there.
+
+### Changed
+- Epoch III: his prints at a door now show at night, dark hollows with a pale rim of pressed mud.
+
+### Fixed
+- Epoch II: the trail left by the man who spoils the village's things no longer runs through the palisade, over to where you can't follow, and the grain basket no longer stands in the mouth of the elders' shelter. A trail runs over a field if it has to, and is shorter rather than unwalkable.
 
 ### Changed
 - The first hint, "look around", now says to click the game first while the mouse isn't captured yet, for example after watching the whole intro without touching anything. Before, moving the mouse did nothing and the hint just sat there.
