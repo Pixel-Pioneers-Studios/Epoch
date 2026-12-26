@@ -25,6 +25,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCEN = join(ROOT, 'tools', 'playtest', 'scenarios');
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
+// PLAYTEST_SIZE=1920x1080 and PLAYTEST_PNG=1 for pictures made to be shown (the itch page), not judged: the suite keeps 1280x720 JPEG.
+const [VW, VH] = (process.env.PLAYTEST_SIZE ?? '1280x720').split('x').map(Number);
+const PNG = process.env.PLAYTEST_PNG === '1';
+const CAP = PNG ? { format: 'png' } : { format: 'jpeg', quality: 82 };
 const wanted = args.filter((a) => !a.startsWith('--'));
 
 const CHROME = process.env.CHROME ?? [
@@ -88,7 +92,7 @@ const base = server.resolvedUrls.local[0];
 const profile = mkdtempSync(join(tmpdir(), 'epoch-playtest-'));
 const chrome = spawn(CHROME, [
   ...(flag('--headed') ? [] : ['--headless=new']),
-  '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,720',
+  '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--window-size=${VW},${VH}`,
   '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling',
   '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--mute-audio',
   '--enable-unsafe-swiftshader', 'about:blank',
@@ -197,7 +201,7 @@ async function runScenario(sc) {
   await S('Runtime.enable');
   await S('Inspector.enable').catch(() => {});
   await S('Page.enable');
-  await S('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await S('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: false });
   // Nothing saved by the scenario before: the land a page builds depends on the last save.
   await S('Storage.clearDataForOrigin', { origin: new URL(base).origin, storageTypes: 'local_storage' });
   // Input nobody here sent, and what opened the pause menu: a game paused from outside fails every check for no reason of its own.
@@ -231,7 +235,7 @@ async function runScenario(sc) {
   const res = { name: sc.name ?? sc.file, file: sc.file, about: sc.about, checks: [], images: [], notes: [], error: null, console: consoleLines };
   let imgN = 0;
   const save = (name, b64, caption) => {
-    const f = `${sc.file}-${String(++imgN).padStart(2, '0')}-${name.replace(/[^\w-]+/g, '_')}.jpg`;
+    const f = `${sc.file}-${String(++imgN).padStart(2, '0')}-${name.replace(/[^\w-]+/g, '_')}.${PNG ? 'png' : 'jpg'}`;
     writeFileSync(join(OUT, f), Buffer.from(b64, 'base64'));
     res.images.push({ file: f, caption });
   };
@@ -256,13 +260,13 @@ async function runScenario(sc) {
     /** Screenshot of the whole page (HUD and toasts included), from the game camera or framed by `opts`. */
     shot: async (name, caption, opts) => {
       await evaluate(`window.playtest.draw(${opts ? JSON.stringify(opts) : ''})`);
-      const { data } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
+      const { data } = await S('Page.captureScreenshot', CAP);
       save(name, data, caption);
     },
     /** The page as it stands, whatever is drawing it (the intro has its own screen). */
     grab: async (name, caption) => {
       await evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-      const { data } = await S('Page.captureScreenshot', { format: 'jpeg', quality: 82 });
+      const { data } = await S('Page.captureScreenshot', CAP);
       save(name, data, caption);
     },
     /** A filmstrip grid (see Playtest.filmstrip). */
