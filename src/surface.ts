@@ -252,15 +252,22 @@ const GROUND_GLSL = () => /* glsl */ `
 /** How far a point stands between the eye and you, 0..1: a column along the line of sight, soft at its edge. */
 const CLEAR_GLSL = /* glsl */ `
 uniform vec4 uYou;
+uniform vec4 uTalk;
 float speckle(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06711056, 0.00583715)))); }
-float inTheWay(vec3 p) {
-  if (uYou.w < 0.01) return 0.0;
-  vec3 ab = uYou.xyz - cameraPosition, ap = p - cameraPosition;
+/** The column from the camera to a: soft at \`wide\` metres from the line, and it stops just short of a. */
+float column(vec3 p, vec3 a, float wide) {
+  vec3 ab = a - cameraPosition, ap = p - cameraPosition;
   float l = length(ab), s = dot(ap, ab) / l;
   if (s > l - 0.35) return 0.0;
   float off = length(ap - ab / l * max(s, 0.0));
-  float wide = uYou.w > 1.5 ? 4.5 : 1.0; // talking: the camera is close, and one branch beside the line fills the picture
-  return 1.02 * min(uYou.w, 1.0) * (1.0 - smoothstep(0.95 * wide, 1.45 * wide, off)) * (1.0 - smoothstep(l - 0.75, l - 0.35, s));
+  return (1.0 - smoothstep(0.95 * wide, 1.45 * wide, off)) * (1.0 - smoothstep(l - 0.75, l - 0.35, s));
+}
+float inTheWay(vec3 p) {
+  if (uYou.w < 0.01) return 0.0;
+  // Talking: one narrow column to each of you, and whatever is close enough to the lens to fill the picture.
+  // A wide column here faded the walls and huts beside you too (they are near the line, not on it).
+  if (uTalk.w > 0.5) return 1.02 * max(max(column(p, uYou.xyz, 1.0), column(p, uTalk.xyz, 1.0)), 1.0 - smoothstep(0.6, 1.0, distance(p, cameraPosition)));
+  return 1.02 * min(uYou.w, 1.0) * column(p, uYou.xyz, uYou.w > 1.5 ? 4.5 : 1.0);
 }
 `;
 

@@ -18,6 +18,7 @@ import { settings } from './settings';
 import { quality } from './quality';
 import * as THREE from 'three';
 import { shiftU } from './shift';
+import { air } from './air';
 import { World } from './world';
 import type { Game } from './game';
 import type { LaterEpoch } from './epochs';
@@ -80,6 +81,8 @@ export class Playtest {
   /** For scenarios: three.js itself, and the uniforms of Sovereign's shift (src/shift.ts). */
   readonly THREE = THREE;
   readonly SHIFT = shiftU;
+  /** The light and air every surface reads, uYou and uTalk among them (what fades between the camera and you). */
+  readonly AIR = air;
 
   constructor(public game: Game) {
     this.G = game as Any;

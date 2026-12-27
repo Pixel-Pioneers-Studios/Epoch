@@ -21,6 +21,7 @@ What changed in Epoch, newest first.
 - Epoch III: his prints at a door now show at night, dark hollows with a pale rim of pressed mud.
 
 ### Fixed
+- While you talk to someone, walls, beams and huts beside you no longer turn speckled and half see-through. Only what stands between the camera and the two of you fades now.
 - Epoch III, the barred door: the bar now rests on two pegs across the real doorway of whichever house or hut he is in, and what shows of him is in the doorway itself, behind the bar. His arms and head no longer come through the wall.
 - At the first feast, someone standing between you and the fire no longer takes the E key ("Talk") from "Share the feast".
 - Epoch II: the trail left by the man who spoils the village's things no longer runs through the palisade, over to where you can't follow, and the grain basket no longer stands in the mouth of the elders' shelter. A trail runs over a field if it has to, and is shorter rather than unwalkable.

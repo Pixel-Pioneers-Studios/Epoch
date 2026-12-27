@@ -15,6 +15,8 @@ export const air = {
   uTime: { value: 0 },
   /** Where you are (chest height); w is 1 while trees in front of you should thin out, so you are never lost behind one. */
   uYou: { value: new THREE.Vector4() },
+  /** While you talk: where you are (chest height), w 1. uYou is then the one you talk to; only what stands between the camera and one of you fades. */
+  uTalk: { value: new THREE.Vector4() },
 };
 
 /** GLSL: the colour of the haze looking along `dir`, and `hazed`, a colour seen through `dist` metres of it. */

@@ -1516,6 +1516,8 @@ export class Game {
     const seen = this.talkCam.w > 0.5 ? this.partner()?.pos ?? this.ppos : this.ppos; // what must not be hidden by a tree
     // Lying dead, seen from above: you and whoever has come to you, so the wide clearing.
     air.uYou.value.set(seen.x, seen.y + (this.dead ? 0.4 : 1.2), seen.z, this.mode === 'play' && !this.interior && !this.arrival ? (this.talkCam.w > 0.5 || this.dead ? 2 : 1) : 0);
+    const talking = this.talkCam.w > 0.5 && !!this.partner() && air.uYou.value.w > 0;
+    air.uTalk.value.set(this.ppos.x, this.ppos.y + 1.2, this.ppos.z, talking ? 1 : 0);
     if (!this.interior) this.world.water.reflect(this.renderer, this.scene, this.camera, [this.sky.mesh, ...this.grass.groups]);
     this.post.render(this.scene, this.camera);
   }
