@@ -14,13 +14,13 @@ shadow map, the effects), and frames get faster than they were at full quality. 
       const runs = [];
       let r;
       for (let i = 0; i < 16; i++) {
-        r = await t.page((pt) => pt.bench(60, true));
+        r = await t.page((pt) => ({ ...pt.bench(60, true), trying: pt.quality.trying }));
         runs.push(r.level);
-        if (r.level >= 3) break;
+        if (r.level >= 3 && !r.trying) break; // a step still on trial may yet be undone
       }
-      const last = await t.page((pt) => ({ ...pt.bench(150), log: pt.quality.log, shadows: pt.G.sun.castShadow, map: pt.G.sun.shadow.mapSize.x, effects: pt.G.post.full }));
+      const last = await t.page((pt) => ({ ...pt.bench(150), log: pt.quality.log, tried: pt.quality.tried, shadows: pt.G.sun.castShadow, map: pt.G.sun.shadow.mapSize.x, effects: pt.G.post.full }));
       const a = stat(full.total), b = stat(last.total);
-      t.note({ full: a, fullDraw: stat(full.draw), after: b, afterDraw: stat(last.draw), levels: runs, log: last.log, scale: last.scale });
+      t.note({ full: a, fullDraw: stat(full.draw), after: b, afterDraw: stat(last.draw), levels: runs, log: last.log, tried: last.tried, scale: last.scale });
       t.check('Under 6x it steps down at least once', last.level >= 1, { level: last.level, log: last.log });
       t.check('What is drawn follows it (shadow map below 2048 or none, or the effects off)', last.map < 2048 || !last.shadows || !last.effects, last);
       t.check('Frames are faster than at full quality (median and mean)', b.med < a.med && b.mean < a.mean, { full: a, after: b });

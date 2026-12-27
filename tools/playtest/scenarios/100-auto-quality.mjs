@@ -4,7 +4,9 @@ export default {
   about: `Automatic quality is the default. Expect: playtests never feed it, so every picture is drawn at full quality; in Epoch I with
 no CPU throttle, ten seconds of real frames fed to it as the game's loop does leave it at full quality; on made-up frame times it
 steps down after about 4 s of slow frames, back up only after a minute with room to spare, and once a step up has to be taken back it
-never steps up again; with it turned off the player's own choices are drawn exactly.`,
+never steps up again; a step down that does not make frames at least 10% faster, alone or with the steps below it, is undone with them
+and ends stepping down for the visit, so a screen capped at 30 fps (frames a steady 33.3 ms whatever is drawn) keeps the player's chosen quality, and Post.pace
+likewise gives back sharpness that did not help; with it turned off the player's own choices are drawn exactly.`,
   async run(t) {
     await t.page((pt) => { pt.newGame(false); pt.step(3); });
     const look = (pt) => ({ auto: pt.settings.autoQuality, level: pt.quality.level, log: pt.quality.log.length,
@@ -54,13 +56,35 @@ never steps up again; with it turned off the player's own choices are drawn exac
       out.slow2s = feed(25, 2.1);
       out.slow4s = feed(25, 2);
       out.notYet = feed(9, 50);
-      out.minute = feed(9, 12);
+      out.minute = feed(9, 14); // the window just after a step down is its trial's settling time and is not counted
       out.upThenDown = feed(25, 6.1); // the first window still holds easy frames
       out.settled = q.settled;
       out.never = feed(9, 300);
-      out.down = feed(30, 60);
-      out.floor = q.level;
+      // Slow, and every step down really helps (each level 8 ms faster, still over 22 ms): all the way down.
+      out.floor = (() => { const q5 = new pt.quality.constructor(); for (let i = 0; i < 6000; i++) q5.feed(48 - 8 * q5.level, s, true); return q5.level; })();
       out.depth = q.ladder(s).length;
+      // Capped at 30 fps: a steady 33.3 ms whatever is drawn. It tries a step, sees no gain, tries the next with it, and so on to the bottom: undoes them all and stops.
+      out.cap = (() => { const q6 = new pt.quality.constructor(); for (let i = 0; i < 9000; i++) q6.feed(1000 / 30, s, true); return { level: q6.level, capped: q6.capped, log: q6.log.map((l) => l[1]).join(), look: q6.look(s) }; })();
+      // The first step helps (40 to 33.3 ms), the rest do not (the cap): it keeps the first and undoes the others.
+      out.halfCap = (() => { const q7 = new pt.quality.constructor(); for (let i = 0; i < 9000; i++) q7.feed(q7.level ? 1000 / 30 : 40, s, true); return { level: q7.level, capped: q7.capped, log: q7.log.map((l) => l[1]).join() }; })();
+      // Post.pace at the cap: it tries one cut in sharpness, gets nothing, puts it back and cuts no more.
+      out.pace = (() => {
+        const p = { times: [], calm: 0, patience: 10, before: 0, stuck: false, lastCut: 0, scale: 1 }, pace = pt.G.post.constructor.prototype.pace;
+        const seen = new Set();
+        for (let i = 0; i < 3000; i++) { pace.call(p, 1000 / 30); seen.add(p.scale); }
+        return { scale: p.scale, stuck: p.stuck, lowest: Math.min(...seen) };
+      })();
+      // Post.pace where sharpness is the trouble (frame time goes with the pixel count): it keeps cutting.
+      out.paceHelps = (() => {
+        const p = { times: [], calm: 0, patience: 10, before: 0, stuck: false, lastCut: 0, scale: 1 }, pace = pt.G.post.constructor.prototype.pace;
+        const seen = new Set();
+        for (let i = 0; i < 3000; i++) { pace.call(p, 50 * p.scale * p.scale); seen.add(+p.scale.toFixed(2)); }
+        return { lowest: Math.min(...seen), stuck: p.stuck };
+      })();
+      // Slow elsewhere: the first step alone gains nothing (40 ms), the second with it does (30 ms): both are kept.
+      out.pair = (() => { const q8 = new pt.quality.constructor(); for (let i = 0; i < 4000; i++) q8.feed(q8.level >= 2 ? 30 : 40, s, true); return { level: q8.level, capped: q8.capped, log: q8.log.map((l) => l[1]).join() }; })();
+      // Slow in the processor: only the third step (shadows off) gains (40 to 30 ms); the two above it are kept with it.
+      out.third = (() => { const q9 = new pt.quality.constructor(); for (let i = 0; i < 4000; i++) q9.feed(q9.level >= 3 ? 30 : 40, s, true); return { level: q9.level, capped: q9.capped, log: q9.log.map((l) => l[1]).join() }; })();
       out.notSharp = (() => { const q2 = new pt.quality.constructor(); for (let i = 0; i < 200; i++) q2.feed(25, s, true); for (let i = 0; i < 9000; i++) q2.feed(9, s, false); return q2.level; })();
       out.offLook = (() => { const q3 = new pt.quality.constructor(); q3.level = 3; return q3.look({ ...s, autoQuality: false }); })();
       out.hitches = (() => { const q4 = new pt.quality.constructor(); for (let i = 0; i < 400; i++) q4.feed(i % 20 ? 10 : 400, s, true); return q4.level; })();
@@ -73,7 +97,13 @@ never steps up again; with it turned off the player's own choices are drawn exac
     t.check('At 2x it gives up pixels first (2 to 1.5 to 1, then the rest)', rules.ladder2 === 6, rules.ladder2);
     t.check('Fifty easy seconds are not yet enough to step back up; a minute is', rules.notYet === 1 && rules.minute === 0, rules);
     t.check('A step up taken back within 30 s settles it: no more steps up', rules.upThenDown === 1 && rules.settled && rules.never === 1, rules);
-    t.check('Slow for long, it goes all the way down and stays at the bottom', rules.floor === rules.depth, rules);
+    t.check('Slow for long, with every step helping, it goes all the way down and stays at the bottom', rules.floor === rules.depth, rules);
+    t.check('Capped at 30 fps: every step is tried, all undone, and the player keeps their quality', rules.cap.level === 0 && rules.cap.capped && rules.cap.log === '1,2,3,4,0' && rules.cap.look.resolution === 1 && rules.cap.look.shadows === 'high' && rules.cap.look.effects === 'high', rules.cap);
+    t.check('A step that helps is kept, the ones that hit the cap are undone', rules.halfCap.level === 1 && rules.halfCap.capped && rules.halfCap.log === '1,2,3,4,1', rules.halfCap);
+    t.check('A step too small to show alone is kept when the next one with it makes frames faster', rules.pair.level >= 2 && rules.pair.log.startsWith('1,2') && !rules.pair.log.includes(',0'), rules.pair);
+    t.check('Only the third step helps (slow in the processor): it is found, and the steps above it kept with it', rules.third.level >= 3 && rules.third.log.startsWith('1,2,3') && !rules.third.log.includes(',0'), rules.third);
+    t.check('Post.pace at the cap gives back the sharpness it tried and stops cutting', rules.pace.scale === 1 && rules.pace.stuck && rules.pace.lowest < 1, rules.pace);
+    t.check('Post.pace still cuts sharpness when that makes frames faster', rules.paceHelps.lowest === 0.6 && !rules.paceHelps.stuck, rules.paceHelps);
     t.check('It never steps up while Post.pace is still trimming sharpness', rules.notSharp === 1, rules);
     t.check('Turned off, the player\'s choices are drawn exactly, whatever level it was at', rules.offLook.resolution === 1 && rules.offLook.shadows === 'high' && rules.offLook.effects === 'high', rules.offLook);
     t.check('Hitches past 120 ms (a load, a hidden tab) are not counted', rules.hitches === 0, rules);

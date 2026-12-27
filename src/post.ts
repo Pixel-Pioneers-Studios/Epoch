@@ -202,6 +202,11 @@ export class Post {
   private times: number[] = [];
   private calm = 0;
   private patience = 10;
+  /** A cut in sharpness on trial: the median frame before it. If the next measure is not clearly faster, it is taken back. */
+  private before = 0;
+  /** Set once a cut did not help (a frame cap, or the slowness is not in the pixels): no more cuts this visit. */
+  stuck = false;
+  private lastCut = 0;
 
   /**
    * Keep it smooth: told how long each frame really took, it gives up a little sharpness when frames keep coming late,
@@ -215,7 +220,15 @@ export class Post {
     if (this.times.length < 45 && !far) return;
     const mid = this.times.sort((a, b) => a - b)[this.times.length >> 1];
     this.times.length = 0;
-    if (mid > 18.5 && this.scale > 0.6) {
+    if (this.before) {
+      const before = this.before;
+      this.before = 0;
+      // Not at least 10% faster: the pixels were not the trouble (at a 30 fps cap nothing is). Put them back, and stop cutting.
+      if (mid > before * 0.9) { this.scale = Math.min(1, Math.round((this.scale + this.lastCut) * 100) / 100); this.stuck = true; this.calm = 0; return; }
+    }
+    if (mid > 18.5 && this.scale > 0.6 && !this.stuck) {
+      this.before = mid;
+      this.lastCut = Math.min(far ? 0.2 : 0.1, this.scale - 0.6);
       this.scale = Math.max(0.6, this.scale - (far ? 0.2 : 0.1));
       if (this.calm < 4) this.patience = Math.min(120, this.patience * 2);
       this.calm = 0;
