@@ -3,6 +3,10 @@
  * slowly, it gives up one thing at a time below what the player chose, and takes it back only after a long spell with time
  * to spare. Post.pace already trades a little sharpness frame by frame; this is the slower, bigger step behind it.
  *
+ * A step down is kept only if frames then come clearly faster (10%), alone or with the steps below it, tried one more at a time
+ * (on a machine slow in its processor, a smaller shadow map or plainer effects gain nothing, and no shadows at all do): if none
+ * helps, as at a frame cap (30 fps on battery), all of them are undone and the player keeps the quality they chose.
+ *
  * One for the page: a new land is a new Game, and the machine is the same one.
  */
 import type { Settings } from './settings';
@@ -22,6 +26,8 @@ const SLOW_RUN = 2;
 const EASY_RUN = 30;
 /** A step down this soon after a step up means the step up was wrong: no more steps up this visit. */
 const REGRET_MS = 30000;
+/** A step down counts only if the frames after it are at least this much faster: a screen capped at 30 fps looks slow at any quality. */
+const HELPED = 0.9;
 
 export class AutoQuality {
   /** How many steps below the player's choice (0: as chosen). */
@@ -30,6 +36,17 @@ export class AutoQuality {
   settled = false;
   /** What happened, for playtests: [real ms, level]. */
   readonly log: [number, number][] = [];
+  /** Set once a step down did not make frames faster (a frame cap, or the slowness is elsewhere): it was undone, and no more steps down this visit. */
+  capped = false;
+  /** Each step down's trial, for playtests: [mean ms before, mean ms after]. */
+  readonly tried: [number, number][] = [];
+  /**
+   * Steps down on trial: the mean of the window before the first of them, windows still to skip (the first one holds the change
+   * itself), and how many steps are on trial (one, and one more each time those alone did not help).
+   */
+  private trial: { before: number; wait: number; steps: number } | null = null;
+  /** A step down is on trial: what is drawn now may yet be undone. */
+  get trying(): boolean { return !!this.trial; }
   private sum = 0;
   private n = 0;
   private slow = 0;
@@ -77,11 +94,31 @@ export class AutoQuality {
     if (this.sum < WINDOW_MS) return false;
     const mean = this.sum / this.n;
     this.sum = this.n = 0;
+    if (this.trial) {
+      if (this.trial.wait-- > 0) return false;
+      const { before, steps } = this.trial;
+      this.trial = null;
+      this.tried.push([Math.round(before * 10) / 10, Math.round(mean * 10) / 10]);
+      if (mean > before * HELPED) {
+        this.slow = this.easy = 0;
+        // A step can be too small to show (a smaller shadow map on a machine slow in its processor): try the next one with it.
+        if (this.level < this.ladder(s).length) {
+          this.trial = { before, wait: 1, steps: steps + 1 };
+          return this.set(this.level + 1);
+        }
+        // The bottom and still no faster (a frame cap): undo all that was tried, and no more steps down this visit.
+        this.capped = this.settled = true;
+        return this.set(this.level - steps);
+      }
+    }
     if (mean > SLOW_MS) {
       this.easy = 0;
+      if (this.capped) return false;
       if (++this.slow < SLOW_RUN || this.level >= this.ladder(s).length) return false;
       this.slow = 0;
+      // Taking back a step up is known to help (it was slow there before); any other step down has to prove it did.
       if (this.clock - this.upAt < REGRET_MS) this.settled = true;
+      else this.trial = { before: mean, wait: 1, steps: 1 };
       return this.set(this.level + 1);
     }
     this.slow = 0;
@@ -97,7 +134,7 @@ export class AutoQuality {
 
   /** Back to the player's choice and a clean slate (they chose by hand, or turned it back on). */
   reset(): void {
-    this.level = 0; this.settled = false; this.sum = this.n = this.slow = this.easy = 0; this.upAt = -Infinity;
+    this.level = 0; this.settled = this.capped = false; this.trial = null; this.sum = this.n = this.slow = this.easy = 0; this.upAt = -Infinity;
   }
 
   private set(level: number): boolean {
