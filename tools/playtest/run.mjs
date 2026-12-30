@@ -230,7 +230,7 @@ async function runScenario(sc) {
   while (!(await evaluate('!!window.playtest', 30000).catch(() => false))) {
     if (lost) throw lost;
     if (dead) throw dead;
-    if (Date.now() - t0 > 60000) throw new Error('the game never got ready (no window.playtest after 60 s)');
+    if (Date.now() - t0 > 60000) throw new Error(`the game never got ready (no window.playtest after 60 s)${consoleLines.length ? ': ' + consoleLines.slice(0, 3).join(' | ').slice(0, 500) : ''}`);
     await new Promise((r) => setTimeout(r, 250));
   }
 

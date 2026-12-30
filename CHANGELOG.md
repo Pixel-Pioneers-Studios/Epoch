@@ -4,6 +4,9 @@ What changed in Epoch, newest first.
 
 ## 2026-12-30
 
+### Changed
+- The game's models download about a third of the size (44 MB to 14 MB; the itch build zip from 28.6 MB to 12.1 MB), so it opens sooner on a slow connection. They look the same.
+
 ### Added
 - At night, with the first fire lit, the tribe sits round it: on the ground, on their heels, or with their hands out to the flames. They look up when you walk in from the dark or a wolf howls, then turn back to the fire.
 

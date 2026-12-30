@@ -233,7 +233,8 @@ let laterLoad: Promise<void> | null = null, laterDone = false;
  */
 export async function loadCharacters(file: (name: string) => Promise<ArrayBuffer>, firstOnly = false): Promise<void> {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-  const loader: Loader = new GLTFLoader();
+  const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
+  const loader: Loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // props.glb: nature (art/build_props.py); structures.glb: buildings and the intro's machines (art/build_structures.py);
   // birds.glb: art/build_birds.py. Later: harness.glb, the yoke and the cart that moves (art/build_beasts.py);
   // epoch4.glb: the bloomery, the raiders' ships, arms and armour (art/build_epoch4.py); epoch5.glb: the White City (art/build_epoch5.py).
