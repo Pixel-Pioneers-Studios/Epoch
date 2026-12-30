@@ -2,6 +2,14 @@
 
 What changed in Epoch, newest first.
 
+## 2026-12-30
+
+### Fixed
+- After the first wolf, while the person you saved walks you home, the compass points to the tribe, not to sticks for a fire.
+- Townspeople who stop to stare at you no longer stand in among the oxen while they are yoked or loaded.
+- A dog guarding its person against wolves stops every few steps to stand and stare at them, instead of trotting along looking the other way.
+- The floor of the mountain pass is a dry stream bed of gravel, grit and scree, not one flat grey.
+
 ## 0.2.0, 2026-12-29
 
 The second build on itch.io (pushed 2026-12-29, build #2973221), from everything below since 0.1.0 (2026-12-22).
