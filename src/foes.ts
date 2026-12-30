@@ -531,6 +531,9 @@ export class Foes {
     f.shove.copy(f.pos).sub(this.g.ppos).setY(0).normalize().multiplyScalar(f.kind === 'brute' ? 3 : 6);
   }
 
+  /** The stun bolt (src/powers.ts): he drops where he stands. */
+  bolt(f: Foe): void { this.wound(f, 999, this.g.ppos, 'you', true); }
+
   private wound(f: Foe, dmg: number, from: THREE.Vector3, by: 'you' | Npc, heavy: boolean): void {
     const g = this.g, b = this.bands.find((o) => o.foes.includes(f))!;
     const caught = f.state === 'sit' || f.state === 'recover' || f.state === 'reel' || f.state === 'flee';

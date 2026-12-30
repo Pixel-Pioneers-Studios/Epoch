@@ -534,6 +534,17 @@ export class Days {
   }
   private healBy = 0;
 
+  /** A med patch on the bite (src/powers.ts): mended now, not by the fire. */
+  mend(): void {
+    const g = this.g, n = this.hurtOne;
+    if (!n) return;
+    this.healBy = 0;
+    g.bitten = -1;
+    if (n.errand) n.errand.t = 0;
+    for (let i = 0; i < 8; i++) g.spark(n.pos.clone().setY(n.pos.y + 0.6), 0x9fe8ff, 1);
+    g.ui.toast(`The patch takes the shape of the bite and goes the colour of skin. <b>${n.name}</b> stares at it, then at you, and flexes the leg as if it had never been torn.`);
+  }
+
   private updateEdge(dt: number): void {
     const g = this.g, p = this.wolf;
     if (this.edge === 'none') {

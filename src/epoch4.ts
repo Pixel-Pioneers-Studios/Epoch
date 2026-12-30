@@ -1052,6 +1052,9 @@ export class Siege {
   }
 
   /** Hurt a raider. A raised shield facing the blow takes most of it. */
+  /** The stun bolt (src/powers.ts): he drops where he stands. */
+  bolt(r: Raider): void { this.wound(r, 999, this.g.ppos, 'you', true); }
+
   private wound(r: Raider, dmg: number, from: THREE.Vector3, by: Npc | 'you', heavy = false): void {
     const g = this.g;
     const facing = Math.cos(Math.atan2(from.x - r.pos.x, from.z - r.pos.z) - r.face);

@@ -16,7 +16,7 @@ export type Route = 'none' | 'neutral' | 'god';
 export const ROUTE_NAME: Record<Route, string> = { none: 'No technology', neutral: 'Neutral', god: 'God' };
 
 /** What raises it. `selfish` is a hook for the God route's selfish acts; nothing calls it yet. */
-export type Use = 'flare' | 'lighter' | 'link' | 'linkAgain' | 'selfish';
+export type Use = 'flare' | 'lighter' | 'link' | 'linkAgain' | 'patch' | 'bolt' | 'cutter' | 'powerAgain' | 'powerUsual' | 'selfish';
 
 /* ---------------------------------------------------------------- tuning: every number lives here */
 export const DIV = {
@@ -37,10 +37,11 @@ export const DIV = {
   /**
    * Added by each seen use. Tuned so that a player who takes every offer reaches 100 during Epoch III, not before:
    * per epoch about one flare at the first meeting, three or four skills put in through the link (full gain once per
-   * skill per epoch, `linkAgain` for the same skill to someone else) and one or two lights of the lighter (five ever).
-   * See scenario 114-divergence-route.
+   * skill per epoch, `linkAgain` for the same skill to someone else), one or two lights of the lighter (five ever), and
+   * each of the three powers of the kit (src/powers.ts: full gain for the first seen use of each in an epoch,
+   * `powerAgain` for the next two, `powerUsual`, nothing, after that). See scenario 114-divergence-route.
    */
-  GAIN: { flare: 10, lighter: 5, link: 6, linkAgain: 1, selfish: 5 } as Record<Use, number>,
+  GAIN: { flare: 8, lighter: 5, link: 5, linkAgain: 1, patch: 2, bolt: 2, cutter: 2, powerAgain: 0.5, powerUsual: 0, selfish: 5 } as Record<Use, number>,
 };
 
 export interface DivState {

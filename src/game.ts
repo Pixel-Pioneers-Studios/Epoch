@@ -54,6 +54,7 @@ import { Spots, hearthRing, type Spot } from './spots';
 import { quality } from './quality';
 import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
+import { Powers } from './powers';
 import { DIV, ROUTE_NAME, divFromSave, newDiv, raise, lower, route as routeOf, setDiv, tick as tickDiv, type DivState, type Route as DivRoute, type Use } from './divergence';
 /** Old saves only: the two paths the route replaced (see src/divergence.ts). */
 export type Path = 'wanderer' | 'ascendant';
@@ -206,6 +207,8 @@ export interface SaveData {
   dressed?: 'coat' | 'hide';
   /** Lights left in the 2879 lighter you carry into this epoch (0: spent, or left behind in the pack). */
   lighter?: number;
+  /** The 2879 kit (med patches, stun bolt, cutter, src/powers.ts) is on you. Missing in saves from before it: on, past Epoch I. */
+  kit?: boolean;
   divergence: number;
   dependence: number;
   progress: number[];
@@ -280,7 +283,7 @@ export interface Snapshot {
 const SNAP_STATS = ['trust', 'awe', 'envy', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge', 'ironheads', 'lootLost',
   'might', 'edge', 'house', 'well', 'refugees', 'letters', 'command'] as const;
 const SNAP_FLAGS = ['met', 'seen', 'contacted', 'meatDelivered', 'cooked', 'feasted', 'hunted', 'fireBuilt', 'fireLit', 'everLit',
-  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost', 'litNight', 'fireSat'] as const;
+  'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'kitOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost', 'litNight', 'fireSat'] as const;
 
 interface CoachStep { cue: string; hint: string; ok: string; miss: string }
 interface SkillDef {
@@ -788,6 +791,8 @@ export class Game {
   sovereign = new Sovereign(undefined, () => this.keepRecord());
   /** Carried (true) or left in the pack (false). The pack stays in Epoch I's valley, and the lighter with it. */
   lighterOn = true;
+  /** The 2879 kit is on you (src/powers.ts): taken from the pack in Epoch I, or left there for good. */
+  kitOn = false;
   rival: Rival | null = null;
   private rivalCd = 90;
   /** First contact in this epoch: a choice about how you present yourself. */
@@ -807,7 +812,7 @@ export class Game {
   private wasFight = false;
   /** Your body turning a little further than your eyes, onto whoever the blow is for. */
   private assist = 0;
-  private pack: { obj: THREE.Group; pos: THREE.Vector3 } | null = null;
+  pack: { obj: THREE.Group; pos: THREE.Vector3 } | null = null;
   /** The opening: `onBack` while the pack is still on your back (it comes off in the cutscene). */
   arrival: { t: number; portal: M.PortalRig; onBack: boolean } | null = null;
   private hunted = false;
@@ -911,6 +916,8 @@ export class Game {
   /** Better edges you have found: each makes your blows bite deeper. */
   edge = 0;
   readonly foes = new Foes(this);
+  /** The 2879 kit: Med patch, Stun bolt, Cutter, offered on F (src/powers.ts). */
+  readonly powers = new Powers(this);
   readonly finds = new Finds(this);
   /** Sovereign's signs in Epoch I: the gate's flicker, his traces, the figure on the ridge (sovereign1.ts). */
   readonly signs1 = new Signs1(this);
@@ -2490,7 +2497,8 @@ export class Game {
     });
     // Nobody stops to chat with raiders this close.
     if (!this.foes.near(this.ppos, 20)) this.npcs.forEach((n, i) => {
-      if (!n.inside && n.rig.root.visible && n.task !== 'startle' && n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee' && n.task !== 'battle' && n.task !== 'down' && n.task !== 'recover' && !(n.task === 'prey' && (n.phase !== 2 || n.lie > 0))) cand(n.pos.distanceTo(this.ppos) - 0.2 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))), 2.4 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))), () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n) }), 'n' + i, n.pos.distanceTo(this.ppos) - 0.2 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))) + 5 * Math.min(this.offFacing(n.pos), 0.5)); // who you look at beats a neighbour a step nearer
+      if (!n.inside && n.rig.root.visible && n.task !== 'startle' && n.task !== 'hunt' && n.task !== 'practice' && n.task !== 'assail' && n.task !== 'flee' && n.task !== 'battle' && n.task !== 'down' && n.task !== 'recover' && !(n.task === 'prey' && (n.phase !== 2 || n.lie > 0))) cand(n.pos.distanceTo(this.ppos) - 0.2 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))), 2.4 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))), () => ({ id: 'n' + i, label: `Talk to ${n.name}`, action: () => this.openNpc(n),
+        alt: i === this.bitten ? this.powers.alt('patch', 'Press a med patch on the bite', () => this.days.mend(), n.pos, [n]) : undefined }), 'n' + i, n.pos.distanceTo(this.ppos) - 0.2 + 3.5 * (1 - Math.cos(this.offFacing(n.pos))) + 5 * Math.min(this.offFacing(n.pos), 0.5)); // who you look at beats a neighbour a step nearer
     });
     const L = this.lesson;
     if (L && L.stage === 'demo' && L.skill !== 'spear' && this.hasItems(SKILLS[L.skill].needs)) {
@@ -2513,6 +2521,7 @@ export class Game {
       }), 'demo');
       }
     }
+    this.powers.interactions(cand);
     this.finds.interactions(cand);
     this.favors.interactions(cand);
     this.doctor.interactions(cand);
@@ -2698,6 +2707,10 @@ export class Game {
         this.inv[p.kind]++;
         this.refreshHeld();
       },
+      // The cutter: a tree's worth of sticks, or the stone split, in a breath.
+      alt: p.kind === 'stick' || p.kind === 'flint' || p.kind === 'ore' ? this.powers.alt('cutter',
+        p.kind === 'stick' ? 'Cut a whole bundle of sticks with the cutter' : p.kind === 'flint' ? 'Split the flint with the cutter' : 'Cut the ore out with the cutter',
+        () => { this.world.take(p); this.inv[p.kind] += p.kind === 'stick' ? 3 : 2; for (let k = 0; k < 8; k++) this.spark(p.pos, 0xffb070, 1); this.refreshHeld(); }, p.pos) : undefined,
     };
   }
 
@@ -4083,7 +4096,7 @@ export class Game {
         if (!ok) return;
         const def = SKILLS[skill];
         const why = swap(skill);
-        const busy = L ? `already teaching ${L.student.name}` : why;
+        const busy = L ? `already teaching ${L.student.name}` : why ?? this.powers.blocks(n, skill);
         const to = SKILL_ROLE[skill];
         const leaves = to && n.role !== 'none' && n.role !== to && !why ? ` · stops being a ${ROLE_NAME[n.role]}` : '';
         opts.push({
@@ -6499,7 +6512,7 @@ export class Game {
     const data: SaveData = {
       epoch: to, div: { ...this.div }, divergence: this.divergence, dependence: this.dependence + (this.god ? 5 : 0),
       progress: [...this.progressHist], roles: this.npcs.map((n) => n.role), awe: this.awe * 0.85, dressed: this.dressed,
-      lighter: this.lighterOn ? this.lighterCharge : 0, place: LAND_OF[to], might: this.might * 0.85, edge: this.edge, playTime: this.playTime,
+      lighter: this.lighterOn ? this.lighterCharge : 0, kit: this.kitOn, place: LAND_OF[to], might: this.might * 0.85, edge: this.edge, playTime: this.playTime,
       past4: to === 5 ? { letters: this.letters, well: this.well, refugees: this.refugees, fired: this.fired, lineLost: this.lineLost, might: this.might } : undefined,
       sovereign: this.sovereign.save(),
     };
@@ -6706,7 +6719,7 @@ export class Game {
     const data: SaveData = {
       epoch: this.epoch, div: { ...this.div }, divergence: this.divergence, dependence: this.dependence,
       progress: this.progressHist, roles: this.inherited, awe: this.awe, dressed: this.dressed, place: here.id, might: this.might, edge: this.edge, playTime: this.playTime,
-      lighter: this.lighterOn ? this.lighterCharge : 0, layout: this.layout.slice(0, this.layoutStart), past4: this.past4,
+      lighter: this.lighterOn ? this.lighterCharge : 0, kit: this.kitOn, layout: this.layout.slice(0, this.layoutStart), past4: this.past4,
       sovereign: this.sovereign.save(),
     };
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch { /* private mode: no saves */ }
@@ -6806,7 +6819,7 @@ export class Game {
       base: {
         epoch: this.epoch, div: { ...this.div }, divergence: this.divergence, dependence: this.dependence,
         progress: [...this.progressHist], roles: [...this.inherited], awe: this.awe, dressed: this.dressed, place: here.id,
-        lighter: this.lighterOn ? this.lighterCharge : 0, layout: [...this.layout], past4: this.past4,
+        lighter: this.lighterOn ? this.lighterCharge : 0, kit: this.kitOn, layout: [...this.layout], past4: this.past4,
         sovereign: this.sovereign.save(),
       },
       player: { x: pos.x, z: pos.z, face: this.interior ? this.returnFace : this.pface, pitch: this.pitch, hp: this.hp, dressed: this.dressed },
@@ -7060,6 +7073,8 @@ export class Game {
       this.awe = save.awe ?? (this.div.god ? 65 : 10);
       this.lighterCharge = save.lighter ?? LIGHTER_MAX;
       this.lighterOn = this.lighterCharge > 0;
+      // Saves from before the kit: past Epoch I nobody had the chance to leave it, so it is on you.
+      this.kitOn = save.kit ?? save.epoch > 1;
       this.dependence = save.dependence;
       this.progressHist = [...save.progress];
       this.might = save.might ?? this.might;
@@ -8418,6 +8433,9 @@ export class Game {
   }
 
   /** Your blow or spear lands. Wolves yelp and back off (a hurt one runs); the cat gives way when it is badly hurt. */
+  /** The stun bolt (src/powers.ts): it drops whatever it hits. */
+  boltPred(p: Predator): void { this.damagePred(p, 999, true); }
+
   private damagePred(p: Predator, dmg: number, heavy = false): void {
     if (p.state === 'dead' || p.state === 'off') return;
     p.hp -= dmg;
@@ -8964,6 +8982,7 @@ export class Game {
     const charge = n > 0 ? `${n} of ${LIGHTER_MAX} lights left, and it never recharges` : 'spent';
     const text = 'Inside: a hide wrap the 2879 team stitched to blend in, rations you will never need, and '
       + (this.lighterOn ? `room where the plasma lighter goes (it is on you: ${charge}). ` : `the plasma lighter (${charge}). `)
+      + (this.kitOn ? 'There is a gap on the belt where the kit sat (it is on you). ' : 'There is also a palm-sized kit: a strip of med patches, a stun bolt and a cutter. ')
       + (coat ? 'Your coat shimmers faintly. Nothing in this valley looks like it.' : 'Your coat lies folded at the bottom, still faintly shimmering.')
       + '<br><br>The wrist link is not in here. It is grafted into your forearm, and it is the reason you will not age. It does not come off.'
       + '<br><br><i>Whatever you leave in the pack stays in this land when the years move on.</i>'
@@ -8988,6 +9007,11 @@ export class Game {
       opts.push({ label: 'Leave the lighter in the pack <small>(it stays here when you move on)</small>', fn: () => { this.lighterOn = false; this.closeDialogue(); this.ui.toast('You bury the lighter under the rations. Fire, from now on, comes from stones.'); } });
     } else if (!this.lighterOn) {
       opts.push({ label: `Take the lighter <small>(${n > 0 ? `${n} light${n === 1 ? '' : 's'} left` : 'spent'})</small>`, fn: () => { this.lighterOn = true; this.closeDialogue(); this.ui.toast('The lighter is cold and heavy in your hand.'); } });
+    }
+    if (this.kitOn) {
+      opts.push({ label: 'Leave the kit in the pack <small>(med patches, stun bolt, cutter: they stay here when you move on)</small>', fn: () => { this.kitOn = false; this.closeDialogue(); this.ui.toast('You push the kit down under the rations. Wounds will be dressed, wolves fought and wood cut the way they are here.'); } });
+    } else {
+      opts.push({ label: 'Take the 2879 kit <small>(med patches, stun bolt, cutter: each quicker than the hand way, and they will see it)</small>', fn: () => { this.kitOn = true; this.closeDialogue(); this.ui.toast('The kit is the size of your palm: a strip of patches that close a wound at once, a bolt that drops whatever it is pointed at, and a cutter that goes through wood and stone like water. <b>It sits on your belt, under the wrap.</b>'); } });
     }
     opts.push({ label: 'Close the pack', fn: () => this.closeDialogue() });
     this.ui.openDialogue('Your pack from 2879', text, opts);

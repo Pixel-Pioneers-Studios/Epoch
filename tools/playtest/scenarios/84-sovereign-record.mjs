@@ -20,7 +20,7 @@ const routeOf = (s) => { const d = s.base?.div; if (d) return d.god ? 'god' : d.
 /** What a save says, as in 62-old-saves: the same summary for the file and for the game that loaded it. */
 const count = (l) => l.reduce((m, b) => ({ ...m, [b.k]: (m[b.k] ?? 0) + 1 }), {});
 const told = (s) => ({
-  epoch: s.epoch, land: s.base.place, route: routeOf(s), day: s.day, roles: s.npcs.map((n) => n.role ?? n), stats: { ...s.stats, divergence: undefined }, flags: s.flags, // divergence now lives in base.div (route compared above)
+  epoch: s.epoch, land: s.base.place, route: routeOf(s), day: s.day, roles: s.npcs.map((n) => n.role ?? n), stats: { ...s.stats, divergence: undefined }, flags: { ...s.flags, kitOn: undefined }, // the kit is on in any save past Epoch I (save.kit missing); divergence now lives in base.div (route compared above)
   huts: s.huts.length, fields: s.fields.length, pots: s.pots, carts: s.carts, inv: s.inv, done: s.done, inherited: s.base.roles,
   progress: s.base.progress, town: count(s.base.layout ?? []),
 });

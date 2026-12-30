@@ -63,7 +63,7 @@ target: taking every offer through Epochs I to III reaches 100 in Epoch III and 
       const fell = { v: +G.divergence.toFixed(2), route: G.route };
       G.diverge('link'); G.diverge('link');
       const climbing = { v: +G.divergence.toFixed(2), route: G.route };
-      G.diverge('link');
+      G.diverge('link'); G.diverge('link'); // past 85 (DIV.GAIN.link 5)
       const snapped = { v: G.divergence, route: G.route, reached: D.reached };
       G.teachByHand();
       const again = +(100 - G.divergence).toFixed(3);
@@ -92,8 +92,16 @@ target: taking every offer through Epochs I to III reaches 100 in Epoch III and 
       const [a, b, c, d, e] = G.npcs;
       G.bestow(a, 'fire'); G.bestow(b, 'spear'); G.bestow(c, 'hide'); G.bestow(d, 'shelter');
       for (const n of [b, c, d, e]) if (n) G.bestow(n, 'fire');
+      // The kit (src/powers.ts): each power used four times where they see it (full, again, again, then nothing more).
+      G.kitOn = true;
+      const kit = () => { for (const p of ['patch', 'bolt', 'cutter']) for (let i = 0; i < 4; i++) G.powers.use(p, f); };
+      kit();
       const e1 = { v: G.divergence, route: G.route, charge: G.lighterCharge };
-      const offers = (link, again, lights) => { G.diverge('flare'); for (let i = 0; i < link; i++) G.diverge('link'); for (let i = 0; i < again; i++) G.diverge('linkAgain'); for (let i = 0; i < lights; i++) G.diverge('lighter'); };
+      const offers = (link, again, lights) => {
+        G.diverge('flare'); for (let i = 0; i < link; i++) G.diverge('link'); for (let i = 0; i < again; i++) G.diverge('linkAgain'); for (let i = 0; i < lights; i++) G.diverge('lighter');
+        for (const k of [...G.done]) if (k.startsWith('pwu:')) G.done.delete(k); // the kit's counts start again each epoch
+        kit();
+      };
       offers(3, 2, 2); // II: sow, grind, pottery; sow twice more
       const e2 = { v: G.divergence, route: G.route };
       offers(3, 1, 1); // III: write, smelt, wheel; write once more; the last light

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import * as M from './models';
-import type { Cand, Game, Npc, Villager } from './game';
+import type { Cand, Game, Interaction, Npc, Villager } from './game';
 import type { City5 } from './epoch5';
 
 export const ILL = { well: 0, coming: 1, sick: 2, mending: 3, had: 4 } as const;
@@ -277,7 +277,10 @@ export class Plague {
     this.sick().forEach((p) => {
       const d = p.pos.distanceTo(g.ppos), h = this.of(p), who = named(p) ? p.name : 'them';
       if (d > 2.6) return;
-      const ask = { label: `Ask where ${named(p) ? who : 'they'} drink`, action: () => this.ask(p) };
+      const asked: Interaction['alt'] = { label: `Ask where ${named(p) ? who : 'they'} drink`, action: () => this.ask(p) };
+      // Once you know where they drink, F is the med patch (src/powers.ts), if you carry the kit.
+      const ask = g.done.has(`plague:asked:${this.place(p)}`)
+        ? g.powers.alt('patch', `Press a med patch on ${who}`, () => this.patch(p), p.pos, named(p) ? [p] : []) ?? asked : asked;
       const bed = c.ward ? c.freeBed() : -1;
       if (h.bed < 0 && bed >= 0) {
         cand(d - 1.4, 1.2, () => ({ id: 'ill', label: `Help ${who} up, and to the fever ward`, hold: 1.4, act: 'gather', action: () => this.lead(p), alt: ask }), 'ill' + this.place(p));
@@ -320,9 +323,22 @@ export class Plague {
     }
   }
 
+  /** The med patch: the fever breaks at once, and they mend. */
+  private patch(p: Person): void {
+    const h = this.of(p);
+    if (h.s !== ILL.sick) return;
+    h.s = ILL.mending; h.t = 0;
+    for (let i = 0; i < 8; i++) this.g.spark(p.pos.clone().setY(p.pos.y + 0.5), 0x9fe8ff, 1);
+    if (!this.g.done.has('plague:patched')) {
+      this.g.done.add('plague:patched');
+      this.g.ui.toast(`You press the patch to ${named(p) ? `${p.name}'s` : 'the'} neck. Inside a minute the sweat stops and the eyes clear. <b>Everyone in the room saw it.</b>`);
+    }
+  }
+
   private ask(p: Person): void {
     const c = this.c, w = this.wellOf(p);
     c.asked++;
+    this.g.done.add(`plague:asked:${this.place(p)}`);
     this.g.ui.toast(`${named(p) ? p.name : 'They'} have to think about it. "${['The old well. We always have.', 'The fountain house, in the queue.', 'The one by the harbour gate. It is nearest.'][w]}"`);
   }
 

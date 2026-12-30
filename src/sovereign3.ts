@@ -84,16 +84,20 @@ export const LURE_R = 46, LURE_NEAR = 40, LURE_MAX = 8, LURE_SIGN = 2;
  * The bar: you got out of the house he is searching (`shut`), and stand within BAR_AT of its door, within BAR_FOR seconds.
  * Driven off, his form breaks (BREAK_FOR); MECH_AT into it the mech shows where he stood, for MECH_FOR, and he is gone.
  */
-export const KILN_AT = 2.8, KILN_R = 7, BAR_AT = 2.6, BAR_FOR = 7, BREAK_FOR = 2.2, MECH_AT = 0.45, MECH_FOR = 0.9;
+export const POWER_R = 12, KILN_AT = 2.8, KILN_R = 7, BAR_AT = 2.6, BAR_FOR = 7, BREAK_FOR = 2.2, MECH_AT = 0.45, MECH_FOR = 0.9;
 /** The two ways of driving him off in this town, as his record names them. */
 export const DRIVE3: readonly DriveOff[] = ['kiln', 'bar'];
 const DRIVEN: Record<string, string> = {
   kiln: 'The coals burst over him in a spray of sparks. <b>For a moment he is not a man at all</b>: something tall and grey-plated staggers in the glare. Then the dark has him, and he is gone.',
   bar: 'The bar drops into its pegs. The door jumps once against it, hard enough to split the boards, <b>and in the doorway, for a moment, there is something that is not a man</b>: tall, plated, reeling back. Then nothing. The house is quiet.',
+  bolt: 'The bolt takes him in the chest. He folds, <b>and for a moment what folds is not a man</b>: grey plates under the skin, locked rigid, light running in the seams. Then the dark has him, and he is gone.',
+  cutter: 'The cutter\'s line goes across him at the shoulder, and the skin there parts on grey plate. <b>For a moment he is not a man at all</b>, and he staggers back from the light of it. Then he is gone.',
 };
 const REFUSED: Record<string, string> = {
   kiln: 'The coals burst over him, and he walks on through the sparks, brushing them off his sleeve. <b>"Fire from the oven. You did that once."</b>',
   bar: 'The bar has hardly dropped into its pegs when the door bursts out off it. He steps out over the pieces. <b>"A barred door. You did that once."</b>',
+  bolt: 'The bolt hits him and spreads across his chest like water, and is gone. He does not even break stride. <b>"Our own bolt. You did that once."</b>',
+  cutter: 'The cutter\'s line skates off him in a shower of sparks. <b>"A cutter, on what made it. You did that once."</b>',
 };
 
 const LINES: Record<LostBy, string> = {
@@ -900,6 +904,21 @@ export class Chase3 {
     if (this.stage === 'shut' && Math.hypot(this.doorAt.x - g.ppos.x, this.doorAt.z - g.ppos.z) < BAR_AT) {
       cand(0, 1, () => ({ id: 'sov-bar', label: 'Bar the door on him', act: 'pull', action: () => this.barDoor() }), 'sov-bar', -50);
     }
+    // The kit (src/powers.ts): each of its powers drives him off once ever, then fails. Behind anything nearer to hand
+    // (a door to hide behind comes first), like the bolt on a wolf.
+    if ((this.stage === 'hunt' || this.stage === 'stalk') && this.climb === 0 && Math.hypot(this.pos.x - g.ppos.x, this.pos.z - g.ppos.z) < POWER_R) {
+      const m: 'bolt' | 'cutter' = !g.sovereign.usedOn('bolt') ? 'bolt' : !g.sovereign.usedOn('cutter') ? 'cutter' : 'bolt';
+      const alt = g.powers.alt(m, m === 'bolt' ? 'Stun bolt him' : 'Turn the cutter on him', () => this.power(m), this.pos);
+      if (alt) cand(1.98, 2, () => ({ id: 'sov-power', label: 'He is coming for you', disabled: 'run: hide, break his sight, or reach the people', action: () => {}, alt }), 'sov-power', 1.98);
+    }
+  }
+
+  /** A power of the kit, on him: the streak or the line of light, then his drive-off rule. */
+  power(m: 'bolt' | 'cutter'): boolean {
+    const g = this.g, to = this.pos.clone();
+    if (m === 'bolt') g.powers.boltAt(to);
+    else for (let i = 0; i < 24; i++) g.spark(to.clone().setY(to.y + 0.6 + Math.random() * 1.2), i % 2 ? 0xffb070 : 0xffffff, 1);
+    return this.drive(m);
   }
 
   /** A shovel of live coals out of the kiln's mouth, into him. */
