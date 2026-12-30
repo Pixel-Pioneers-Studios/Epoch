@@ -52,6 +52,8 @@ export class SovereignTalk {
   private darkT = 0;
   /** He is here and the scene is open. */
   on: 'talk' | 'mark' | null = null;
+  /** The test whose line he said in this talk, if any. */
+  owe: string | null = null;
   private readonly at = new THREE.Vector3();
 
   constructor(private g: Game) {}
@@ -59,8 +61,10 @@ export class SovereignTalk {
   /** Which scene is owed now, if any (ignores the time of night and who is near). */
   owed(): 'talk' | 'mark' | null {
     const g = this.g, r = g.sovereign.rec;
-    if (g.epoch < 1 || g.epoch > 3) return null;
+    if (g.epoch < 1 || g.epoch > 5) return null;
     if (g.route !== 'none' && r.firstUse && !r.marked && (g.epoch > r.firstUse.epoch || g.day > r.firstUse.day)) return 'mark';
+    // From Epoch IV the talks are not written yet: he comes only to say what he saw at a test you held (sovereigntest.ts).
+    if (g.epoch > 3 && !g.sovTest.owed()) return null;
     if (g.route === 'none' && !r.talked.includes(g.epoch) && (g.epoch !== 1 || g.signs1.plan().lastSight >= 0)) return 'talk';
     return null;
   }
@@ -72,7 +76,7 @@ export class SovereignTalk {
     if (!g.isNight() || this.darkT < TALK_AFTER) return 'light';
     if (g.interior) return 'inside';
     if (g.lesson || g.coaching() || g.busy || g.talking() || g.crossing?.holds) return 'busy';
-    if (g.foes.raid || g.siege?.alarm || g.rival || g.chase3.on || g.signs1.standing || g.signs1.flickering) return 'raid';
+    if (g.foes.raid || g.siege?.alarm || g.rival || g.chase3.on || g.signs1.standing || g.signs1.flickering || g.sovTest.on) return 'raid';
     const near = (p: THREE.Vector3) => Math.hypot(p.x - g.ppos.x, p.z - g.ppos.z) < TALK_ALONE;
     if (g.npcs.some((n) => !n.inside && n.rig.root.visible && near(n.pos)) || g.villagers.some((v) => v.rig.root.visible && !!v.rig.root.parent && near(v.pos))) return 'seen';
     return null;
@@ -104,7 +108,15 @@ export class SovereignTalk {
     const t = kind === 'mark' ? MARK : TALKS[g.epoch];
     const intro = kind === 'mark' ? '' : g.epoch === 1 ? 'The still man from the ridge. Up close he is clean, too clean, and his breath makes no fog.<br><br>'
       : 'The still man again. The years have not touched him, and his clothes are this land\'s, and too clean.<br><br>';
-    g.ui.openDialogue('The still man', `${intro}<i>"${t.ask}"</i>`, t.replies.map(([say, back]) => ({
+    // A test you held (sovereigntest.ts): he says one line about it first.
+    const owe = kind === 'talk' ? g.sovTest.owed() : null;
+    if (owe) { this.owe = owe.key; g.sovTest.said(owe.key); }
+    const saw = owe ? `<i>"${owe.line}"</i><br><br>` : '';
+    if (!t) {
+      g.ui.openDialogue('The still man', `${intro}${saw}`, [{ label: 'Say nothing', fn: () => this.end() }]);
+      return true;
+    }
+    g.ui.openDialogue('The still man', `${intro}${saw}<i>"${t.ask}"</i>`, t.replies.map(([say, back]) => ({
       label: say,
       fn: () => g.ui.openDialogue('The still man', `<i>"${back}"</i>`, [{ label: 'Leave', fn: () => this.end() }]),
     })));

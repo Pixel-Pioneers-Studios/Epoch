@@ -11,6 +11,8 @@ import { Finds } from './finds';
 import { Favors } from './favors';
 import { Doctor } from './doctor';
 import { SovereignTalk } from './sovereigntalk';
+import { SovereignTest } from './sovereigntest';
+import { Selfish, cold } from './selfish';
 import { Beasts, type Work } from './beasts';
 import { stageFinale, type Cue, type Finale } from './finale';
 import { BAY, heightAt, smoothstep, mulberry32, inLake, WATER_Y, FLINT_AREA, compass, compassWords, ARRIVAL as ARRIVAL_XZ, PASS, passAt, passPoint, type PassSpot } from './noise';
@@ -927,6 +929,8 @@ export class Game {
   readonly chase3 = new Chase3(this);
   /** Sovereign comes to talk: on No technology once an epoch, and the night after your first seen use (sovereigntalk.ts). */
   readonly sovTalk = new SovereignTalk(this);
+  readonly sovTest = new SovereignTest(this);
+  readonly selfish = new Selfish(this);
   readonly favors = new Favors(this);
   readonly doctor = new Doctor(this);
   readonly beasts = new Beasts(this);
@@ -1723,7 +1727,18 @@ export class Game {
       this.player.root.visible = true;
       this.handleKeys();
       this.crossing?.update(dt);
-      if (!this.talking() && !this.coaching() && !this.busy) this.updatePlayer(dt);
+      if (this.selfish.walk && !this.talking()) {
+        // The God route's selfish steps (selfish.ts): he walks himself to the elder's place, and you cannot steer.
+        const walked = this.selfish.drive(dt);
+        if (walked > 0) this.pwalk += walked * 1.6;
+        this.crouchAmt += ((this.crouching ? 1 : 0) - this.crouchAmt) * Math.min(1, dt * 4);
+        this.yaw = lerpAngle(this.yaw, this.pface, 3 * dt);
+        this.ppos.y = heightAt(this.ppos.x, this.ppos.z);
+        this.player.root.rotation.y = this.pface;
+        this.player.root.position.copy(this.ppos);
+        this.player.root.position.y -= this.crouchAmt * M.CROUCH_DROP;
+        M.animateHuman(this.player, this.pwalk, walked > 0 ? 1 : 0, dt, 0, { crouch: this.crouchAmt, lookAt: this.yourEyes() });
+      } else if (!this.talking() && !this.coaching() && !this.busy) this.updatePlayer(dt);
       else {
         this.dodge = null;
         this.dropAim();
@@ -1756,6 +1771,8 @@ export class Game {
     this.signs2.update(dt);
     this.chase3.update(dt);
     this.sovTalk.update(dt);
+    this.sovTest.update(dt);
+    this.selfish.update(dt);
     this.sovereignForm.update(dt);
     this.sovereignMech.update(dt);
     this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
@@ -2285,7 +2302,7 @@ export class Game {
   }
 
   /** Play a short action on the player: `act` for `dur` seconds. */
-  private oneShot(act: M.Act, dur: number): void {
+  oneShot(act: M.Act, dur: number): void {
     this.pshot = { act, t: 0, dur };
   }
 
@@ -4191,6 +4208,8 @@ export class Game {
 
     this.favors.options(n, opts, (t) => this.renderDialogue(n, t));
     opts.push({ label: 'Leave', fn: () => this.closeDialogue() });
+    // He has sat in the elder's place (selfish.ts): the kind lines read colder.
+    if (this.done.has('self:2')) for (const o of opts) o.label = cold(o.label);
     const roleName = ROLE_NAME[n.role] ? ` — ${ROLE_NAME[n.role]}` : '';
     this.stage(text);
     this.ui.openDialogue(`${n.name}${roleName}`, text, opts);

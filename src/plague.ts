@@ -279,7 +279,8 @@ export class Plague {
       if (d > 2.6) return;
       const asked: Interaction['alt'] = { label: `Ask where ${named(p) ? who : 'they'} drink`, action: () => this.ask(p) };
       // Once you know where they drink, F is the med patch (src/powers.ts), if you carry the kit.
-      const ask = g.done.has(`plague:asked:${this.place(p)}`)
+      // On the God route he may have kept the patches for himself (selfish.ts, step 4).
+      const ask = g.done.has(`plague:asked:${this.place(p)}`) && !g.done.has('self:4')
         ? g.powers.alt('patch', `Press a med patch on ${who}`, () => this.patch(p), p.pos, named(p) ? [p] : []) ?? asked : asked;
       const bed = c.ward ? c.freeBed() : -1;
       if (h.bed < 0 && bed >= 0) {
