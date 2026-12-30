@@ -442,6 +442,20 @@ export const RECIPES = {
   },
   drum: { takes: 3, peak: 0.9, make: (r) => mix(mix(buf(1.1), thump(r, 1.1, 54 + r() * 3, 0.2, 0.25)), ring(0.5, [[131, 0.3, 0.09], [187, 0.16, 0.05]]), 0.7) },
   tap: { takes: 3, peak: 0.6, make: (r) => mix(ring(0.3, [[240 + r() * 20, 0.7, 0.04], [415, 0.4, 0.025], [660, 0.2, 0.015]]), shape(filter(noise(r, 0.1), 'bp', 1900, 0.8), (t) => hitEnv(t, 0.001, 0.009)), 0.7) },
+  /** Two hardwood sticks knocked together. */
+  sticks: { takes: 3, peak: 0.42, make: (r) => mix(ring(0.25, [[1550 + r() * 250, 0.6, 0.018], [3700 + r() * 300, 0.25, 0.007], [820 + r() * 60, 0.3, 0.028]]), shape(filter(noise(r, 0.05), 'bp', 3200, 1), (t) => hitEnv(t, 0.0005, 0.004)), 0.6) },
+  /** A stone struck on a stone: duller and grittier than the sticks. */
+  stone: { takes: 3, peak: 0.45, make: (r) => mix(mix(thump(r, 0.3, 170 + r() * 30, 0.025, 0.5), ring(0.2, [[1150 + r() * 350, 0.35, 0.01], [2500, 0.2, 0.005]]), 0.8), shape(filter(noise(r, 0.12), 'bp', 2400, 0.9), (t) => hitEnv(t, 0.001, 0.012)), 0.7) },
+  /** A breath pushed out in time, as hunters do when they run together. */
+  huff: { takes: 3, peak: 0.38, make: (r) => shape(mix(filter(noise(r, 0.4, 0.2), 'bp', 850 + r() * 150, 3), filter(noise(r, 0.4, 0.2), 'bp', 1500 + r() * 200, 4), 0.7), (t) => ease(0, 0.025, t) * Math.exp(-Math.max(0, t - 0.03) / 0.07)) },
+  /** A voice humming with its mouth closed, low (A2): the tribe at the fire. */
+  hum: {
+    takes: 3, peak: 0.42, make: (r, take) => {
+      const n = 3, vib = r() * TAU, k = 1 + (take - 1) * 0.004;
+      return shape(throat(r, n, (t) => 110 * k * (1 - 0.02 * Math.exp(-t / 0.08) + 0.006 * ease(0.4, 1.2, t) * Math.sin(TAU * 5 * t + vib)),
+        [[280 + take * 25, 5, 1], [650, 6, 0.22], [2300, 8, 0.04]], (t) => ease(0, 0.3, t) * (1 - 0.2 * ease(0.4, 1.5, t)) * (1 - ease(1.7, n, t)), { soft: 0.6, breath: 0.03 }), () => 1);
+    },
+  },
   drone: {
     takes: 1, loop: true, peak: 0.5, make: (r) => {
       // Every partial fits the loop a whole number of times, so it has no seam at all.

@@ -64,6 +64,8 @@ export class Playtest {
   toasts: { t: number; text: string }[] = [];
   /** Every sound the game would have made (nothing is audible here). */
   heard: { t: number; name: string; vol: number }[] = [];
+  /** Epoch I's score note by note: theme, player, when it sounds (sound.clock), rate and volume. */
+  notes: { theme: string; name: string; at: number; rate: number; vol: number }[] = [];
   /** What the bot did, for the report. */
   log: string[] = [];
   /** Real milliseconds per simulated frame (no drawing). */
@@ -105,6 +107,9 @@ export class Playtest {
     w.clearTimeout = (id?: number) => { this.timers = this.timers.filter((x) => x.id !== id); };
     this.adopt(game);
     game.sound.onPlay = (name, vol) => { this.heard.push({ t: +this.t.toFixed(2), name, vol }); };
+    // A theme change goes in the sound log as `theme:camp`, `theme:none` and so on.
+    game.sound.onTheme = (th) => { this.heard.push({ t: +this.t.toFixed(2), name: `theme:${th ?? 'none'}`, vol: 0 }); };
+    game.sound.onNote = (theme, name, at, rate, vol) => { this.notes.push({ theme, name, at: +at.toFixed(3), rate: +rate.toFixed(4), vol: +vol.toFixed(3) }); };
     addEventListener('error', (e) => this.issue('error', 'page', String(e.message)));
     addEventListener('unhandledrejection', (e) => this.issue('error', 'page', String(e.reason?.stack ?? e.reason)));
     const ce = console.error.bind(console);

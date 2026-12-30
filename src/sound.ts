@@ -15,6 +15,7 @@ import type { Act } from './models';
 import { LAKE, smoothstep } from './noise';
 import { RATE, SOUND_NAMES, SoundName, caveEcho, isLoop, render } from './synth';
 import { settings, onSettings } from './settings';
+import { form, barSec, type Theme, type Form } from './score';
 
 export type Surface = 'grass' | 'dirt' | 'stone' | 'snow' | 'water';
 
@@ -22,6 +23,10 @@ export type Surface = 'grass' | 'dirt' | 'stone' | 'snow' | 'water';
 interface Walker { pos: THREE.Vector3; walkT: number; run: boolean; moving: boolean }
 export interface SoundCtx {
   mode: 'title' | 'play' | 'skip' | 'end';
+  /** Which land: Epoch I has its own score (score.ts); the others still play the old wandering flute. */
+  epoch: number;
+  /** 0..1 through the time skip. */
+  skip: number;
   paused: boolean;
   /** The intro is on screen: it has its own sound. */
   intro: boolean;
@@ -412,6 +417,8 @@ export class Sound {
     let want = 0;
     if (x.mode === 'play' && !x.you.dead && !x.inside) {
       for (const b of x.beasts) if (b.afterYou && (b.state === 'stalk' || b.state === 'charge' || b.state === 'recover') && b.pos.distanceTo(at) < 30) want = Math.max(want, b.state === 'stalk' && b.pos.distanceTo(at) > 12 ? 0.5 : 1);
+      // You running down a deer that is running from you is a hunt too (Epoch I only, for now).
+      if (x.epoch === 1 && x.you.run) for (const d of x.deer) if (d.flee && d.run && d.pos.distanceTo(at) < 22) want = Math.max(want, 0.7);
       if (x.threat) want = 1;
     }
     this.danger += (want - this.danger) * (1 - Math.exp(-dt / (want > this.danger ? 0.5 : 2.5)));
@@ -421,6 +428,7 @@ export class Sound {
       if (this.hushed && !x.hush) this.motif('met');
       this.hushed = x.hush;
     }
+    if (x.epoch === 1 && x.mode !== 'title') { this.conduct(dt, x); return; }
     if (!this.live) return;
     const c = this.ctx!, now = c.currentTime;
     const calm = x.mode === 'title' ? 0.3 : x.inside ? 0.16 : 0.1 + 0.12 * x.dark;
@@ -449,6 +457,93 @@ export class Sound {
   /** The drums are going (for the playtester). */
   tense = false;
 
+  /* Epoch I's score: themes from score.ts, each a stream of forms, crossfaded on bar lines. */
+
+  /** The theme playing (or being faded to), null for silence. */
+  theme: Theme | null = null;
+  /** Told when the theme changes (the playtester's sound log). */
+  onTheme: ((theme: Theme | null) => void) | null = null;
+  /** Told of every note of the score as it is scheduled, with the time it sounds on `clock`. */
+  onNote: ((theme: Theme, name: SoundName, at: number, rate: number, vol: number) => void) | null = null;
+  /** Seconds of music time: game time, locked to the audio clock while sound is running. */
+  clock = 0;
+  private lastClock = 0;
+  private clockOff: number | null = null;
+  private streams = new Map<Theme, { f: Form; start: number; i: number; cycle: number; w: number }>();
+  private switchTo: { theme: Theme | null; at: number } | null = null;
+  private night = false;
+  /** A motif of its own is playing (a first, the first fire): day and night keep quiet till then. */
+  private cueUntil = 0;
+
+  private conduct(dt: number, x: SoundCtx): void {
+    if (this.live) {
+      const real = this.ctx!.currentTime;
+      if (this.clockOff === null) this.clockOff = real - this.clock;
+      this.clock = real - this.clockOff;
+    } else { this.clockOff = null; this.clock += dt; }
+    const now = this.clock, gap = now - this.lastClock - dt;
+    this.lastClock = now;
+    // Paused (the clock ran on without us): carry on where the music was, not from wherever it would have got to.
+    if (gap > 0.4) { for (const s of this.streams.values()) s.start += gap; if (this.switchTo) this.switchTo.at += gap; }
+
+    this.night = x.dark > (this.night ? 0.5 : 0.62);
+    const want: Theme | null = x.mode === 'skip' ? 'years'
+      : x.mode !== 'play' || x.hush || x.you.dead ? null
+      : this.danger > 0.25 ? 'hunt' : this.night ? 'night' : 'camp';
+    if (want !== this.theme) {
+      if (this.switchTo?.theme !== want) {
+        const cur = this.theme ? this.streams.get(this.theme) : undefined;
+        let at = now;
+        if (cur && !cur.f.rest && cur.w > 0.05) {
+          // On the next bar line of what is playing; into the hunt on the next beat, it can't wait.
+          const unit = want === 'hunt' ? barSec(cur.f) / 4 : barSec(cur.f);
+          at = cur.start + Math.ceil((now - cur.start) / unit - 1e-6) * unit;
+        }
+        this.switchTo = { theme: want, at };
+      }
+      if (now >= this.switchTo.at - 0.02) {
+        const at = this.switchTo.at;
+        this.theme = want;
+        this.switchTo = null;
+        if (want && !this.streams.get(want)?.w) this.streams.set(want, { f: this.form(want, 0, x), start: at, i: 0, cycle: 0, w: 0.3 });
+        this.onTheme?.(want);
+      }
+    } else this.switchTo = null;
+
+    const calm = x.inside ? 0.16 : 0.1 + 0.12 * x.dark;
+    if (this.live) this.loop('drone', x.you.dead ? 0.1 : x.mode === 'skip' ? 0.18 + 0.2 * x.skip : Math.max(calm, this.danger * 0.4));
+
+    const LOOK = 0.3, quiet = now < this.cueUntil;
+    for (const [th, s] of this.streams) {
+      // Fade in over about two seconds, out over three.
+      s.w = th === this.theme ? Math.min(1, s.w + dt / 2) : Math.max(0, s.w - dt / 3);
+      if (!s.w && th !== this.theme) { this.streams.delete(th); continue; }
+      for (;;) {
+        const spb = 60 / s.f.bpm;
+        if (s.i >= s.f.notes.length) {
+          const end = s.start + s.f.beats * spb;
+          if (end > now + LOOK) break;
+          s.cycle++; s.start = end; s.i = 0;
+          s.f = this.form(th, s.cycle, x);
+          continue;
+        }
+        const n = s.f.notes[s.i], when = s.start + n.b * spb;
+        if (when > now + LOOK) break;
+        s.i++;
+        if (when < now - 0.1 || (quiet && (th === 'camp' || th === 'night'))) continue;
+        const vol = n.vol * s.w * (x.inside ? 0.6 : 1);
+        this.onNote?.(th, n.on, when, n.rate, vol);
+        this.play(n.on, { bus: 'music', delay: Math.max(0, when - now), vol, rate: n.rate });
+      }
+    }
+  }
+
+  private form(th: Theme, cycle: number, x: SoundCtx): Form {
+    const f = form(th, cycle, Math.random, th === 'hunt' ? this.danger : th === 'years' ? x.skip : 0);
+    f.notes.sort((a, b) => a.b - b.b);
+    return f;
+  }
+
   private tune(notes: (number | null)[], vol: number, shift = 0, on: SoundName = 'flute', slow = 1): void {
     let t = 0.1;
     for (const n of notes) {
@@ -463,6 +558,7 @@ export class Sound {
   /** A few notes of its own for a first: people met, a spear made, a meal shared. */
   motif(of: 'met' | 'made' | 'meal'): void {
     this.next.tune = 40;
+    this.cueUntil = this.clock + 9;
     if (of === 'made') this.play('drum', { bus: 'music', delay: 1.1, vol: 0.5 });
     this.tune({ met: [3, 5, 6, null, 7, 6, 5], made: [null, 5, 7, 8], meal: [5, 6, 7, null, 8, 7, 5, null, 6, 5] }[of], of === 'met' ? 0.34 : 0.4);
   }
@@ -471,6 +567,7 @@ export class Sound {
   triumph(): void {
     [0, 0.5, 1, 2, 2.25, 2.5].forEach((t, i) => this.play('drum', { bus: 'music', delay: 1.2 + t, vol: 0.5 + i * 0.07 }));
     this.next.tune = 40;
+    this.cueUntil = this.clock + 10;
     if (!this.live) return;
     setTimeout(() => this.tune([2, 5, 7, 8, null, 10, 8, 7, 8], 0.42), 1200);
   }

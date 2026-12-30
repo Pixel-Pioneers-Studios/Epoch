@@ -1550,7 +1550,8 @@ export class Game {
     const hearth = i?.fires.find((f) => f.flames.visible);
     this.sound.mute = this.manual;
     this.sound.update(dt, {
-      mode: this.mode, paused: this.paused, intro: this.suspended, cam: this.camera,
+      mode: this.mode, epoch: this.epoch, skip: this.mode === 'skip' ? Math.min(1, this.skipT / this.skipLen()) : 0,
+      paused: this.paused, intro: this.suspended, cam: this.camera,
       you: {
         pos: this.ppos, walkT: this.pwalk, run: this.running, moving: this.pmoving && !this.talking() && !this.coaching() && !this.busy && !this.arrival,
         crouching: this.crouching, grounded: this.grounded, dead: this.dead, hp: this.hp, tired: this.tiredAmt,
