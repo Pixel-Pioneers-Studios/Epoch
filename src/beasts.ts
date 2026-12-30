@@ -493,11 +493,12 @@ export class Beasts {
         this.go(o, _d.set(o.pos.x + Math.sin(a) * 5, 0, o.pos.z + Math.cos(a) * 5).clone(), 5.2, 0.5, dt);
         o.target = null;
       } else if (play && (you < shy || (o.pushed > 0 && you < shy * 1.35))) {
-        // Driven: straight away from you, leaning in toward the others.
+        // Driven: straight away from you, leaning in toward the others. Straight away alone fans the flock out in an arc round
+        // you, so one out on the flank leans in harder the further out it is, as a goat that finds itself alone hurries back.
         if (you < shy) o.pushed = 0.8;
         let dx = (o.pos.x - g.ppos.x) / (you || 1), dz = (o.pos.z - g.ppos.z) / (you || 1);
-        const m = flat(o.pos, centre);
-        if (!o.stray && m > 1.5) { dx += ((centre.x - o.pos.x) / m) * 0.45; dz += ((centre.z - o.pos.z) / m) * 0.45; }
+        const m = flat(o.pos, centre), lean = 0.45 + THREE.MathUtils.clamp((m - 4) / 5, 0, 1) * 0.9;
+        if (!o.stray && m > 1.5) { dx += ((centre.x - o.pos.x) / m) * lean; dz += ((centre.z - o.pos.z) / m) * lean; }
         const l = Math.hypot(dx, dz) || 1;
         this.go(o, new THREE.Vector3(o.pos.x + (dx / l) * 4, 0, o.pos.z + (dz / l) * 4), g.running && you < shy ? 4.4 : 2.1, 0.3, dt);
         o.target = null; o.wait = rand(0.5, 2);
