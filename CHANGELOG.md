@@ -9,7 +9,6 @@ What changed in Epoch, newest first.
 - Townspeople who stop to stare at you no longer stand in among the oxen while they are yoked or loaded.
 - A dog guarding its person against wolves stops every few steps to stand and stare at them, instead of trotting along looking the other way.
 - The floor of the mountain pass is a dry stream bed of gravel, grit and scree, not one flat grey.
-- Goats you drive stay in a bunch ahead of you; the ones out on the flanks no longer spread into a wide arc round you.
 
 ## 0.2.0, 2026-12-29
 
