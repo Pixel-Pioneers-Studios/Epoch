@@ -109,7 +109,12 @@ the lock is back once the dialogue is closed by a click.`,
       const diff = (a, c) => ev(`Promise.all([${JSON.stringify(a)}, ${JSON.stringify(c)}].map((d) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = 'data:image/png;base64,' + d; })))
         .then(([p, q]) => { const cv = document.createElement('canvas'); cv.width = p.width; cv.height = p.height * 2; const x = cv.getContext('2d');
           x.drawImage(p, 0, 0); x.drawImage(q, 0, p.height); const A = x.getImageData(0, 0, p.width, p.height).data, B = x.getImageData(0, p.height, p.width, p.height).data;
-          let s = 0; for (let k = 0; k < A.length; k += 4) s += Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]); return s / (A.length / 4); })`, top);
+          // Mean colour of 12 x 8 blocks: grass swaying in the wind changes every pixel by itself, a turn moves sky, trees and shadow.
+          const W = p.width, H = p.height, N = 12, M = 8, blocks = (D) => { const s = new Float64Array(N * M * 3), n = new Float64Array(N * M);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const b = Math.min(M - 1, (y * M / H) | 0) * N + Math.min(N - 1, (x * N / W) | 0), k = (y * W + x) * 4;
+              s[b * 3] += D[k]; s[b * 3 + 1] += D[k + 1]; s[b * 3 + 2] += D[k + 2]; n[b]++; }
+            return s.map((v, i) => v / n[(i / 3) | 0]); };
+          const a = blocks(A), c = blocks(B); let s = 0; for (let k = 0; k < a.length; k++) s += Math.abs(a[k] - c[k]); return s / (N * M); })`, top);
       const s0 = await shot(); await sleep(500); const s1 = await shot();
       const still = await diff(s0, s1);
       const dx0 = (await ev(`window.__lk`)).dx;
