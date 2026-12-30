@@ -49,6 +49,7 @@ import { Siege, TRIBE4, TRUST_FORGE, TRUST_SHIELD, MAX_SOLDIERS, MIN_SOLDIERS, l
 import { MADE, TRUST_SIGNS, MIGHT_COMMAND, HOUSE, REF } from './city4';
 import { City5, TRIBE5, TRADES5, line5, objectives5, legacy5, SHIP, WAR, type Save5 } from './epoch5';
 import { Sovereign, type SovereignRecord } from './sovereign';
+import { Spots, hearthRing, type Spot } from './spots';
 import { quality } from './quality';
 import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
@@ -535,6 +536,14 @@ export class Npc {
   talk = 0;
   kneel = 0;
   squat = 0;
+  sit = 0;
+  warm = 0;
+  /** The place they hold by the fire, or are walking to (spots.ts). */
+  seat: Spot | null = null;
+  /** A turn of the head from their seat: at something (a howl), or at you when null; after `delay`, for `t` seconds. */
+  glance: { at: THREE.Vector3 | null; delay: number; t: number } | null = null;
+  /** Whether they have already seen you come in to the fire from their seat. */
+  sawYouCome = false;
   /** 0..1: flat on their back (days.ts). */
   lie = 0;
   /** Height off the ground in a jump, and the tuck that goes with it. */
@@ -798,6 +807,8 @@ export class Game {
   npcs: Npc[] = [];
   deer: Deer[] = [];
   preds: Predator[] = [];
+  /** Places people take round props (spots.ts): so far the ring round the Epoch I fire. */
+  readonly spots = new Spots();
   /** The day whose night the wolves have already come down on. */
   private wolfNight = -1;
   /** The day the cat was driven off or killed: it stays away until the next. */
@@ -2895,7 +2906,49 @@ export class Game {
 
   /* ============================================================ tribe */
 
-  private homePoint(): THREE.Vector3 {
+  /** Evening and night with the Epoch I fire burning: the ring round it is there to sit in. */
+  private hearthTime(): boolean {
+    return this.mode === 'play' && this.epoch === 1 && this.fireBuilt && this.fireLit && !this.interior && (this.isNight() || this.phase > NIGHT_START - 0.03);
+  }
+
+  /** The hearth's spots, made again only when the fire comes, goes or moves. */
+  private hearthSpots(): void {
+    const f = this.world.firePos, on = this.epoch === 1 && this.fireBuilt;
+    this.spots.place('hearth', on ? `${f.x.toFixed(2)},${f.z.toFixed(2)}` : '', () => (on ? hearthRing(f, (x, z) => this.world.nav.open(x, z)) : []));
+  }
+
+  /** Still in the seat (or on the way to it): nobody has to hand a spot back when they are called off to something else. */
+  private readonly stillSeated = (who: object, s: Spot): boolean => {
+    const n = who as Npc;
+    return n.seat === s && n.task === 'wander' && !n.inside;
+  };
+
+  /** Whether they are in their seat by the fire now, settled (not walking to it). */
+  private seated(n: Npc): boolean {
+    const s = n.seat;
+    return !!s && s.holder === n && n.task === 'wander' && !n.target && Math.hypot(n.pos.x - s.pos.x, n.pos.z - s.pos.z) < 0.6;
+  }
+
+  /** A howl from the hills: everyone sitting at the fire looks up toward it, one after another, then back to the flames. */
+  private heardHowl(at: THREE.Vector3[]): void {
+    const f = this.world.firePos;
+    let best: THREE.Vector3 | null = null, bd = Infinity;
+    for (const p of at) { const d = p.distanceToSquared(f); if (d < bd) { bd = d; best = p; } }
+    if (!best) return;
+    const to = best.clone().setY(best.y + 0.6);
+    for (const n of this.npcs) if (this.seated(n)) n.glance = { at: to, delay: 0.15 + Math.random() * 0.7, t: 2.2 + Math.random() * 1.5 };
+  }
+
+  private homePoint(n?: Npc): THREE.Vector3 {
+    if (n) {
+      if (this.hearthTime() && n.role !== 'soldier') {
+        this.hearthSpots();
+        // Another place round the ring than the one they just got up from.
+        const s = this.spots.claim('hearth', n, n.pos, this.stillSeated, n.seat);
+        n.seat = s;
+        if (s) return s.pos.clone();
+      } else if (n.seat) { this.spots.release(n); n.seat = null; }
+    }
     const night = this.isNight();
     const c = night ? (this.fireLit ? this.world.firePos : this.world.cavePos.clone().setZ(this.world.cavePos.z + 2)) : this.world.camp;
     const r = night ? 3.2 : 9;
@@ -2978,7 +3031,8 @@ export class Game {
     slide(n.pos, n.shove, dt);
     n.hop = 0;
     n.air = 0;
-    let fear = 0, kneel = 0, squat = 0, guard = 0;
+    let fear = 0, kneel = 0, squat = 0, guard = 0, sit = 0, warm = 0;
+    if (n.glance) { if (n.glance.delay > 0) n.glance.delay -= dt; else if ((n.glance.t -= dt) <= 0) n.glance = null; }
     let jabP: number | undefined;
     // Reactions only belong to live play: the title screen and the time skip run their own crowd.
     if (this.mode !== 'play' && (n.task === 'shelter' || n.task === 'startle' || n.task === 'guard' || n.task === 'approach')) {
@@ -3002,7 +3056,14 @@ export class Game {
       case 'wander':
         if (this.mode === 'play' && this.dialogueNpc !== n && this.wantsShelter(n)) { this.beginShelter(n); break; }
         // Staring at the stranger, or turned to them, in among the ox team as it is yoked or loaded: out of the way first.
-        if (!n.target && this.beasts?.inTeam(n.pos.x, n.pos.z, 0)) { n.gawk = 0; n.wait = 0; n.target = this.homePoint(); }
+        if (!n.target && this.beasts?.inTeam(n.pos.x, n.pos.z, 0)) { n.gawk = 0; n.wait = 0; n.target = this.homePoint(n); }
+        // The fire is out, or it is morning: whoever sits by it gets up soon after, and goes about the day.
+        if (n.seat && (n.seat.holder !== n || !this.hearthTime())) {
+          if (n.seat.holder === n) this.spots.release(n);
+          n.seat = null;
+          if (!n.target) n.wait = Math.min(n.wait, 1 + Math.random() * 4);
+        }
+        const seated = this.seated(n);
         // Standing in the picture while you talk to someone else: a few steps aside.
         if (this.shotLane && n !== this.talkTo && !n.target) {
           const o = this.outOfShot(n.pos.x, n.pos.z);
@@ -3016,7 +3077,8 @@ export class Game {
           break;
         }
         // You walk up to them, looking at them: they stop and turn to you, instead of strolling off as you get there.
-        if (this.mode === 'play' && this.met && !this.dead && !this.shotLane && !this.foes.near(this.ppos, 25) && !this.siege?.alarm && n.pos.distanceTo(this.ppos) < 3.4 && this.offFacing(n.pos) < 0.6) {
+        // (From a seat by the fire they stay down and only turn their heads: see eyesOf.)
+        if (!seated && this.mode === 'play' && this.met && !this.dead && !this.shotLane && !this.foes.near(this.ppos, 25) && !this.siege?.alarm && n.pos.distanceTo(this.ppos) < 3.4 && this.offFacing(n.pos) < 0.6) {
           n.target = null;
           n.wait = Math.max(n.wait, 1.5);
           n.face = lerpAngle(n.face, Math.atan2(this.ppos.x - n.pos.x, this.ppos.z - n.pos.z), 4 * dt);
@@ -3032,10 +3094,26 @@ export class Game {
           }
         }
         if (n.target) {
-          if (go(n.target)) { n.target = null; n.wait = 2 + Math.random() * 5; }
+          if (go(n.target)) {
+            n.target = null;
+            // A seat by the fire is kept a good while; anywhere else, a few seconds.
+            const sat = n.seat?.holder === n;
+            n.wait = sat ? 45 + Math.random() * 55 : 2 + Math.random() * 5;
+            if (sat) n.sawYouCome = Math.hypot(this.ppos.x - this.world.firePos.x, this.ppos.z - this.world.firePos.z) < 9;
+          }
         } else if ((n.wait -= dt) <= 0 || this.beasts?.inTeam(n.pos.x, n.pos.z, 0)) {
           // (Or the ox team has drawn up round where they stood: they move off rather than stand in among it.)
-          n.target = n.role === 'soldier' && this.siege && this.mode === 'play' ? this.siege.post(n) : this.homePoint();
+          n.target = n.role === 'soldier' && this.siege && this.mode === 'play' ? this.siege.post(n) : this.homePoint(n);
+        } else if (seated) {
+          // In their place at the fire: down on the ground or on their heels, facing the flames.
+          const s = n.seat!;
+          if (s.kind === 'sit') sit = 1; else squat = 1;
+          if (s.kind === 'warm') warm = 1;
+          n.face = lerpAngle(n.face, s.face, 4 * dt);
+          // You come in to the fire from out in the dark: they look round at you, then back at the flames.
+          const you = Math.hypot(this.ppos.x - this.world.firePos.x, this.ppos.z - this.world.firePos.z);
+          if (you < 9 && !n.sawYouCome) { n.sawYouCome = true; if (!this.dead) n.glance = { at: null, delay: 0.1 + Math.random() * 0.8, t: 2.5 + Math.random() * 1.5 }; }
+          else if (you > 13) n.sawYouCome = false;
         } else if (this.isNight() && this.fireLit && n.pos.distanceTo(this.world.firePos) < 6.5) {
           // Night round the fire: sit on their heels and look into it, a little longer each time.
           squat = 1;
@@ -3290,6 +3368,8 @@ export class Game {
     n.talk += (talk - n.talk) * (1 - Math.exp(-dt * 6));
     n.kneel += (kneel - n.kneel) * (1 - Math.exp(-dt * 3.5));
     n.squat += (squat - n.squat) * (1 - Math.exp(-dt * 2.5));
+    n.sit += (sit - n.sit) * (1 - Math.exp(-dt * 2));
+    n.warm += (warm - n.warm) * (1 - Math.exp(-dt * 2));
     n.guard += (guard - n.guard) * (1 - Math.exp(-dt * 8));
     n.rig.root.position.copy(n.pos);
     n.rig.root.position.y -= n.crouch * M.CROUCH_DROP * n.rig.root.scale.y;
@@ -3311,7 +3391,7 @@ export class Game {
     }
     M.animateHuman(n.rig, n.walkT, moving ? 1 : 0, dt, swingP === undefined ? n.work : 0, {
       crouch: n.crouch, act: n.act, run: npcRun(n.gait), swingP, hit: n.flinch,
-      talk: n.talk, air: n.air, fear: n.fear, kneel: n.kneel, squat: n.squat, guard: n.guard, jabP,
+      talk: n.talk, air: n.air, fear: n.fear, kneel: n.kneel, squat: n.squat, sit: n.sit, warm: n.warm, guard: n.guard, jabP,
       mood: this.moodOf(n), lookAt: this.eyesOf(n),
     });
     this.updateLabel(n);
@@ -3326,7 +3406,7 @@ export class Game {
     if (this.dialogueNpc === n) return this.sayMood;
     if (n.task === 'startle' || n.task === 'approach') return 'curious';
     if (n.task === 'ill' || this.food < 15) return 'sad';
-    if (this.fireLit && n.squat > 0.4) return 'glad';
+    if (this.fireLit && (n.squat > 0.4 || n.sit > 0.4)) return 'glad';
     return 'calm';
   }
 
@@ -3334,6 +3414,14 @@ export class Game {
   /** Who or what they are looking at: you, when you are close or talking to them. People at work mind their hands. */
   private eyesOf(n: Npc): THREE.Vector3 | null {
     if (this.interior && !n.inside) return null;
+    if (this.seated(n) && this.dialogueNpc !== n) {
+      // At the fire: whatever made them look round, then the flames again.
+      const g = n.glance;
+      if (g && g.delay <= 0) return g.at ?? this.player.helm.getWorldPosition(this.gazeAt);
+      // You stand right by them: up at you.
+      if (n.pos.distanceToSquared(this.ppos) < 9) return this.player.helm.getWorldPosition(this.gazeAt);
+      return n.seat!.look;
+    }
     const near = n.pos.distanceToSquared(this.ppos);
     const watching = this.dialogueNpc === n || n.task === 'guard' || n.task === 'approach' || n.task === 'startle' || this.rival?.n === n;
     if (!watching && (n.work > 0 || near > 49)) return null;
@@ -7994,6 +8082,7 @@ export class Game {
       p.rig.root.visible = true;
     }
     this.sound.howl(this.preds.filter((p) => p.kind === 'wolf').map((p) => (this.interior ? null : p.pos)));
+    if (!this.interior) this.heardHowl(this.preds.filter((p) => p.kind === 'wolf' && p.rig.root.visible).map((p) => p.pos));
     if (!this.done.has('wolves')) {
       this.done.add('wolves');
       this.ui.toast(this.fireBuilt
@@ -8355,6 +8444,7 @@ export class Game {
     for (const o of rest) if (o.state === 'stalk' || o.state === 'charge') { o.state = 'recover'; o.open = 0; o.t = 1.6 + Math.random(); o.turn = false; o.wind = 0; }
     this.packBiteT = 3;
     this.sound.howl(rest.map((o) => o.pos));
+    this.heardHowl(rest.map((o) => o.pos));
     this.ui.toast(`${how} The others draw back, but they do not leave.`);
   }
 

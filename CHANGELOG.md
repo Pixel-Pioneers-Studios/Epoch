@@ -4,6 +4,9 @@ What changed in Epoch, newest first.
 
 ## 2026-12-30
 
+### Added
+- At night, with the first fire lit, the tribe sits round it: on the ground, on their heels, or with their hands out to the flames. They look up when you walk in from the dark or a wolf howls, then turn back to the fire.
+
 ### Fixed
 - In Safari and other WebKit browsers, the pale patch of light on the cave floor by the mouth no longer has red, green and blue specks in it.
 - After the first wolf, while the person you saved walks you home, the compass points to the tribe, not to sticks for a fire.

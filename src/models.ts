@@ -711,6 +711,10 @@ export interface Pose {
   kneel?: number;
   /** 0..1: sitting on the heels, forearms on the knees (by a fire). */
   squat?: number;
+  /** 0..1: sitting on the ground, knees up, forearms resting on them (at a hearth spot, spots.ts). */
+  sit?: number;
+  /** 0..1: both hands held out in front, low, palms to a fire (on top of `squat` or `sit`). */
+  warm?: number;
   /** 0..1: behind a raised shield, weapon drawn back. */
   guard?: number;
   /** 0..1: the arm back to throw, weight on the back foot; `cock` 0..1 is how far back it has gone. */
@@ -909,6 +913,8 @@ const RUN_SIGMA = 0.025, RUN_SMOOTH_LIFT = 0.01;
 const KNEEL: Part = { legL: -1.6, kneeL: 1.55, legR: 0.1, kneeR: 1.75, drop: 0.45 };
 const SQUAT: Part = { legL: -1.05, kneeL: 1.95, legR: -0.95, kneeR: 1.85, drop: 0.35 };
 const STOOP: Part = { legL: -0.35, kneeL: 0.55, legR: -0.25, kneeR: 0.5, drop: 0.04 };
+/** On the ground: thighs raised past level, shins back down to feet flat in front, hips about 0.25 m up. */
+const SIT: Part = { legL: -1.95, kneeL: 1.5, legR: -1.85, kneeR: 1.45, footL: 0.45, footR: 0.4, drop: 0.68 };
 
 /** Grip angle that points a held item's tip (+y on the item) at world pitch `beta`, given the arm's chain. */
 const aimGrip = (beta: number, chest: number, arm: number, elbow: number) => wrapPi(beta - chest - arm - elbow);
@@ -1324,6 +1330,15 @@ export function animateHuman(r: HumanRig, t: number, amt: number, dt: number, wo
   const kneel = pose.kneel ?? 0, squat = pose.squat ?? 0, fear = pose.fear ?? 0;
   if (squat > 0.001) {
     blend(tg, { ...SQUAT, chest: 0.35, headX: -0.1, armL: -0.75, armR: -0.7, elbowL: -1.05, elbowR: -1.1, armLz: -0.1, armRz: 0.1 }, squat, squat * (1 - a));
+  }
+  const sit = pose.sit ?? 0, warm = pose.warm ?? 0;
+  if (sit > 0.001) {
+    // The trunk stays near upright over the hips; the forearms lie across the knees.
+    blend(tg, { ...SIT, chest: 0.3, headX: -0.15, armL: -0.95, armR: -0.9, elbowL: -0.75, elbowR: -0.8, armLz: -0.12, armRz: 0.12 }, sit, sit * (1 - a));
+  }
+  if (warm > 0.001) {
+    // Arms out over the knees toward the flames, elbows soft.
+    blend(tg, { armL: -1.15, armR: -1.1, elbowL: -0.45, elbowR: -0.5, armLz: 0.05, armRz: -0.05, chest: 0.42 }, warm, 0);
   }
   if (kneel > 0.001) {
     blend(tg, {
