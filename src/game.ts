@@ -478,6 +478,13 @@ interface Lesson {
   text: string;
 }
 
+/** The word for the people around you: "the tribe" in Epoch I, "the people" after it. `poss`: "the tribe's"; `cap`: capitalised. */
+function folk(epoch: number, poss = false, cap = false): string {
+  const w = epoch === 1 ? 'the tribe' : 'the people';
+  const s = poss ? (epoch === 1 ? "the tribe's" : "the people's") : w;
+  return cap ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
 function lerpAngle(a: number, b: number, t: number): number {
   const d = ((((b - a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
   return a + d * Math.min(1, t);
@@ -1433,7 +1440,7 @@ export class Game {
       this.camera.position.copy(cp.lerp(this.camera.position, blend));
       this.camera.quaternion.copy(cq.slerp(this.camera.quaternion, blend));
     }
-    if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age. You will live every year from here to 2879.', 'big');
+    if (t > 0.4 && t - dt <= 0.4) this.ui.toast('<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age while the link in your arm holds. It was built to last until 2879.', 'big');
     const skip = this.input.wasPressed('enter') || this.input.wasPressed('escape');
     if (t >= 7.2 || skip) {
       P.root.removeFromParent();
@@ -4361,7 +4368,7 @@ export class Game {
       if (!this.npcs.some((o) => o.role === 'firekeeper') && (n.role === 'none' || this.spare(n))) {
         if (n.role !== 'none') this.release(n);
         n.role = 'firekeeper';
-        return `${n.name} makes fire on their own! <b>${n.name} is now the tribe's Firekeeper.</b>`;
+        return `${n.name} makes fire on their own! <b>${n.name} is now ${folk(this.epoch,true)} Firekeeper.</b>`;
       }
       return `${n.name} makes fire on their own!`;
     }
@@ -4437,7 +4444,7 @@ export class Game {
       n.role = 'builder';
       const plot = this.hutPlot();
       if (plot) this.placeHut(plot[0], plot[1]);
-      return `${n.name} has built the tribe's first hut! <b>${n.name} is now the Builder</b> and will put up more on their own.`;
+      return `${n.name} has built ${folk(this.epoch,true)} first hut! <b>${n.name} is now the Builder</b> and will put up more on their own.`;
     }
     n.role = 'hideworker';
     this.giveCloak(n);
@@ -4503,7 +4510,7 @@ export class Game {
     if (this.food <= 0 && this.hungryDay !== this.day) {
       this.hungryDay = this.day;
       if (!this.god) this.trust = Math.max(0, this.trust - 4);
-      this.ui.toast('The tribe is starving. Hunt, and cook what you catch.');
+      this.ui.toast(`${folk(this.epoch,false,true)} ${this.epoch === 1 ? 'is' : 'are'} starving. Hunt, and cook what you catch.`);
     }
   }
 
@@ -5166,7 +5173,7 @@ export class Game {
   /* ---------------------------------------------------------- hunting */
 
   private sendHunt(): void {
-    if (!this.met) { this.ui.toast('Meet the tribe first.'); return; }
+    if (!this.met) { this.ui.toast(`Meet ${folk(this.epoch)} first.`); return; }
     if (this.siege?.alarm) return;
     if (this.hunt) { this.ui.toast('A hunting party is already out.'); return; }
     const pool = this.npcs.filter((n) => n.task === 'wander' && n !== this.dialogueNpc);
@@ -5590,7 +5597,7 @@ export class Game {
         const left = this.beforeRest();
         best = !left.core && !left.more
           ? { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}: let the years pass…`, action: () => this.askTimeSkip() }
-          : { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}`, disabled: left.core ? 'not yet: the tribe still needs you' : left.more === 1 ? 'not yet: teach them one more thing on your list' : `not yet: teach them ${left.more} more things on your list`, action: () => {} };
+          : { id: 'rest', label: `Rest on the ${this.hidesWorked ? 'furs' : 'dry grass'}`, disabled: left.core ? `not yet: ${folk(this.epoch)} still need${this.epoch === 1 ? 's' : ''} you` : left.more === 1 ? 'not yet: teach them one more thing on your list' : `not yet: teach them ${left.more} more things on your list`, action: () => {} };
       } else best = { id: 'paintings', label: here.shelter.kind === 'cave' ? 'Look at the cave paintings' : 'Look at the paintings on the wall', action: () => this.describePaintings() };
     }
     // The tribe pressed against the back wall, hiding from you: the nearest one can be spoken to.
@@ -6237,7 +6244,7 @@ export class Game {
       this.ui.toast('The whole tribe gathers around the fire. Cooked meat, warmth, light. Something has changed forever.', 'big');
       this.later(() => this.ui.toast('There is no rush to leave. Keep teaching, and once they can manage without you, rest on the furs in the <b>cave</b> to let the years pass.'), 6500);
     } else {
-      this.ui.toast(`The tribe eats well tonight. <b>(Food +${22 * portions})</b>`);
+      this.ui.toast(`${folk(this.epoch,false,true)} eat${this.epoch === 1 ? 's' : ''} well tonight. <b>(Food +${22 * portions})</b>`);
     }
     this.gather(null, this.epoch >= 2 ? 'bread' : 'cooked');
     if (this.fireLit) this.fuel = 100;
@@ -7503,14 +7510,14 @@ export class Game {
     this.ui.setStats([
       { id: 'hp', pin: this.hp < 99.5, label: this.hp < 35 ? 'Health (badly hurt)' : 'Health', value: this.hp, color: '#d65a5a', hint: 'You will not age, but you can be killed. Wounds heal slowly if you stay out of trouble.' },
       wand
-        ? { label: 'Trust', value: this.trust, color: '#e0b04a', hint: 'How much the tribe trusts you. Needed to teach.' }
-        : { label: 'Dependence', value: this.dependence, color: '#c06cff', hint: 'How much the tribe relies on you instead of themselves.' },
+        ? { label: 'Trust', value: this.trust, color: '#e0b04a', hint: `How much ${folk(this.epoch)} trust${this.epoch === 1 ? 's' : ''} you. Needed to teach.` }
+        : { label: 'Dependence', value: this.dependence, color: '#c06cff', hint: `How much ${folk(this.epoch)} rely on you instead of themselves.` },
       { id: 'awe', label: wand ? 'Awe' : 'Awe (a god to them)', value: this.awe, color: '#d39bff', hint: 'How godlike they think you are. It falls when you live as one of them. Your coat, your 2879 tools and visions all raise it.' },
       ...(this.envy > 5 ? [{ id: 'envy', pin: !!this.rival || this.envy > ENVY_ATTACK * 0.8, label: this.rival ? 'Envy (someone wants you gone)' : 'Envy', value: this.envy, color: '#ff6a4a', hint: `Resentment of your power. Worship feeds it. At ${ENVY_ATTACK}, someone will try to kill you.` }] : []),
       ...(this.epoch >= 4 && this.might > 0 ? [{ id: 'might', label: this.command === 1 ? 'Might (you command)' : 'Might', value: this.might, color: '#d8894a', hint: `How far they see you as a fighter. Fighting, drilling and forging raise it; talking people down lowers it. At ${MIGHT_COMMAND}, the guard asks you to lead it.` }] : []),
       { id: 'divergence', label: `Divergence · ${ROUTE_NAME[this.route]}`, value: this.divergence, color: '#5ff3ff', hint: `How far you have strayed from your mission: to teach by hand and leave them able to stand without you. Every use of 2879 technology someone sees raises it; teaching by hand lowers it a little. 0 is the No-technology route, ${DIV.GOD} is God, between is Neutral.` },
       { label: 'Progress', value: this.progress(), color: '#7ad36b', hint: 'How far humanity has advanced this epoch.' },
-      ...(this.met ? [{ id: 'food', pin: this.food < 25 && !fight, label: this.food < 15 ? 'Food (hungry!)' : 'Food', value: this.food, color: '#d9a35b', hint: 'Tribe food stores. Hunt and cook to fill them; trained hunters hunt on their own when it runs low.' }] : []),
+      ...(this.met ? [{ id: 'food', pin: this.food < 25 && !fight, label: this.food < 15 ? 'Food (hungry!)' : 'Food', value: this.food, color: '#d9a35b', hint: `${this.epoch === 1 ? 'Tribe' : 'Their'} food stores. Hunt and cook to fill them; trained hunters hunt on their own when it runs low.` }] : []),
       ...(this.fireBuilt ? [{ id: 'fire', pin: !fight && this.fuel < 30 && (this.everLit || this.fireLit), label: this.fireLit ? 'Fire' : 'Fire (out)', value: this.fuel, color: '#ff8a3d', hint: 'Fuel left in the fire.' }] : []),
       ...((this.epoch === 2 && this.npcs.some((n) => n.role === 'farmer')) || this.epoch >= 3 ? [{
         label: 'Grain store', value: (this.granary / this.grainCap()) * 100, display: `${this.granary}/${this.grainCap()}`, color: '#e2bd55',
@@ -8093,7 +8100,7 @@ export class Game {
       this.done.add('wolves');
       this.ui.toast(this.fireBuilt
         ? `Howls drift down from the hills. <b>Wolves hunt at night.</b> They will not come into firelight: keep the fire burning and stay close to it, or get into the ${here.shelter.name}.`
-        : `Howls drift down from the hills. <b>Wolves hunt at night.</b> Get into the ${here.shelter.name} with the tribe, or keep moving. (They would never come near a fire.)`, 'big');
+        : `Howls drift down from the hills. <b>Wolves hunt at night.</b> Get into the ${here.shelter.name} with ${folk(this.epoch)}, or keep moving. (They would never come near a fire.)`, 'big');
     } else if (!this.fireLit) this.ui.toast('Wolves are howling in the hills, and there is no fire tonight.');
   }
 
@@ -8460,10 +8467,10 @@ export class Game {
     p.prey = null;
     const seen = this.npcs.some((n) => n.rig.root.visible && n.pos.distanceTo(p.pos) < 30);
     if (p.kind === 'wolf') {
-      this.wolfBeaten(p, 'The wolf goes down.' + (seen ? ' The tribe saw it.' : ''));
+      this.wolfBeaten(p, 'The wolf goes down.' + (seen ? ` ${folk(this.epoch,false,true)} saw it.` : ''));
     } else {
       this.catGone = this.day;
-      this.ui.toast('<b>The sabre-tooth is dead.</b>' + (seen ? ' The tribe has watched the whole thing, and they will be telling it for years.' : ' Nobody saw it but you.'), 'big');
+      this.ui.toast('<b>The sabre-tooth is dead.</b>' + (seen ? ` ${folk(this.epoch,false,true)} watched the whole thing, and they will be telling it for years.` : ' Nobody saw it but you.'), 'big');
     }
     if (seen) {
       this.addAwe(p.kind === 'cat' ? 5 : 2);

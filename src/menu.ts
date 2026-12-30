@@ -379,7 +379,7 @@ export class Menu {
       const a = document.createElement('div');
       a.className = 'about';
       a.innerHTML = `<p class="sheet-text">In 2879 humanity is losing a war against the machines. One traveler is sent back to the dawn
-        of humanity, once and for good, to get people ready in time. You do not age. You live through every year in between.</p>
+        of humanity, once and for good, to get people ready in time. You do not age while the link in your arm holds.</p>
         <h3>What's new</h3><div class="changelog">${changelogHtml(CHANGELOG)}</div>`;
       this.sheet('About', a);
     });
