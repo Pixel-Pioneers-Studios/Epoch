@@ -159,6 +159,8 @@ export class Signs2 {
   readonly near: Record<Target2, number> = { fire: 0, meat: 0, spear: 0, water: 0, stores: 0 };
   private tick = 0;
   private seen = 0;
+  /** Seconds left of his hint in the music after you came on something of his (sound.ts). */
+  hintT = 0;
   private soon: { t: number; fn: () => void }[] = [];
   private after(sec: number, fn: () => void): void { this.soon.push({ t: sec, fn }); }
 
@@ -607,7 +609,7 @@ export class Signs2 {
     const g = this.g, o = this.out;
     if (!o || g.interior) return;
     const t = o.t, dt0 = Math.hypot(o.tell.x - g.ppos.x, o.tell.z - g.ppos.z), de = Math.hypot(o.end.x - g.ppos.x, o.end.z - g.ppos.z);
-    if (!this.has(`sov2:seen:${t}`) && dt0 < 5) { g.done.add(`sov2:seen:${t}`); g.ui.toast(Signs2.SEE[t], 'big'); }
+    if (!this.has(`sov2:seen:${t}`) && dt0 < 5) { g.done.add(`sov2:seen:${t}`); this.hintT = 45; g.ui.toast(Signs2.SEE[t], 'big'); }
     if (!this.has(`sov2:end:${t}`) && de < 5) { g.done.add(`sov2:end:${t}`); g.ui.toast(Signs2.END[t], 'big'); }
     if (this.has(`sov2:told:${t}`) || g.isNight()) return;
     // Somebody of the village notices it: on sight, if they pass close, or after a while, when they come back to it.
@@ -660,6 +662,7 @@ export class Signs2 {
 
   update(dt: number): void {
     const g = this.g;
+    this.hintT = Math.max(0, this.hintT - dt);
     if (g.epoch !== 2 || g.mode !== 'play') { if (this.st.meat || this.out) this.clear(); return; }
     if (g.arrival) return;
     if (this.world !== g.world) { this.clear(); this.world = g.world; }

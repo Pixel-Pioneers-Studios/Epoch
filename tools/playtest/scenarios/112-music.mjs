@@ -77,6 +77,44 @@ theme, which grows busier as the years run. Nothing is audible here: this reads 
     });
     t.check('the hunt falls away (fading, not cut) once they give up', calm.t1 >= 0 && calm.tailNotes > 0 && calm.lastVol < calm.firstVol && calm.gone, calm);
 
+    // Sovereign on the ridge at dusk: his hint comes in over the camp, and goes with him.
+    t0 = await now();
+    const hint = await t.page(async (pt) => {
+      const G = pt.G, S = G.sound;
+      G.preds.forEach((p) => G.predOff(p));
+      const preds = G.updatePredators; G.updatePredators = () => {};
+      pt.until(() => !S.tense && S.theme !== 'hunt', 20);
+      G.hp = 100; pt.setPhase(0.66);
+      const f = G.world.firePos; pt.teleport(f.x + 6, f.z + 4);
+      await G.signs1.stand();
+      const t1 = pt.until(() => S.theme === 'sovereign-hint', 15);
+      pt.step(8);
+      const ns = pt.notes.filter((n) => n.theme === 'sovereign-hint'), players = [...new Set(ns.map((n) => n.name))];
+      const standing = G.signs1.standing;
+      G.signs1.go(); G.sovereignForm.quietT = 0; G.sovereignForm.quietOver = null;
+      const t2 = pt.until(() => S.theme !== 'sovereign-hint', 15);
+      const back = S.theme;
+      G.updatePredators = preds;
+      return { t1, standing, notes: ns.length, players, t2, back };
+    });
+    t.check('Sovereign standing at dusk brings in his hint, in his own sounds', hint.t1 >= 0 && hint.standing && hint.notes > 0 && hint.players.every((p) => ['tone', 'glass', 'sub', 'tick', 'pulse', 'hum'].includes(p)), hint);
+    t.check('and when he is gone it hands back to the camp or the night', hint.t2 >= 0 && (hint.back === 'camp' || hint.back === 'night'), hint);
+
+    // A meeting with him: his whole theme, once, then back to the land's own.
+    t0 = await now();
+    const full = await t.page((pt) => {
+      const G = pt.G, S = G.sound;
+      pt.setPhase(0.3);
+      G.chase3.met++;
+      const t1 = pt.until(() => S.theme === 'sovereign', 10);
+      const start = S.streams.get('sovereign')?.start;
+      let t2 = -1;
+      for (let i = 0; i < 30 && t2 < 0; i++) { pt.setPhase(0.3); t2 = pt.until(() => S.theme !== 'sovereign', 5); }
+      const end = S.clock, ns = pt.notes.filter((n) => n.theme === 'sovereign');
+      return { t1, t2, back: S.theme, ran: start === undefined ? null : +(end - start).toFixed(1), notes: ns.length, last: ns.length ? +(ns.at(-1).at - start).toFixed(1) : null };
+    });
+    t.check('a meeting plays his whole theme once (about two minutes), then back to camp', full.t1 >= 0 && full.t2 >= 0 && full.back === 'camp' && full.ran >= 115 && full.notes > 100, full);
+
     // The years.
     t0 = await now();
     const years = await t.page((pt) => {

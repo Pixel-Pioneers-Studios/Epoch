@@ -8,6 +8,7 @@ What changed in Epoch, newest first.
 - The game's models download about a third of the size (44 MB to 14 MB; the itch build zip from 28.6 MB to 12.1 MB), so it opens sooner on a slow connection. They look the same.
 
 ### Added
+- Sovereign has a theme of his own, in three forms: a sparse hint whenever he is about, his whole two-minute theme once each time he speaks to you or spares you, and a ticking chase while he hunts you. Unlike the tribe's music it keeps exact time and uses notes outside their scale. Once you have seen the flicker of him, the camp tune sometimes bends toward his motif. OST.md lists the tracks planned next.
 - Epoch I has a score: four themes that are one piece in four moods. Day in camp is a bone flute over knocked sticks, night at the fire is the tribe humming over a slow skin drum, the hunt rises with the chase and falls away when it ends, and the years build up as the settlement grows. They change on the beat, never cut, and leave long silences.
 - At night, with the first fire lit, the tribe sits round it: on the ground, on their heels, or with their hands out to the flames. They look up when you walk in from the dark or a wolf howls, then turn back to the fire.
 

@@ -143,6 +143,8 @@ export class Chase3 {
   sign: Trick | null = null;
   /** Said his line this encounter. */
   spoke = false;
+  /** Times he has spoken to you or spared you (each plays his whole theme: sound.ts). */
+  met = 0;
   /** Seconds into passing up the kill (arm up, then down), or -1. */
   spareT = -1;
   /** Where you were last out in the open: the door of the house you went into. */
@@ -430,6 +432,7 @@ export class Chase3 {
   private spare(): void {
     const g = this.g;
     g.done.add('sov3-spared');
+    this.met++;
     this.stage = 'lost';
     this.lostBy = 'spared';
     this.t = 0;
@@ -533,6 +536,7 @@ export class Chase3 {
   speak(): void {
     if (this.spoke) return;
     this.spoke = true;
+    this.met++;
     this.g.ui.toast(`He speaks, flat, every word the same weight: <b>"${COLD_LINE}"</b>`, 'big');
   }
 

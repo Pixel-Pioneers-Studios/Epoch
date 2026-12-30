@@ -50,7 +50,7 @@ const r1 = (x) => Math.round(x * 10) / 10;
 // Load cost: every recipe once, timed, as the loading screen does.
 const bufs = new Map(), cost = {};
 for (const name of Object.keys(RECIPES)) { const t0 = performance.now(); bufs.set(name, render(name)); cost[name] = performance.now() - t0; }
-const newCost = ['sticks', 'stone', 'huff', 'hum'].reduce((a, n) => a + cost[n], 0), allCost = Object.values(cost).reduce((a, b) => a + b, 0);
+const newCost = ['sticks', 'stone', 'huff', 'hum', 'tone', 'glass', 'sub', 'tick', 'pulse'].reduce((a, n) => a + cost[n], 0), allCost = Object.values(cost).reduce((a, b) => a + b, 0);
 
 /** A random source like the game's, but the same every run. */
 function rng(seed) { let a = seed; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -136,6 +136,26 @@ const clips = {};
   c.drone((t) => 0.18 + 0.2 * Math.min(1, t / 27)); ns.forEach((n) => c.note(n.on, n.at, n.vol, n.rate));
   clips.years = { x: c.x, ns, idea: 'The years passing, 68 to 90 bpm, built a layer at a time as the settlement grows: a hummed note, the heartbeat, sticks, the motif on the flute in halves, more voices and stones, then everyone, and a last held chord.' };
 }
+// Sovereign: the hint of him (a few forms), his whole theme once, and the chase (he comes on at 4 s, gives up at 22 s).
+{
+  const sec = 40, c = clip(sec), ns = theme('sovereign-hint', sec);
+  c.drone(() => 0.1); ns.forEach((n) => c.note(n.on, n.at, n.vol, n.rate));
+  clips['sovereign-hint'] = { x: c.x, ns, sov: true, idea: 'When he is about: seen standing out on the slope, the flicker of him, something of his found, the birds gone quiet. 60 bpm, exact. A pure tone and a glass bell sound his motif (A B-flat E E-flat) a piece at a time, with long silences, over a low sine swell.' };
+}
+{
+  const sec = 122, c = clip(sec), ns = theme('sovereign', sec);
+  c.drone(() => 0.1); ns.forEach((n) => c.note(n.on, n.at, n.vol, n.rate));
+  clips.sovereign = { x: c.x, ns, sov: true, idea: 'His whole theme, once each time he speaks to you or spares you. 60 bpm, two minutes. The motif stated, then answered by itself a tritone away in canon; then the man in him, a human hum under the pure tone for a few bars; then the return, cut dead, and a coda that ends on E-flat, unresolved.' };
+}
+{
+  const sec = 30, danger = smoothed((t) => (t < 4 ? 0.4 : t < 22 ? 1 : 0), sec);
+  let off = null;
+  for (let t = 0; t < sec; t += 0.02) if (t > 22 && danger(t) <= 0.25) { off = t; break; }
+  const w = (t) => Math.max(0, Math.min(1, 0.3 + t / 2) - (off !== null && t > off ? (t - off) / 3 : 0));
+  const c = clip(sec), ns = theme('sovereign-chase', sec, danger, w);
+  c.drone((t) => Math.max(0.1, danger(t) * 0.4)); ns.forEach((n) => c.note(n.on, n.at, n.vol, n.rate));
+  clips['sovereign-chase'] = { x: c.x, ns, sov: true, idea: 'When he hunts you (Epoch III). 144 bpm, not a beat out of place: the clock tick and a skinless pulse, the motif in the low sine, the glass on top as he closes. No human hand in it, unlike the hunt.' };
+}
 // The old music: a day with two flute phrases over the drone, then a hunt with the old drum loop.
 {
   const sec = 60, c = clip(sec), r = rng(5), rand = (a, b) => a + r() * (b - a);
@@ -189,7 +209,7 @@ function repeats(ns) {
   return soonest === null ? null : r1(soonest);
 }
 
-const report = { levels: { MASTER: +MASTER.toFixed(3), MUSIC: +MUSIC.toFixed(3), SFX: +SFX.toFixed(3) }, music: {}, sfx: {}, load: { newRecipesMs: r1(newCost), allRecipesMs: r1(allCost), each: Object.fromEntries(['sticks', 'stone', 'huff', 'hum'].map((n) => [n, r1(cost[n])])) } };
+const report = { levels: { MASTER: +MASTER.toFixed(3), MUSIC: +MUSIC.toFixed(3), SFX: +SFX.toFixed(3) }, music: {}, sfx: {}, load: { newRecipesMs: r1(newCost), allRecipesMs: r1(allCost), each: Object.fromEntries(['sticks', 'stone', 'huff', 'hum', 'tone', 'glass', 'sub', 'tick', 'pulse'].map((n) => [n, r1(cost[n])])) } };
 for (const [k, c] of Object.entries(clips)) report.music[k] = { sec: r1(c.x.length / RATE), notes: c.ns.length, ...loud(c.x), repeatsAfter: k === 'old' ? '-' : repeats(c.ns) };
 // A longer run of camp and of night, for the repeat check: ten minutes each.
 for (const k of ['camp', 'night']) report.music[k].repeatsAfterIn10min = repeats(theme(k, 600, () => 0, () => 1, 7));
@@ -235,15 +255,18 @@ function wav(x) {
   for (let i = 0; i < x.length; i++) b.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(x[i] * gain * 32767))), 44 + i * 2);
   return b;
 }
-const titles = { camp: 'Day in camp', night: 'Night at the fire', hunt: 'The hunt', years: 'The years', old: 'The old music, for comparison' };
+const titles = { camp: 'Day in camp', night: 'Night at the fire', hunt: 'The hunt', years: 'The years', 'sovereign-hint': 'Sovereign: the hint of him', sovereign: "Sovereign's Theme", 'sovereign-chase': 'Sovereign: the chase', old: 'The old music, for comparison' };
 for (const k of Object.keys(clips)) writeFileSync(join(OUT, `${k}.wav`), wav(clips[k].x));
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2));
 writeFileSync(join(OUT, 'index.html'), `<!DOCTYPE html>
 <html lang="en"><meta charset="utf-8"><title>Epoch I music</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222}h2{font-size:1.05rem;margin:1.6rem 0 .2rem}audio{width:100%}p{margin:.2rem 0}small{color:#666}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222}h2{font-size:1.05rem;margin:1.6rem 0 .2rem}h3{font-size:1rem;margin:1.4rem 0 .2rem}audio{width:100%}p{margin:.2rem 0}small{color:#666}</style>
 <h1>Epoch I: four themes, one piece</h1>
 <p>Each clip is rendered from the game's own code (src/score.ts and src/synth.ts), at the same listening level for all five, so you can compare them as they would sit in the game.</p>
-${Object.keys(clips).map((k) => `<h2>${titles[k]}</h2>\n<audio controls preload="none" src="${k}.wav"></audio>\n<p>${clips[k].idea}</p>\n<small>${report.music[k].sec} s, loudness ${report.music[k].gated} dB, peak ${report.music[k].peak} dB</small>`).join('\n')}
+${Object.keys(clips).filter((k) => !clips[k].sov).map((k) => `<h2>${titles[k]}</h2>\n<audio controls preload="none" src="${k}.wav"></audio>\n<p>${clips[k].idea}</p>\n<small>${report.music[k].sec} s, loudness ${report.music[k].gated} dB, peak ${report.music[k].peak} dB</small>`).join('\n')}
+<h2>Soundtrack</h2>
+<p>Themes for the rest of the game, starting with Sovereign's. His are made to sound unhuman: exact timing, one take of each sound, pure tones, notes outside the tribe's scale.</p>
+${Object.keys(clips).filter((k) => clips[k].sov).map((k) => `<h3>${titles[k]}</h3>\n<audio controls preload="none" src="${k}.wav"></audio>\n<p>${clips[k].idea}</p>\n<small>${report.music[k].sec} s, loudness ${report.music[k].gated} dB, peak ${report.music[k].peak} dB</small>`).join('\n')}
 </html>
 `);
 console.log(JSON.stringify(report, null, 1));

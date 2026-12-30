@@ -456,6 +456,42 @@ export const RECIPES = {
         [[280 + take * 25, 5, 1], [650, 6, 0.22], [2300, 8, 0.04]], (t) => ease(0, 0.3, t) * (1 - 0.2 * ease(0.4, 1.5, t)) * (1 - ease(1.7, n, t)), { soft: 0.6, breath: 0.03 }), () => 1);
     },
   },
+  /* Sovereign's instruments (score.ts): one take each, so every note is the same note exactly, as nothing in the valley is. */
+  /** A pure tone at A4: no breath, no vibrato, struck on the instant and dying evenly. */
+  tone: {
+    takes: 1, peak: 0.5, make: () => {
+      const n = 4, o = buf(n);
+      for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i] = (Math.sin(TAU * 440 * t) + 0.06 * Math.sin(TAU * 880 * t)) * Math.min(1, t / 0.004) * Math.exp(-t / 1.6) * (1 - ease(n - 0.6, n, t)); }
+      return o;
+    },
+  },
+  /** Struck glass at A5, its partials out of tune with each other as no bone or skin is: cold and exact. */
+  glass: { takes: 1, peak: 0.36, make: () => mix(buf(3.2), ring(3, [[880, 0.7, 0.9], [2425, 0.28, 0.35], [4755, 0.12, 0.14], [7861, 0.05, 0.06]])) },
+  /** A low sine at A1 that swells in and holds: weight more than pitch. */
+  sub: {
+    takes: 1, peak: 0.6, make: () => {
+      const n = 5, o = buf(n);
+      for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i] = (Math.sin(TAU * 55 * t) + 0.3 * Math.sin(TAU * 110 * t)) * ease(0, 0.7, t) * (1 - ease(n - 1.6, n, t)); }
+      return o;
+    },
+  },
+  /** A tick like a clock's: a few milliseconds of high pure tone, always the same. */
+  tick: {
+    takes: 1, peak: 0.3, make: () => {
+      const o = buf(0.05);
+      for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i] = (Math.sin(TAU * 3100 * t) + 0.5 * Math.sin(TAU * 6200 * t)) * hitEnv(t, 0.0003, 0.004); }
+      return o;
+    },
+  },
+  /** A beat with no skin in it: a sine falling from 150 to 42 Hz, the same every time. */
+  pulse: {
+    takes: 1, peak: 0.85, make: () => {
+      const o = buf(0.45);
+      let ph = 0;
+      for (let i = 0; i < o.length; i++) { const t = i / RATE; ph += (TAU * (42 + 108 * Math.exp(-t / 0.03))) / RATE; o[i] = Math.sin(ph) * hitEnv(t, 0.001, 0.12); }
+      return o;
+    },
+  },
   drone: {
     takes: 1, loop: true, peak: 0.5, make: (r) => {
       // Every partial fits the loop a whole number of times, so it has no seam at all.

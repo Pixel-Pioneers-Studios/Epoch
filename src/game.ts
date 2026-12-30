@@ -1569,6 +1569,12 @@ export class Game {
       surface: this.surface, dark: 1 - this.daylight(), cold: this.chill, rain: i ? 0 : this.days.wet,
       hush: this.epoch === 1 && !this.met,
       quiet: this.sovereignForm.quiet,
+      sovereign: {
+        cue: this.chase3.hunting || this.chase3.stage === 'broken' ? 'chase'
+          : this.chase3.on || this.signs1.standing || this.signs1.flickering || this.signs2.hintT > 0 || this.sovereignForm.quiet ? 'hint' : null,
+        met: this.chase3.met,
+      },
+      omen: this.epoch === 1 && this.signs1.dayOf('flicker') >= 0,
       city: this.city5 && !i ? {
         harbour: this.city5.quay, sick: this.city5.plague.on && !this.city5.broken ? Math.min(1, 0.35 + this.city5.plague.down().length / 14) : 0,
         crowd: this.villagers.filter((v) => v.rig.root.visible && v.pos.distanceToSquared(this.ppos) < 700).map((v) => v.pos),

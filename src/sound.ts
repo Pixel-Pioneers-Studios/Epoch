@@ -16,6 +16,7 @@ import { LAKE, smoothstep } from './noise';
 import { RATE, SOUND_NAMES, SoundName, caveEcho, isLoop, render } from './synth';
 import { settings, onSettings } from './settings';
 import { form, barSec, type Theme, type Form } from './score';
+const isSov = (t: Theme): boolean => t.startsWith('sovereign');
 
 export type Surface = 'grass' | 'dirt' | 'stone' | 'snow' | 'water';
 
@@ -49,6 +50,13 @@ export interface SoundCtx {
   threat: boolean;
   /** Alone in the first land, nobody met yet: no tune, only wind and birds. The flute comes in with the first people. */
   hush: boolean;
+  /**
+   * Sovereign's music: `cue` 'hint' while he is about (seen, or his work found), 'chase' while he hunts you; `met` counts the
+   * times he has spoken to you or spared you, and each new one plays his whole theme once.
+   */
+  sovereign?: { cue: 'hint' | 'chase' | null; met: number };
+  /** His sign has been seen in Epoch I: the camp tune sometimes bends toward his motif. */
+  omen?: boolean;
   /** No bird sings here (around Sovereign). */
   quiet?: { at: THREE.Vector3; r: number } | null;
   /** Out of doors in the White City: where the ships lie, who is about near you, and how sick the city is (0..1). */
@@ -428,7 +436,13 @@ export class Sound {
       if (this.hushed && !x.hush) this.motif('met');
       this.hushed = x.hush;
     }
-    if (x.epoch === 1 && x.mode !== 'title') { this.conduct(dt, x); return; }
+    // A new meeting with him (he spoke, or spared you): his whole theme is owed, once.
+    const met = x.sovereign?.met ?? 0;
+    if (this.met !== null && met > this.met) this.meet = true;
+    this.met = met;
+    if (x.you.dead) this.meet = false;
+    const sov = x.mode === 'play' && !x.you.dead && (!!x.sovereign?.cue || this.meet);
+    if ((x.epoch === 1 && x.mode !== 'title') || sov || [...this.streams.keys()].some(isSov)) { this.conduct(dt, x); return; }
     if (!this.live) return;
     const c = this.ctx!, now = c.currentTime;
     const calm = x.mode === 'title' ? 0.3 : x.inside ? 0.16 : 0.1 + 0.12 * x.dark;
@@ -472,6 +486,9 @@ export class Sound {
   private streams = new Map<Theme, { f: Form; start: number; i: number; cycle: number; w: number }>();
   private switchTo: { theme: Theme | null; at: number } | null = null;
   private night = false;
+  /** The last `met` count seen (null before the first frame), and whether his full theme is owed. */
+  private met: number | null = null;
+  private meet = false;
   /** A motif of its own is playing (a first, the first fire): day and night keep quiet till then. */
   private cueUntil = 0;
 
@@ -487,7 +504,12 @@ export class Sound {
     if (gap > 0.4) { for (const s of this.streams.values()) s.start += gap; if (this.switchTo) this.switchTo.at += gap; }
 
     this.night = x.dark > (this.night ? 0.5 : 0.62);
-    const want: Theme | null = x.mode === 'skip' ? 'years'
+    // His themes come first, in any land: the chase, then a meeting owed, then the hint of him. Then Epoch I's own.
+    const alive = x.mode === 'play' && !x.you.dead, cue = alive ? x.sovereign?.cue : null;
+    if (cue === 'chase' && this.theme === 'sovereign') this.meet = false;
+    const want: Theme | null = cue === 'chase' ? 'sovereign-chase' : alive && this.meet ? 'sovereign' : cue === 'hint' ? 'sovereign-hint'
+      : x.epoch !== 1 ? null
+      : x.mode === 'skip' ? 'years'
       : x.mode !== 'play' || x.hush || x.you.dead ? null
       : this.danger > 0.25 ? 'hunt' : this.night ? 'night' : 'camp';
     if (want !== this.theme) {
@@ -496,7 +518,7 @@ export class Sound {
         let at = now;
         if (cur && !cur.f.rest && cur.w > 0.05) {
           // On the next bar line of what is playing; into the hunt on the next beat, it can't wait.
-          const unit = want === 'hunt' ? barSec(cur.f) / 4 : barSec(cur.f);
+          const unit = want === 'hunt' || want === 'sovereign-chase' ? barSec(cur.f) / 4 : barSec(cur.f);
           at = cur.start + Math.ceil((now - cur.start) / unit - 1e-6) * unit;
         }
         this.switchTo = { theme: want, at };
@@ -524,6 +546,7 @@ export class Sound {
           const end = s.start + s.f.beats * spb;
           if (end > now + LOOK) break;
           s.cycle++; s.start = end; s.i = 0;
+          if (th === 'sovereign') this.meet = false; // heard through once: paid
           s.f = this.form(th, s.cycle, x);
           continue;
         }
@@ -539,7 +562,7 @@ export class Sound {
   }
 
   private form(th: Theme, cycle: number, x: SoundCtx): Form {
-    const f = form(th, cycle, Math.random, th === 'hunt' ? this.danger : th === 'years' ? x.skip : 0);
+    const f = form(th, cycle, Math.random, th === 'hunt' || th === 'sovereign-chase' ? this.danger : th === 'years' ? x.skip : 0, !!x.omen);
     f.notes.sort((a, b) => a.b - b.b);
     return f;
   }
