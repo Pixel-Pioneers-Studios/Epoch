@@ -53,7 +53,7 @@ class Animal {
   constructor(readonly kind: M.BeastKind, readonly rig: M.BeastRig, readonly pos: THREE.Vector3, readonly kid = false) {}
 }
 class Goat extends Animal { /** Coming along at somebody's heel, and on which side of them. */ led: Villager | null = null; side = 1; pushed = 0; stray: THREE.Vector3 | null = null; off = new THREE.Vector3(); }
-class Dog extends Animal { owner: Npc | Villager | null = null; alert = 0; bark = 0; next = 0; burst = 0; hush = 0; /** Seconds it keeps on at Sovereign after losing sight of him. */ saw = 0; side = Math.random() * TAU; told = false; }
+class Dog extends Animal { owner: Npc | Villager | null = null; alert = 0; bark = 0; next = 0; burst = 0; hush = 0; /** Seconds it keeps on at Sovereign after losing sight of him. */ saw = 0; /** Its walk-and-stare cycle while it keeps pace with its person against something out there. */ stare = 0; side = Math.random() * TAU; told = false; }
 
 type TeamState = 'loose' | 'yoking' | 'toField' | 'load' | 'toStore' | 'unload';
 
@@ -603,13 +603,17 @@ export class Beasts {
       }
       // Backing is a step straight back, still facing it (turning to walk off and turning back again went nowhere).
       let there = false;
+      // Keeping pace with its person a few steps from its place, it never got there and so never looked: now it stops
+      // every few steps and stands stiff, staring at it, then trots on.
+      d.stare = (d.stare + dt) % 2.6;
+      const halt = !back && near >= 4.5 && d.stare > 1.7 && flat(d.pos, hold) < 4;
       if (back) {
         const x = d.pos.x + ax * 2 * dt, z = d.pos.z + az * 2 * dt;
         if (g.world.nav.open(x, z)) { d.pos.x = x; d.pos.z = z; d.sp = -2; } else there = true;
         d.face = was;
-      } else there = near < 4.5
+      } else there = halt || (near < 4.5
         ? this.go(d, new THREE.Vector3(d.pos.x + ax * 3, 0, d.pos.z + az * 3), 3.4, 0.2, dt)
-        : this.go(d, hold, flat(d.pos, hold) > 3 ? 5.2 : 1.6, ring ? 2 : 0.8, dt); // near enough its place by him to stand and face him
+        : this.go(d, hold, flat(d.pos, hold) > 3 ? 5.2 : 1.6, ring ? 2 : 0.8, dt)); // near enough its place by him to stand and face him
       if (there || back) d.face = turn(d.face, Math.atan2(foe.x - d.pos.x, foe.z - d.pos.z), dt * 9);
       // A run of barks, then a stiff silence, listening.
       if (d.hush > 0) d.hush -= dt;

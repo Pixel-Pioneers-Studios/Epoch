@@ -46,8 +46,11 @@ anyone behind them, and at dusk go home and lie down.`,
       for (; s < 60 && barks < 5; s += 0.1) { pt.step(0.1); d = b.dogs.find((q) => q.alert > 0.5) ?? d; const q = gone(); if (barks && first < 0 && q) first = Math.hypot(q.pos.x - G.ppos.x, q.pos.z - G.ppos.z); }
       const w = gone() ?? G.preds[0];
       const off = () => { const q = gone(); if (!q) return 9; const a = Math.atan2(q.pos.x - d.pos.x, q.pos.z - d.pos.z) - d.face; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+      const d0 = d.pos.clone(), o0 = d.owner?.pos.clone();
       const faced = pt.until(() => off() < 0.3 && d.alert > 0.8, 6); G.sound.play = said;
-      return { which: b.dogs.indexOf(d), dogToWolf: +Math.hypot(w.pos.x - d.pos.x, w.pos.z - d.pos.z).toFixed(1), calm, after: +s.toFixed(1), barks, first: +first.toFixed(1), wolf: w.state, faced, alert: +d.alert.toFixed(2), wolfAt: +Math.hypot(w.pos.x - G.ppos.x, w.pos.z - G.ppos.z).toFixed(1), toast: pt.toasts.slice(-3) };
+      // If it did not: how far it and its person walked meanwhile, and how far off the wolf it looked at the end.
+      const walked = [+d0.distanceTo(d.pos).toFixed(1), o0 ? +o0.distanceTo(d.owner.pos).toFixed(1) : null, +off().toFixed(2), d.owner?.task ?? null];
+      return { walked, which: b.dogs.indexOf(d), dogToWolf: +Math.hypot(w.pos.x - d.pos.x, w.pos.z - d.pos.z).toFixed(1), calm, after: +s.toFixed(1), barks, first: +first.toFixed(1), wolf: w.state, faced, alert: +d.alert.toFixed(2), wolfAt: +Math.hypot(w.pos.x - G.ppos.x, w.pos.z - G.ppos.z).toFixed(1), toast: pt.toasts.slice(-3) };
     });
     t.check('the dog is calm with nothing about', dog.calm < 0.1, dog);
     t.check('it barks while the wolf is still far off', dog.barks > 2 && dog.first > 20, dog);
