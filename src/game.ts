@@ -2905,8 +2905,10 @@ export class Game {
   /** Somewhere to stand between two distances of `c`: not inside a house, nor in among the ox team and its cart. */
   private openSpot(c: THREE.Vector3, min: number, max: number): THREE.Vector3 {
     const p = new THREE.Vector3();
-    for (let i = 0; i < 10; i++) {
-      const a = Math.random() * TAU, d = min + Math.random() * (max - min);
+    // Ten tries in the ring, then ten a little further out: a home beside where the cart stands could otherwise send
+    // someone back into the team (the last try is kept when nothing is free).
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * TAU, d = min + Math.random() * (max - min) + (i < 10 ? 0 : 4);
       p.set(c.x + Math.cos(a) * d, 0, c.z + Math.sin(a) * d);
       if (this.world.nav.open(p.x, p.z) && !this.beasts?.inTeam(p.x, p.z)) break;
     }
@@ -2999,6 +3001,8 @@ export class Game {
     switch (n.task) {
       case 'wander':
         if (this.mode === 'play' && this.dialogueNpc !== n && this.wantsShelter(n)) { this.beginShelter(n); break; }
+        // Staring at the stranger, or turned to them, in among the ox team as it is yoked or loaded: out of the way first.
+        if (!n.target && this.beasts?.inTeam(n.pos.x, n.pos.z, 0)) { n.gawk = 0; n.wait = 0; n.target = this.homePoint(); }
         // Standing in the picture while you talk to someone else: a few steps aside.
         if (this.shotLane && n !== this.talkTo && !n.target) {
           const o = this.outOfShot(n.pos.x, n.pos.z);
