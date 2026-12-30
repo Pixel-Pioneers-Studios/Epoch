@@ -2,6 +2,13 @@
 
 What changed in Epoch, newest first.
 
+## 0.2.0, 2026-12-29
+
+The second build on itch.io, from everything below since 0.1.0 (2026-12-22).
+
+### Fixed
+- Mouse look in Safari and other WebKit browsers: a click on the game always asks for the mouse, and if the browser says no, the game tells you to click it.
+
 ## 2026-12-26
 
 ### Added
