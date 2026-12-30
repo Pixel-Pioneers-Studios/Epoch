@@ -64,10 +64,20 @@ you can sprint as long as you like.`,
     const face = await t.page((pt, o) => {
       const G = pt.G, p = G.doctor.pos;
       if (G.talking()) G.closeDialogue();
-      pt.teleport(p.x - 1.8, p.z - 1.8, Math.atan2(1.8, 1.8)); pt.step(0.5);
+      // Walk up from a side with room to stand: a spot picked blind can be inside a hut, and being pushed out of its wall
+      // can leave you past arm's reach of the presence, with the hut door the nearest thing.
+      let spot = null;
+      for (let i = 0; i < 16 && !spot; i++) {
+        const a = (i / 16) * Math.PI * 2, q = p.clone().set(p.x + Math.sin(a) * 1.8, 0, p.z + Math.cos(a) * 1.8), x = q.x, z = q.z;
+        G.world.resolve(q, 0.45);
+        if (Math.hypot(q.x - x, q.z - z) < 0.05) spot = [x, z, a + Math.PI];
+      }
+      spot ??= [p.x - 1.8, p.z - 1.8, Math.atan2(1.8, 1.8)];
+      pt.teleport(...spot); pt.step(0.5);
       const it = G.findInteraction();
+      const D = G.doctor, why = { want: D.want, fig: !!D.fig, fade: +D.fade.toFixed(2), interior: !!G.interior, d: +p.distanceTo(G.ppos).toFixed(2), ills: D.diagnose().map((a) => a.id), talking: G.talking() };
       it?.action(); pt.step(0.3);
-      return { label: it?.label, text: document.getElementById('dlg-text')?.innerText, list: (0, eval)(o)(), at: [p.x, p.y, p.z] };
+      return { why, label: it?.label, text: document.getElementById('dlg-text')?.innerText, list: (0, eval)(o)(), at: [p.x, p.y, p.z] };
     }, `(${opts})`);
     t.note(face);
     t.check('walking up to it offers "Face the presence"', /presence/i.test(face.label ?? ''), face.label);
