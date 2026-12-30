@@ -70,7 +70,13 @@ the lock is back once the dialogue is closed by a click.`,
       await b.send('Page.navigate', { url: `http://127.0.0.1:${op}/` }, top);
       await until(`!!document.querySelector('.load_iframe_btn')`, 20000, 'Run game', top);
       await b.send('Target.activateTarget', { targetId });
-      t.check('Chrome comes to the front', (await os.cmd(`activate ${b.pid}`)) === 'ok' && (await sleep(800), +(await os.cmd('front')) === b.pid));
+      await os.cmd(`activate ${b.pid}`);
+      await sleep(800);
+      const front = +(await os.cmd('front'));
+      const frontName = front > 0 ? execFileSync('ps', ['-p', String(front), '-o', 'comm='], { encoding: 'utf8' }).trim().split('/').pop() : '?';
+      t.check('Chrome comes to the front', front === b.pid, { front: frontName });
+      // loginwindow in front: the Mac's screen is locked, and no input reaches any window. Nothing more can be checked.
+      if (front !== b.pid) throw new Error(`Chrome could not come to the front (in front: ${frontName}${frontName === 'loginwindow' ? ', so the screen is locked' : ''})`);
       // Where the page's top left is on the screen (Chrome's window frame and toolbar above it).
       const o = await ev(`({ x: screenX + (outerWidth - innerWidth) / 2, y: screenY + outerHeight - innerHeight })`, top);
       const at = (x, y) => `${Math.round(o.x + x)} ${Math.round(o.y + y)}`;

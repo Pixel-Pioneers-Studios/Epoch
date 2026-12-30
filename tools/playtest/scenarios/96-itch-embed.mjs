@@ -245,6 +245,37 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       await inFrame(`document.exitPointerLock()`);
       await sleep(300);
 
+      // 3b. The same under WebKit's rules (Safari, Nimbus): the lock is granted only inside a click, requestPointerLock returns
+      // nothing, and a refusal comes as pointerlockerror. The game's own tries in between (each frame, after a dialogue) are
+      // refused; the player's click must still take it.
+      await inFrame(`(() => { const real = Element.prototype.requestPointerLock; window.__wk = { asked: 0, refused: 0, refuseAll: false };
+        Element.prototype.requestPointerLock = function () { __wk.asked++;
+          if (!__wk.refuseAll && window.event?.type === 'click') { real.call(this); return undefined; }
+          __wk.refused++; setTimeout(() => document.dispatchEvent(new Event('pointerlockerror')), 0); return undefined; }; })()`);
+      await sleep(1500);
+      await click(500, 300);
+      await sleep(600);
+      const wk = await inFrame(`({ locked: !!document.pointerLockElement, ...__wk })`);
+      t.check('Under WebKit\'s rules, a click on the game takes the lock', wk.locked, wk);
+      // Moving the mouse while locked reaches the game as movement (what turns the camera, setupMouseLook). Headless pictures
+      // change too much by themselves to show the turn; 108-itch-lock checks the picture with a real mouse.
+      await inFrame(`window.__mv = 0; addEventListener('mousemove', (e) => { if (document.pointerLockElement === document.querySelector('#app canvas')) __mv += Math.abs(e.movementX); })`);
+      for (let i = 1; i <= 15; i++) { await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 500 + i * 20, y: 300 }, top); await sleep(40); }
+      const mv = await inFrame(`__mv`);
+      t.check('Moving the mouse while locked reaches the game as movement', mv >= 200, { movementX: mv });
+      await inFrame(`document.exitPointerLock()`);
+      await sleep(1200);
+      // A browser that refuses every lock: the click is answered by a line asking for a click, and later clicks keep asking.
+      await inFrame(`__wk.refuseAll = true; __wk.asked = 0`);
+      const toastsBefore = await inFrame(`document.getElementById('feed').innerText`);
+      await click(500, 300);
+      await sleep(800);
+      await click(500, 300);
+      await sleep(600);
+      const told = await inFrame(`({ said: /Click the game/.test(document.getElementById('feed').innerText), asked: __wk.asked, feed: document.getElementById('feed').innerText.slice(0, 200) })`);
+      t.check('A refused click is told to click the game, and the next click asks again', told.said && !/Click the game/.test(toastsBefore) && told.asked >= 2, told);
+      await inFrame(`__wk.refuseAll = false`);
+
       // 4. Fullscreen: itch's own button outside the frame, and from inside the frame.
       await click(1030, 20);
       await sleep(1000);
