@@ -72,18 +72,26 @@ export function groundColor(x: number, z: number, y: number, c: THREE.Color, kin
   if (burnt > 0) c.lerp(ASH.set(vnoise(x * 0.7, z * 0.7 + 8) > 0.62 ? 0x57504a : 0x17120f), burnt * 0.95);
   // In a pass the rock is the pass's own, the same in every land, so the two halves of the canyon match where they meet.
   const pa = passAt(x, z), own = pa ? passOwn(pa) : 0;
+  // Its floor is the bed of a dry canyon, not one grey: warm gravel and cooler grit in long patches down its length, worn
+  // slabs showing through, and darker scree heaped at the foot of each wall.
+  let grit = 0;
   if (own > 0) {
-    const wall = passWall(pa!), n = vnoise(pa!.lat * 0.3 + 5, pa!.s * 0.3);
-    c.lerp(PASS_ROCK.copy(PASS_FLOOR).lerp(PASS_CLIFF, wall).multiplyScalar(0.88 + n * 0.24), own);
+    const P = pa!, wall = passWall(P), n = vnoise(P.lat * 0.3 + 5, P.s * 0.3);
+    const foot = smoothstep(PASS.half - 2.2, PASS.half + 0.6, Math.abs(P.lat)) * (1 - wall), long = vnoise(P.lat * 0.08 + 2, P.s * 0.06 + 7);
+    PASS_ROCK.copy(PASS_GRIT).lerp(PASS_GRAVEL, smoothstep(0.3, 0.7, long)).lerp(PASS_FLOOR, 0.35);
+    PASS_ROCK.lerp(PASS_SCREE, foot * (0.55 + 0.3 * n)).lerp(PASS_CLIFF, wall).multiplyScalar(0.84 + n * 0.2 + vnoise(x * 1.3 + 4, z * 1.3) * 0.12);
+    c.lerp(PASS_ROCK, own);
+    grit = own * (1 - wall) * (0.45 + 0.4 * smoothstep(0.25, 0.75, vnoise(P.lat * 0.22 + 11, P.s * 0.17)));
   }
   if (kind) {
-    const rock = Math.max(wRock * 0.85, wStone * 0.55, own) * (1 - wSnow * (1 - own)), sand = Math.max(wSand, wMud) * (1 - own);
-    kind.set(Math.max(wDirt, wStone * 0.45, wPine * 0.5) * (1 - rock) * (1 - sand), rock * (1 - sand), sand);
+    const rock = Math.max(wRock * 0.85, wStone * 0.55, own - grit) * (1 - wSnow * (1 - own)), sand = Math.max(wSand, wMud) * (1 - own);
+    kind.set(Math.max(wDirt, wStone * 0.45, wPine * 0.5, grit) * (1 - rock) * (1 - sand) + grit * rock, rock * (1 - sand), sand);
   }
   return (1 - wStone) * (1 - wDirt) * (1 - wPine * 0.5) * (1 - wRock * 0.8) * (1 - wSand) * (1 - wMud) * (1 - wSnow) * (1 - own) * (1 - burnt);
 }
 const ASH = new THREE.Color();
 const PASS_FLOOR = new THREE.Color(0x9a8d78), PASS_CLIFF = new THREE.Color(0x7d756b), PASS_ROCK = new THREE.Color();
+const PASS_GRAVEL = new THREE.Color(0xa68d68), PASS_GRIT = new THREE.Color(0x8c8579), PASS_SCREE = new THREE.Color(0x675e52);
 
 /** Inside a pass or its walls: nothing of the land grows or lies there (see noise.ts, PASS). */
 const inPass = (x: number, z: number): boolean => { const p = passAt(x, z); return !!p && passOwn(p) > 0.02; };
