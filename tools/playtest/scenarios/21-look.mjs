@@ -57,6 +57,14 @@ the trees and the sky; a night dark enough to fear and light enough to see a wol
     await t.shot('fire-close', 'The fire close up', { focus: 'fire', dist: 4, height: 1.4, aim: 0.7, angle: 0.4, fov: 45 });
     await t.page((pt) => { pt.setPhase(0.3); pt.G.enter('cave'); pt.step(2); });
     await t.shot('cave', 'In the cave, game camera');
+    // The floor pool's soft disc once came from a 2D canvas, and Safari's upload of its nearly clear pixels gave them random
+    // colours: speckles on the floor. Headless Chrome never showed them, so check the texture itself: white pixel data.
+    const pool = await t.page((pt) => {
+      const m = pt.G.interior?.root.children.find((c) => c.material?.blending === 2)?.material.map; // additive: the pool
+      const d = m?.image?.data;
+      return { data: !!d && !m.isCanvasTexture, white: !!d && d.every((v, i) => i % 4 === 3 || v === 255) };
+    });
+    t.check('the cave floor pool is plain white light, no canvas', pool.data && pool.white, pool);
     await t.page((pt) => { pt.leave(); pt.step(1); });
     await t.shot('cave-mouth', 'Back outside');
     // Every setting has to draw the same world, only plainer.

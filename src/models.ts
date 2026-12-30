@@ -2050,17 +2050,25 @@ export interface FireRig {
   glow: THREE.Mesh;
 }
 
-let disc: THREE.CanvasTexture | null = null;
-/** White fading to nothing at the edge: pools of light on the ground. Shared. */
-export function softDisc(): THREE.CanvasTexture {
+let disc: THREE.DataTexture | null = null;
+/** White fading to nothing at the edge: pools of light on the ground. Shared.
+ *  Built pixel by pixel, not drawn on a 2D canvas: Safari/WebKit keeps a canvas premultiplied, and un-premultiplying its
+ *  nearly clear pixels on upload gave them random saturated colours, which showed as coloured speckles in the cave's floor pool. */
+export function softDisc(): THREE.DataTexture {
   if (disc) return disc;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  for (let i = 0; i <= 8; i++) r.addColorStop(i / 8, `rgba(255,255,255,${((Math.cos((i / 8) * Math.PI) + 1) / 2) ** 1.5})`);
-  g.fillStyle = r;
-  g.fillRect(0, 0, 128, 128);
-  return (disc = new THREE.CanvasTexture(c));
+  const n = 128, px = new Uint8Array(n * n * 4).fill(255);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const d = Math.min(1, Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2));
+      px[(y * n + x) * 4 + 3] = Math.round(((Math.cos(d * Math.PI) + 1) / 2) ** 1.5 * 255);
+    }
+  }
+  disc = new THREE.DataTexture(px, n, n);
+  disc.minFilter = THREE.LinearMipmapLinearFilter;
+  disc.magFilter = THREE.LinearFilter;
+  disc.generateMipmaps = true;
+  disc.needsUpdate = true;
+  return disc;
 }
 
 /** A sheet that always turns to face the eye (about its foot), with fire drawn on it. */
