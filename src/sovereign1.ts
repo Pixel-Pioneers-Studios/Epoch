@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as M from './models';
 import { heightAt, mulberry32, WORLD_R } from './noise';
 import type { Game, Npc } from './game';
+import { canvasTexture } from './canvas-texture';
 
 /**
  * Sovereign in Epoch I (PLAN.md section 4, escalation 1): he is never met here, only noticed.
@@ -38,7 +39,7 @@ export const canvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D)
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d')!);
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { canvasTexture } from './canvas-texture';
 
 /**
  * Snow for the ice ages. One shared uniform, the snow line (world Y): ground, rocks, trees and roofs above it turn
@@ -49,7 +50,7 @@ export class Snowfall {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     cx.fillStyle = grad;
     cx.fillRect(0, 0, 32, 32);
-    this.mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0, depthWrite: false });
+    this.mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, map: canvasTexture(cv), transparent: true, opacity: 0, depthWrite: false });
     this.points = new THREE.Points(geo, this.mat);
     this.points.frustumCulled = false;
     this.points.visible = false;

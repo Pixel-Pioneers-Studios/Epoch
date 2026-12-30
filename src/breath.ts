@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { canvasTexture } from './canvas-texture';
 
 /**
  * Breath fog at dawn (PLAN.md section 4: Sovereign has none). The air is coldest just after first light, and everybody
@@ -14,7 +15,7 @@ function puffTexture(): THREE.Texture {
   const x = c.getContext('2d')!, g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c);
+  const t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as M from './models';
 import { makeBlock, cityTime, type Block } from './citykit';
+import { canvasTexture } from './canvas-texture';
 
 export const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -35,7 +36,7 @@ export function glowTex(): THREE.Texture {
   // The way light really falls off, all but gone long before the edge: a gentler slope shows its rim as a disc in the dark.
   for (let i = 0; i <= 24; i++) { const u = i / 24; rg.addColorStop(u, `rgba(255,255,255,${(Math.exp(-u * u * 14) * 0.75 + 0.25 * (1 - u) ** 4) * (1 - u * u)})`); }
   g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
-  t = new THREE.CanvasTexture(c);
+  t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   texCache.set('glow', t);
   return t;
@@ -55,7 +56,7 @@ function blastTex(): THREE.Texture {
     rg.addColorStop(0, `rgba(255,${120 + hot * 120},${30 + hot * 130},0.34)`); rg.addColorStop(1, 'rgba(160,30,0,0)');
     g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
   }
-  t = new THREE.CanvasTexture(c);
+  t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   texCache.set('blast', t);
   return t;
@@ -112,7 +113,7 @@ function puffTex(): THREE.Texture {
     rg.addColorStop(0, 'rgba(255,255,255,0.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
   }
-  t = new THREE.CanvasTexture(c);
+  t = canvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   texCache.set('puff', t);
   return t;

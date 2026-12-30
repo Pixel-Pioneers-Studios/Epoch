@@ -13,6 +13,7 @@ What changed in Epoch, newest first.
 
 ### Fixed
 - In Safari and other WebKit browsers, the pale patch of light on the cave floor by the mouth no longer has red, green and blue specks in it.
+- In Safari and other WebKit browsers, breath at dawn, snowflakes, the time gate's glow, firelight glows and smoke in the cutscenes no longer have red, green, blue or magenta specks in their soft edges.
 - After the first wolf, while the person you saved walks you home, the compass points to the tribe, not to sticks for a fire.
 - Townspeople who stop to stare at you no longer stand in among the oxen while they are yoked or loaded.
 - A dog guarding its person against wolves stops every few steps to stand and stare at them, instead of trotting along looking the other way.

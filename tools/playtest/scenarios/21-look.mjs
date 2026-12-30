@@ -65,8 +65,38 @@ the trees and the sky; a night dark enough to fear and light enough to see a wol
       return { data: !!d && !m.isCanvasTexture, white: !!d && d.every((v, i) => i % 4 === 3 || v === 255) };
     });
     t.check('the cave floor pool is plain white light, no canvas', pool.data && pool.white, pool);
+    const unsettledIn = await t.page((pt) => {
+      // Any 2D canvas with see-through pixels must come through canvasTexture(): Safari wraps its dithered soft edges into
+      // saturated specks otherwise (src/canvas-texture.ts). Opaque canvases are safe as they are.
+      const bad = new Set();
+      pt.G.scene.traverse((o) => {
+        for (const m of [o.material].flat()) {
+          const map = m?.map;
+          if (!map?.isCanvasTexture || map.userData.settled || bad.has(o.name || o.type)) continue;
+          const c = map.image, d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data;
+          if (d?.some((v, i) => i % 4 === 3 && v < 255)) bad.add(o.name || o.type);
+        }
+      });
+      return [...bad];
+    });
+    t.check('see-through canvas textures in the cave go through canvasTexture()', unsettledIn.length === 0, unsettledIn);
     await t.page((pt) => { pt.leave(); pt.step(1); });
     await t.shot('cave-mouth', 'Back outside');
+    const unsettledOut = await t.page((pt) => {
+      // Any 2D canvas with see-through pixels must come through canvasTexture(): Safari wraps its dithered soft edges into
+      // saturated specks otherwise (src/canvas-texture.ts). Opaque canvases are safe as they are.
+      const bad = new Set();
+      pt.G.scene.traverse((o) => {
+        for (const m of [o.material].flat()) {
+          const map = m?.map;
+          if (!map?.isCanvasTexture || map.userData.settled || bad.has(o.name || o.type)) continue;
+          const c = map.image, d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data;
+          if (d?.some((v, i) => i % 4 === 3 && v < 255)) bad.add(o.name || o.type);
+        }
+      });
+      return [...bad];
+    });
+    t.check('see-through canvas textures outside go through canvasTexture()', unsettledOut.length === 0, unsettledOut);
     // Every setting has to draw the same world, only plainer.
     const plain = await t.page(async (pt) => {
       const G = pt.G, s = { ...(await import('/Epoch/src/settings.ts')).DEFAULTS };

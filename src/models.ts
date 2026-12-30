@@ -7,6 +7,7 @@ import { loadKit } from './citykit';
 import { air } from './air';
 import { here } from './place';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { canvasTexture } from './canvas-texture';
 
 const cache = new Map<string, THREE.MeshLambertMaterial>();
 /** Materials shared across the whole game. Unloading an interior must never dispose these. */
@@ -2642,7 +2643,7 @@ export function makePortal(): PortalRig {
     rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(160,250,255,0.9)');
     rg.addColorStop(0.8, 'rgba(40,140,200,0.5)'); rg.addColorStop(1, 'rgba(0,40,80,0)');
     g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(c);
+    return canvasTexture(c);
   })();
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(1.6, 40),

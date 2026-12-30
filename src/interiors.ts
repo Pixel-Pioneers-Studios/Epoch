@@ -5,6 +5,7 @@ import { surface } from './surface';
 import type { Collider } from './world';
 import { frieze, paintScene } from './rockart';
 import { pebbles, potFrieze } from './pottery';
+import { canvasTexture } from './canvas-texture';
 
 /**
  * Interiors are built fresh when you walk in and fully disposed when you walk out.
@@ -340,7 +341,7 @@ export function buildHall(land: 'round' | 'mud' | 'stone' | 'court', paintings: 
   // The tribe's story, painted on the plaster of the back wall.
   const shown = court ? [] : paintings.slice(0, kind === 'round' ? 4 : 5);
   shown.forEach((p, i) => {
-    const tex = new THREE.CanvasTexture(paintScene(p, rng, i === shown.length - 1 ? 0.05 : 0.25));
+    const tex = canvasTexture(paintScene(p, rng, i === shown.length - 1 ? 0.05 : 0.25));
     tex.colorSpace = THREE.SRGBColorSpace;
     const art = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.28), new THREE.MeshLambertMaterial({ map: tex, transparent: true }));
     if (kind === 'round') {
