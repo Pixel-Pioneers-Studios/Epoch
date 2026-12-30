@@ -51,7 +51,8 @@ if (flag('--list')) {
 }
 const [shard, shards] = (args.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number);
 if (!(shard >= 1 && shard <= shards)) { console.error('--shard=K/N, with K from 1 to N'); process.exit(2); }
-const run = (wanted.length ? scenarios.filter((s) => wanted.some((w) => (scenarios.some((o) => o.file === w) ? s.file === w : s.file.includes(w)))) : scenarios).filter((_, i) => i % shards === shard - 1);
+// A scenario marked onlyNamed (one that takes over the Mac's mouse) runs only when asked for by name.
+const run = (wanted.length ? scenarios.filter((s) => wanted.some((w) => (scenarios.some((o) => o.file === w) ? s.file === w : s.file.includes(w)))) : scenarios.filter((s) => !s.onlyNamed)).filter((_, i) => i % shards === shard - 1);
 if (!run.length) { console.error('No scenario matches', wanted.join(' ')); process.exit(2); }
 if (!CHROME) { console.error('No Chrome found; set CHROME=/path/to/chrome'); process.exit(2); }
 

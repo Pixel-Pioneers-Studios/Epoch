@@ -13,15 +13,18 @@ import { extname, join, normalize } from 'node:path';
  * It builds dist-itch (npm run build:itch), runs its own two servers and its own headless Chrome, and drives the real
  * production page from outside, through the DOM, as a player would. The servers count every request and every byte.
  *
- * Not covered: itch's own page (its iframe attributes are copied as remembered, not checked online), and a real mouse
- * (pointer lock is asked for by a dispatched click, which Chrome treats as the player's).
+ * The outer page is itch's own markup for an HTML game, read from https://wronglysod.itch.io/epoch on 2026-12-29: a 960x540
+ * div.game_frame holding a fullscreen button and a placeholder whose data-iframe is the frame (no sandbox; the allow list below);
+ * its Run game button swaps the placeholder for the frame and focuses the frame 100 ms later, and the fullscreen button
+ * fullscreens the frame. Not covered here: a real mouse (pointer lock is asked for by a dispatched click, which Chrome treats
+ * as the player's). 108-itch-lock does that in a headed window with input from macOS.
  */
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 // EPOCH_ITCH_DIST serves a build made elsewhere (another commit's, to compare), without building.
-const DIST = process.env.EPOCH_ITCH_DIST ?? join(ROOT, 'dist-itch');
-const NEST = '/html/123456/';
-const CHROME = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+export const DIST = process.env.EPOCH_ITCH_DIST ?? join(ROOT, 'dist-itch');
+export const NEST = '/html/123456/';
+export const CHROME = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
   '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 /** What a new player may download before the first playable frame of Epoch I (see DEVLOG 2026-12-25, first-load weight). */
 export const FIRST_PLAY_BUDGET = 32e6;
@@ -30,7 +33,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 
 /** The game's host: only files under NEST; everything else is a 404, and written down. */
-function gameServer(log) {
+export function gameServer(log) {
   return createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const entry = { path, t: Date.now(), bytes: 0, status: 404 };
@@ -48,22 +51,36 @@ function gameServer(log) {
   });
 }
 
-/** itch's page: the game in an iframe with itch's allow list, and a fullscreen button of its own outside the frame. */
-const outerPage = (src) => `<!doctype html><html><body style="margin:0;background:#222">
-<button id="fs" style="position:absolute;left:1000px;top:10px">Fullscreen</button>
-<iframe id="game" src="${src}" width="960" height="540" frameborder="0" scrolling="no" allowfullscreen
-  allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated; web-share"
-  style="position:absolute;left:20px;top:20px"></iframe>
-<script>document.getElementById('fs').onclick = () => document.getElementById('game').requestFullscreen();</script>
-</body></html>`;
+/** itch's page (see above): the frame comes only from Run game. The game frame's box is at 20,20; Run game at its middle (500,290). */
+const IFRAME = (src) => `<iframe id="game_drop" src="${src}" frameborder="0" allow="autoplay; fullscreen *; geolocation; microphone; camera; midi; monetization; `
+  + `xr-spatial-tracking; gamepad; gyroscope; accelerometer; xr; cross-origin-isolated; web-share" allowtransparency="true" allowfullscreen="true" `
+  + `webkitallowfullscreen="true" mozallowfullscreen="true" msallowfullscreen="true" scrolling="no"></iframe>`;
+export const RUN_GAME = { x: 500, y: 290 };
+export const outerPage = (src) => `<!doctype html><html><head><style>
+body { margin: 0; background: #222 } .game_frame { position: absolute; left: 20px; top: 20px; background: #191919 }
+.game_frame iframe { width: 100%; height: 100%; display: block; border: 0 } .fullscreen_btn { position: absolute; left: 980px; top: -10px }
+.load_iframe_btn { position: absolute; left: 400px; top: 245px; width: 160px; height: 50px }
+</style></head><body>
+<div class="game_frame game_pending" style="width: 960px; height: 540px" data-width="960" data-height="540"><button class="fullscreen_btn" title="Enter fullscreen">Fullscreen</button><div class="iframe_placeholder" data-iframe="${IFRAME(src).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}"><button class="button load_iframe_btn">Run game</button></div></div>
+<script>
+const box = document.querySelector('.game_frame');
+document.querySelector('.load_iframe_btn').onclick = () => {
+  const p = document.querySelector('.iframe_placeholder');
+  p.outerHTML = p.dataset.iframe;
+  box.classList.add('game_loaded'); box.classList.remove('game_pending');
+  const f = document.getElementById('game_drop');
+  setTimeout(() => f.focus(), 100);
+};
+document.querySelector('.fullscreen_btn').onclick = () => document.querySelector('.game_frame iframe')?.requestFullscreen();
+</script></body></html>`;
 
 const listen = (srv, host) => new Promise((r) => srv.listen(0, host, () => r(srv.address().port)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A small DevTools client: the page, and the game's frame (its own target, being cross-site). */
-async function browser() {
+export async function browser({ headed = false } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'epoch-itch-'));
-  const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,720', '--no-first-run',
+  const proc = spawn(CHROME, [...(headed ? [] : ['--headless=new']), '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,720', '--no-first-run',
     '--no-default-browser-check', '--mute-audio', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe'] });
   const wsUrl = await new Promise((res, rej) => {
@@ -87,7 +104,7 @@ async function browser() {
     setTimeout(() => { if (pending.delete(id)) rej(new Error(`no answer to ${method}`)); }, 120000);
   });
   const close = async () => { try { ws.close(); } catch { /* */ } proc.kill(); await sleep(500); try { rmSync(profile, { recursive: true, force: true }); } catch { /* */ } };
-  return { send, on: (h) => handlers.push(h), close };
+  return { send, on: (h) => handlers.push(h), close, pid: proc.pid };
 }
 
 export default {
@@ -169,9 +186,17 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       const click = async (x, y) => {
         for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }, top);
       };
+      /** itch's Run game, once the top page has loaded: the frame exists only after it. */
+      const runGame = async () => {
+        for (const t0 = Date.now(); !(await inFrame(`!!document.querySelector('.load_iframe_btn')`, false, top).catch(() => false)); await sleep(100)) {
+          if (Date.now() - t0 > 20000) throw new Error('no Run game button');
+        }
+        await click(RUN_GAME.x, RUN_GAME.y);
+      };
 
       // 1. First visit, fresh profile.
       await b.send('Page.navigate', { url: `http://127.0.0.1:${op}/` }, top);
+      await runGame();
       await until(TITLE, 180000, 'title');
       await sleep(1500); // anything fetched just after the title shows
       const outside = log.filter((e) => !e.path.startsWith(NEST)).map((e) => e.path);
@@ -230,7 +255,7 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       const fs2 = await inFrame(`document.documentElement.requestFullscreen().then(() => !!document.fullscreenElement, (e) => String(e))`, true);
       await inFrame(`document.exitFullscreen().catch(() => {})`, true).catch(() => {});
       await sleep(600);
-      t.check('Fullscreen from itch\'s button fills the screen with the game', fs1.fs === 'game' && inner1.w > 960 && inner1.canvas > 960, { fs1, inner1 });
+      t.check('Fullscreen from itch\'s button fills the screen with the game', fs1.fs === 'game_drop' && inner1.w > 960 && inner1.canvas > 960, { fs1, inner1 });
       t.check('Fullscreen from inside the frame is allowed', fs2 === true, fs2);
 
       // 5. The model store kept the models, and a reload of the frame keeps the save (autosaved as the page goes).
@@ -257,7 +282,7 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       if (notes.length) t.note('Before it could be saved, the pause menu said: ' + notes.join(' / '));
       const r0 = Date.now();
       await inFrame(`window.__old = true`);
-      await inFrame(`document.getElementById('game').src = ${JSON.stringify(src)}`, false, top);
+      await inFrame(`document.getElementById('game_drop').src = ${JSON.stringify(src)}`, false, top);
       await until(TITLE, 180000, 'title after reload');
       const again = log.filter((e) => e.t >= r0);
       const first = await inFrame(`document.querySelector('#title-menu .menu-btn')?.textContent ?? ''`);
@@ -273,6 +298,8 @@ and a new player downloads less than the first-play budget before Epoch I is pla
       frame = null;
       src += '?lang=es';
       await b.send('Page.reload', { ignoreCache: true }, top);
+      await sleep(300);
+      await runGame();
       await until(TITLE, 180000, 'title without the store');
       const refused = await inFrame(`caches.open('x').then(() => 'open', (e) => e.name)`);
       const fetchedAgain = log.filter((e) => e.t >= s0 && e.path.includes('/models/')).length;

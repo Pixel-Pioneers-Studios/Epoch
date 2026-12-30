@@ -5178,12 +5178,16 @@ export class Game {
     const onInput = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key === 'Escape') return;
       this.userFreed = false;
-      this.tryLock();
+      // A click asks every time. WebKit grants the lock only inside the click itself, so the 400 ms guard, set by the game's
+      // own tries in between (after a dialogue, each frame while the page counts as active), must not throw that click away.
+      this.tryLock(e.type === 'click' && e.isTrusted);
     };
     // Bubble phase: a dialogue button's own handler has already closed the dialogue by now.
     const on = { signal: this.bye.signal };
     addEventListener('keydown', onInput, on);
     document.addEventListener('click', onInput, on);
+    // WebKit says no by this event (its requestPointerLock returns nothing); Chrome by a rejected promise as well.
+    document.addEventListener('pointerlockerror', () => this.lockRefused(), on);
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement === canvas) return;
       // The game let go itself (dying, a dialogue): the news can arrive after that has passed (waking up at once).
@@ -5208,13 +5212,31 @@ export class Game {
     return this.mode === 'play' && !this.unsaid && !this.talking() && !this.busy && !this.dead && !this.paused;
   }
 
-  private tryLock(): void {
+  /** `click`: asked from the player's own click, which is never held back by the guard against asking every frame. */
+  private tryLock(click = false): void {
     const canvas = this.renderer.domElement;
     if (!this.canLock() || document.pointerLockElement === canvas) return;
     const now = performance.now();
-    if (now - this.lockTry < 400) return;
+    if (!click && now - this.lockTry < 400) return;
     this.lockTry = now;
-    try { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* ignore */ }
+    if (click) this.lockClick = now;
+    try { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => this.lockRefused()); } catch { this.lockRefused(); }
+  }
+
+  /** When the player last clicked for the lock, and when a refusal was last told. */
+  private lockClick = -1e9;
+  private lockSaid = -1e9;
+  /**
+   * The browser refused the lock. The game's own tries (after a dialogue, on waking) may be refused without a word, since the
+   * player did nothing; a refused click is told, so nobody is left moving a mouse that does nothing. Later clicks ask again.
+   */
+  private lockRefused(): void {
+    const now = performance.now();
+    if (now - this.lockClick > 1500 || now - this.lockSaid < 8000) return;
+    if (!this.canLock() || document.pointerLockElement === this.renderer.domElement) return;
+    if (settings.tutorial && this.tutor.step === 'look') return; // the first hint already asks for a click
+    this.lockSaid = now;
+    this.ui.toast('The mouse is free. <b>Click the game</b> to look around.');
   }
 
   /** Free the cursor while a dialogue or menu needs it; grab it back as soon as play resumes. */

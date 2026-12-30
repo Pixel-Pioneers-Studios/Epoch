@@ -2895,9 +2895,6 @@
  "<b>Epoch I — Spark</b><br>c. 800,000 BCE. You will not age. You will live every year from here to 2879.": [
   "game.ts"
  ],
- "A tribe shelters in a cave over the ridge. <b>Your pack</b> is at your feet: open it to choose what to take.": [
-  "game.ts"
- ],
  "Dawn breaks — Day {0}": [
   "game.ts"
  ],
@@ -4166,6 +4163,12 @@
   "game.ts"
  ],
  "The hunting party drops fresh meat and a hide at camp. <b>(+2 raw meat, +1 hide)</b>": [
+  "game.ts"
+ ],
+ "The mouse is free. <b>Click the game</b> to look around.": [
+  "game.ts"
+ ],
+ "A tribe shelters in a cave over the ridge. <b>Your pack</b> is at your feet: open it to choose what to take.": [
   "game.ts"
  ],
  "He is in the doorway": [
