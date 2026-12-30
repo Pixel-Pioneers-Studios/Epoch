@@ -31,13 +31,13 @@ import { hard } from './foes';
  *   draws off everyone near you before he comes (`lure`). Weakness: he made the noise, so he starts far off (LURE_R), and
  *   whoever comes back has seen the trick and does not go again (`wise`).
  *
- * The man in him (PLAN.md section 4, "the human piece"): once in the epoch, with the blow up that would kill you, he
- * does not bring it down (`spareT`). The arm stays up, his form breaks for a moment, and he lowers it and goes.
+ * The man in him (PLAN.md section 4): on Neutral, once in the epoch, with the blow up that would kill you, he does not
+ * bring it down (`spareT`); on God he passes up no kill. The arm stays up, his form breaks for a moment, and he lowers it and goes.
  *
  * Seen: anyone of the town who sees him out there stops, stares at him and backs off from him (`react`).
  *
- * Caught (the blow that kills you): the usual death, and the town forgets one skill you taught this epoch, the latest
- * one still held (`g.forgetSkill`). It can be taught again, so it never blocks the epoch.
+ * Caught (the blow that kills you): the usual death, and the town forgets one skill you put in through the link this
+ * epoch, the latest one still held (`g.forgetSkill`); what you taught by hand he leaves. It can be taught again, so it never blocks the epoch.
  *
  * Nothing traps you: a hut has a door and he cannot stand in it for ever, never during a lesson, a raid, a talk or the
  * arrival, and the night ends.
@@ -45,8 +45,10 @@ import { hard } from './foes';
 export type Stage3 = 'stalk' | 'hunt' | 'lost' | 'door' | 'search' | 'high' | 'shut' | 'broken';
 /** How it lost him: a trick, the night ending, him giving up, or the weakness of his hide counter. */
 export type LostBy = Trick | 'dawn' | 'gone' | 'slip' | 'spared' | 'driven';
-/** He comes from this night of the epoch on, every second night, this long after dark (seconds, with you out in it). */
-export const FIRST_NIGHT = 2, EVERY_NIGHTS = 2, AFTER_DARK = 30;
+/** On Neutral he comes from this night of the epoch on (on God from the first), this long after dark (seconds, with you
+ * out in it). Which nights follow the route: only after a seen use, and the higher Divergence the fewer nights between
+ * (sovereign.ts, `cadence`). On No technology never. */
+export const FIRST_NIGHT = 2, AFTER_DARK = 30;
 /** How far off he stalks, and how close you may come before he hunts; how long he stalks at most. */
 export const STALK_R = 30, STALK_NEAR = 14, STALK_FOR = 22;
 /** How fast he moves: stalking, hunting (you run at 9) and walking away. */
@@ -218,7 +220,16 @@ export class Chase3 {
   /** Is tonight one he is due, and has he not come yet? */
   due(): boolean {
     const g = this.g;
-    return g.epoch === 3 && g.isNight() && g.day >= FIRST_NIGHT && (g.day - FIRST_NIGHT) % EVERY_NIGHTS === 0 && !g.done.has(`sov3:${g.day}`);
+    if (g.epoch !== 3 || !g.isNight() || g.done.has(`sov3:${g.day}`)) return false;
+    if (g.sovTalk.on || !g.sovereign.rec.marked) return false; // the night he comes only to talk (sovereigntalk.ts)
+    const next = g.sovereign.nextComing(g.route, g.divergence, 3, this.lastNight(), g.god ? 1 : FIRST_NIGHT);
+    return next >= 0 && g.day >= next;
+  }
+  /** The last night he came this epoch, or -1. */
+  lastNight(): number {
+    let n = -1;
+    for (const d of this.g.done) if (/^sov3:\d+$/.test(d)) n = Math.max(n, +d.slice(5));
+    return n;
   }
 
   /** Why he cannot start now, or null. */
@@ -282,6 +293,7 @@ export class Chase3 {
     this.driven = null;
     this.sawHim = new WeakSet(); this.sawSaid = false;
     g.sovereign.encounter();
+    g.sovereign.answer();
     const rec = g.sovereign.rec;
     this.sign = rec.learning && rec.learnedAt <= rec.encounters ? rec.learning : null;
     // The time before he comes in after you, his prints are at the door you hid behind: still there, or laid now.
@@ -422,7 +434,7 @@ export class Chase3 {
     this.swung = false;
     if (this.wind < WIND) return;
     // The blow that would kill you, the first time in the epoch: the man in him holds it.
-    if (d < HIT_R && !g.done.has('sov3-spared') && g.hp - BLOW * hard().dmg <= 0) { this.spare(); return; }
+    if (d < HIT_R && !g.god && !g.done.has('sov3-spared') && g.hp - BLOW * hard().dmg <= 0) { this.spare(); return; }
     this.wind = -RECOVER;
     this.swung = true;
     if (d < HIT_R && g.hurt(BLOW, 'The man in the dark caught you', this.pos) && g.dead) g.forgetSkill();

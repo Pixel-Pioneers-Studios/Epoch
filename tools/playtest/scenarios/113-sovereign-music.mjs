@@ -11,6 +11,7 @@ Nothing is audible here: this reads the sound log and the score's notes.`,
       G.arrival = null; G.askT = 1e9; G.hp = 1e6;
       G.preds?.forEach((p) => G.predOff(p)); G.updatePredators = () => {};
       G.foes.update = () => {};
+      G.divergence = 50; G.sovereign.rec.marked = true; // Neutral, past the night he only talks (115 has the routes)
       for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
       const nav = G.world.nav, C = G.chase3;
       // Open ground near the town with nobody about, so that only what each case sets up can lose him.
@@ -22,7 +23,7 @@ Nothing is audible here: this reads the sound log and the score's notes.`,
         if (nav.open(x, z) && !people().some((p) => Math.hypot(p.pos.x - x, p.pos.z - z) < 22)) spot = [x, z];
       }
       window.__spot = spot;
-      G.day = 2; pt.setPhase(0.8);
+      G.sovereign.seen(3, 1); G.day = 2; pt.setPhase(0.8);
       pt.teleport(spot[0], spot[1]);
       // Indoors on the night he is due: he does not come.
       const hut = G.huts[0];
@@ -34,7 +35,7 @@ Nothing is audible here: this reads the sound log and the score's notes.`,
       C.darkT = 0;
       G.leave();
       pt.step(1.5);
-      G.day = 2; pt.setPhase(0.8); C.darkT = 0; C.stage = null; G.sovereignForm.remove();
+      G.sovereign.seen(3, 1); G.day = 2; pt.setPhase(0.8); C.darkT = 0; C.stage = null; G.sovereignForm.remove();
       pt.teleport(spot[0], spot[1]);
       return { spot, inside, startedInside, whyNot, day0, huts: G.huts.length, night: G.isNight(), due: C.due(), blocked: C.blocked(), rec: G.sovereign.save() };
     });

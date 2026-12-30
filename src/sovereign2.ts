@@ -26,6 +26,11 @@ import type { Cand, Game, Interaction, Npc } from './game';
  * - The grain store, a tall basket with a hide tied over it: he cuts the hide through in one straight line and pours the
  *   grain out in a thin line, true as a cord, to a cone as perfect as a spun pot. You scoop it up and pour it back.
  *
+ * What brings him, and what he may touch, follow the route (sovereign.ts, PLAN.md section 4). On No technology he
+ * spoils nothing. Otherwise he comes only after people saw you use technology (`nextDay`), and he spoils only what you
+ * gave them through it (`given`): the fire if the lighter lit it, the rack if hunting or hides went in through the link,
+ * the shaft if hunting did, the water hole if pottery did, the grain if sowing or grinding did. Nothing taught by hand.
+ *
  * The rack, the trestle, the water hole and the basket are here from the start of the epoch. What is out, and where, is kept in `g.done` as `sov2:...`; whether a hit
  * is still open is the record's.
  */
@@ -44,8 +49,11 @@ const STATIONS: Record<Station, { prop: string; cut: string; r: number[]; key: s
 const STATION_LIST = Object.keys(STATIONS) as Station[];
 /** What you carry back, in your hands. */
 export const CARRIED: Record<Target2, 'torch' | 'meat' | 'spear' | 'rock' | 'sheaf'> = { fire: 'torch', meat: 'meat', spear: 'spear', water: 'rock', stores: 'sheaf' };
-/** Days from the epoch's first day to the first sabotage, and the least between two. */
-export const FIRST_AFTER = 1, EVERY = 2;
+/** Days from the epoch's first day to the first sabotage on Neutral (on God he may come on the first). The days
+ * between two follow the route and Divergence (sovereign.ts, `cadence`). */
+export const FIRST_AFTER = 1;
+/** Which skills put in through the link give people each thing he may spoil (the fire: lit with the lighter). */
+export const GIVEN_BY: Record<Exclude<Target2, 'fire'>, readonly string[]> = { meat: ['spear', 'hide'], spear: ['spear'], water: ['pottery'], stores: ['sow', 'grind'] };
 /** He does it only by day, while the village is out at work (phase of the day). */
 export const DAY_FROM = 0.08, DAY_TO = 0.55;
 /** How long you have been near a thing (seconds) fades by half in this long. */
@@ -195,8 +203,14 @@ export class Signs2 {
   }
   /** When the next sabotage may come (day), for a scenario. */
   nextDay(): number {
-    const last = this.num('hitday'), start = this.num('start');
-    return last >= 0 ? last + EVERY : start >= 0 ? start + FIRST_AFTER : -1;
+    const g = this.g, start = this.num('start');
+    if (start < 0 || !g.sovereign.rec.marked) return -1; // first he comes once only to talk (sovereigntalk.ts)
+    return g.sovereign.nextComing(g.route, g.divergence, 2, this.num('hitday'), start + (g.god ? 0 : FIRST_AFTER));
+  }
+  /** Did you give them `t` through technology this epoch? Only then is it his to spoil. */
+  given(t: Target2): boolean {
+    const d = this.g.done;
+    return t === 'fire' ? d.has('tech:fire:2') : GIVEN_BY[t].some((k) => d.has(`div:link:2:${k}`));
   }
   /** Where the rack is. */
   rackAt(): THREE.Vector3 | null { return this.stationAt('meat'); }
@@ -297,7 +311,7 @@ export class Signs2 {
 
   /** What he would go after now: the least guarded he can spoil, never the last. */
   choose(): Target2 | null {
-    const opts = TARGETS2.filter((t) => t !== 'fire' || this.g.fireLit).map((t) => ({ t, guard: this.guard(t) }));
+    const opts = TARGETS2.filter((t) => this.given(t) && (t !== 'fire' || this.g.fireLit)).map((t) => ({ t, guard: this.guard(t) }));
     return this.g.sovereign.pick(opts) as Target2 | null;
   }
 
@@ -314,6 +328,7 @@ export class Signs2 {
     for (const d of [...g.done]) if (d.startsWith('sov2:hitday@') && d !== `sov2:hitday@${g.day}`) g.done.delete(d);
     for (const d of [...g.done]) if (d.startsWith(`sov2:seen:${t}`) || d.startsWith(`sov2:told:${t}`) || d.startsWith(`sov2:end:${t}`) || d.startsWith(`sov2:carry:${t}`)) g.done.delete(d);
     g.sovereign.hit(t, 2);
+    g.sovereign.answer();
     if (t === 'fire') {
       g.fireLit = false;
       g.fuel = 0;
@@ -502,6 +517,7 @@ export class Signs2 {
     g.refreshHeld();
     if (t === 'fire') {
       g.fireLit = true;
+      g.done.delete('tech:fire:2'); // blown back to life by hand: no longer the lighter's
       g.fuel = Math.max(g.fuel, 60);
       for (let i = 0; i < 30; i++) g.spark(g.world.firePos, i % 2 ? 0xff9a2a : 0xffe27a, 1);
       g.sound.play('ignite', { at: g.world.firePos, vol: 1, carry: 8 });

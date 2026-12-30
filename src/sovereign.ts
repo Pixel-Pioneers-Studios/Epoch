@@ -10,7 +10,16 @@
  *   he comes; learned as he arms another, it shows at once.
  * - A drive-off move works once, ever.
  * - Sabotage goes after whatever you protect least, and never the same thing twice running.
+ *
+ * What he does depends on the route (divergence.ts, PLAN.md section 4). He keeps count of the uses of technology that
+ * people saw (`seen`), and when he last answered one (`answer`): `nextComing` says from which day he may come again.
+ * - No technology: he never comes to fight or spoil. He comes to talk, once in each epoch (`talked`).
+ * - The first seen use: the night after it he comes once more only to talk, and it is the last time (`marked`).
+ * - Neutral: he comes only after a seen use he has not answered, the day after it at the soonest, and the higher
+ *   Divergence is, the shorter he waits between two comings (`cadence`).
+ * - God: sooner (the same day) and more often (every day), and he no longer waits for a new use.
  */
+import type { Route } from './divergence';
 
 export type Trick = 'hide' | 'sight' | 'tribe';
 export const TRICKS: readonly Trick[] = ['hide', 'sight', 'tribe'];
@@ -41,11 +50,33 @@ export interface SovereignRecord {
   used: DriveOff[];
   /** Every sabotage, in order, and whether it was put right. */
   hits: SabotageHit[];
+  /** Uses of technology that people saw, and how many of them he had seen when he last came for one. */
+  uses: number;
+  answered: number;
+  /** When the first and the latest seen use were (epoch and day), or null. */
+  firstUse: { epoch: number; day: number } | null;
+  lastUse: { epoch: number; day: number } | null;
+  /** Epochs he has come to talk in, on the No-technology route. */
+  talked: number[];
+  /** He has come the night after the first seen use: the last time he only talked. */
+  marked: boolean;
+}
+
+/** Days he waits after a seen use before he comes, and the least days between two comings; null: he never comes to fight. */
+export function cadence(route: Route, v: number): { wait: number; gap: number } | null {
+  if (route === 'none') return null;
+  if (route === 'god') return { wait: 0, gap: 1 };
+  return { wait: 1, gap: v < 34 ? 3 : v < 67 ? 2 : 1 };
 }
 
 export const emptyRecord = (): SovereignRecord => ({
   saves: { hide: 0, sight: 0, tribe: 0 }, armed: [], learning: null, learnedAt: 0, encounters: 0, last: null, used: [], hits: [],
+  uses: 0, answered: 0, firstUse: null, lastUse: null, talked: [], marked: false,
 });
+const when = (v: unknown): { epoch: number; day: number } | null => {
+  const w = v as { epoch?: unknown; day?: unknown } | null;
+  return w && typeof w === 'object' && typeof w.epoch === 'number' && typeof w.day === 'number' ? { epoch: count(w.epoch), day: count(w.day) } : null;
+};
 
 const isTrick = (v: unknown): v is Trick => TRICKS.includes(v as Trick);
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -68,6 +99,12 @@ export function readRecord(raw: unknown): SovereignRecord {
       if (h && typeof h.t === 'string') r.hits.push({ t: h.t, epoch: count(h.epoch), fixed: !!h.fixed });
     }
   }
+  r.uses = count(x.uses);
+  r.answered = Math.min(count(x.answered), r.uses);
+  r.firstUse = r.uses ? when(x.firstUse) : null;
+  r.lastUse = r.uses ? when(x.lastUse) ?? r.firstUse : null;
+  if (Array.isArray(x.talked)) for (const e of x.talked) if (typeof e === 'number' && !r.talked.includes(e)) r.talked.push(e);
+  r.marked = !!x.marked;
   return r;
 }
 
@@ -131,6 +168,38 @@ export class Sovereign {
     this.changed();
     return true;
   }
+
+  /* ---------------------------------------------------------- the route: what brings him */
+
+  /** People saw you use technology (Game.diverge). */
+  seen(epoch: number, day: number): void {
+    const r = this.rec;
+    r.uses++;
+    r.lastUse = { epoch, day };
+    r.firstUse ??= { epoch, day };
+    this.changed();
+  }
+  /** He has come for what he saw (a sabotage, a chase). */
+  answer(): void { this.rec.answered = this.rec.uses; this.changed(); }
+  /** Is there a use that brings him? On God any use ever does; on Neutral only one he has not yet answered. */
+  provoked(route: Route): boolean {
+    const r = this.rec;
+    return route === 'god' ? r.uses > 0 : route === 'neutral' && r.uses > r.answered;
+  }
+  /**
+   * The first day of `epoch` he may come to spoil or hunt, or -1 if nothing brings him. `last`: the day he last came in
+   * this epoch (-1 if not yet); `floor`: the earliest day the epoch allows. A use in an earlier epoch counts from its start.
+   */
+  nextComing(route: Route, v: number, epoch: number, last: number, floor: number): number {
+    const c = cadence(route, v);
+    if (!c || !this.provoked(route)) return -1;
+    const u = this.rec.lastUse, use = u && u.epoch === epoch ? u.day + c.wait : 0;
+    return Math.max(floor, use, last >= 0 ? last + c.gap : 0);
+  }
+  /** He came to talk in `epoch` (No technology). */
+  talk(epoch: number): void { if (!this.rec.talked.includes(epoch)) this.rec.talked.push(epoch); this.changed(); }
+  /** He came the night after the first seen use. */
+  mark(): void { this.rec.marked = true; this.changed(); }
 
   /* ---------------------------------------------------------- sabotage */
 

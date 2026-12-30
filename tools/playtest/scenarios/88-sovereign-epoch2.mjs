@@ -16,6 +16,9 @@ shows both hit and both put right.`,
       G.fireLit = G.fireBuilt = G.everLit = true; G.fuel = 100;
       G.preds?.forEach((p) => G.predOff(p)); G.updatePredators = () => {};
       G.foes.update = () => {}; // the raids have their own scenarios
+      G.divergence = 50; G.sovereign.rec.marked = true; // Neutral, past the night he only talks (115 has the routes)
+      for (const k of ['spear', 'hide', 'pottery', 'sow', 'grind']) G.done.add(`div:link:2:${k}`); G.done.add('tech:fire:2'); // all given through technology
+      G.sovereign.seen(2, G.day);
       pt.setPhase(0.15);
       pt.step(2);
       for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
@@ -32,7 +35,7 @@ shows both hit and both put right.`,
     /* ------------------------------------------------ not during a lesson */
     const lesson = await t.page((pt) => {
       const G = pt.G, S = G.signs2, f = G.world.firePos;
-      G.day = S.nextDay();
+      G.sovereign.seen(2, G.day); G.day = S.nextDay();
       pt.teleport(f.x + 2, f.z + 2);
       const n = G.npcs.find((n) => !n.inside);
       G.startLesson(n, G.npcs.length ? 'sow' : 'fire');
@@ -126,7 +129,7 @@ shows both hit and both put right.`,
       pt.leave();
       G.fireLit = true; G.fuel = 100;
       pt.setPhase(0.99); pt.step(0.5);
-      G.day = S.nextDay();
+      G.sovereign.seen(2, G.day); G.day = S.nextDay();
       pt.setPhase(0.12);
       // You go to the rack and stand guard by it, facing away from the fire. The meat is now the better guarded; leave it.
       // Then go back to stand where you stood before: the rack again the least guarded, but he took the meat last.

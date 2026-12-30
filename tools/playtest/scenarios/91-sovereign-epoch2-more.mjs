@@ -22,6 +22,9 @@ back and put it right, and it stands as it was. His record shows all three hit a
       G.fireLit = G.fireBuilt = G.everLit = true; G.fuel = 100;
       G.preds?.forEach((p) => G.predOff(p)); G.updatePredators = () => {};
       G.foes.update = () => {}; // the raids have their own scenarios
+      G.divergence = 50; G.sovereign.rec.marked = true; // Neutral, past the night he only talks (115 has the routes)
+      for (const k of ['spear', 'hide', 'pottery', 'sow', 'grind']) G.done.add(`div:link:2:${k}`); G.done.add('tech:fire:2'); // all given through technology
+      G.sovereign.seen(2, G.day);
       pt.setPhase(0.15);
       pt.step(2);
       for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
@@ -47,7 +50,7 @@ back and put it right, and it stands as it was. His record shows all three hit a
         pt.leave();
         for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
         pt.setPhase(0.99); pt.step(0.5);
-        G.day = Math.max(G.day, S.nextDay());
+        G.sovereign.seen(2, G.day); G.day = Math.max(G.day, S.nextDay());
         pt.setPhase(0.12);
         // Everything but this one is well guarded; you are away on the far side of the village, facing out.
         for (const o of ['fire', 'meat', 'spear', 'water', 'stores']) S.near[o] = o === k ? 0 : 1e5;

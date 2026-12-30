@@ -10,6 +10,7 @@ import { Foes, hard, type FoeKind } from './foes';
 import { Finds } from './finds';
 import { Favors } from './favors';
 import { Doctor } from './doctor';
+import { SovereignTalk } from './sovereigntalk';
 import { Beasts, type Work } from './beasts';
 import { stageFinale, type Cue, type Finale } from './finale';
 import { BAY, heightAt, smoothstep, mulberry32, inLake, WATER_Y, FLINT_AREA, compass, compassWords, ARRIVAL as ARRIVAL_XZ, PASS, passAt, passPoint, type PassSpot } from './noise';
@@ -917,6 +918,8 @@ export class Game {
   readonly signs2 = new Signs2(this);
   /** Sovereign's chase in Epoch III: he stalks at night and hunts, and three things lose him (sovereign3.ts). */
   readonly chase3 = new Chase3(this);
+  /** Sovereign comes to talk: on No technology once an epoch, and the night after your first seen use (sovereigntalk.ts). */
+  readonly sovTalk = new SovereignTalk(this);
   readonly favors = new Favors(this);
   readonly doctor = new Doctor(this);
   readonly beasts = new Beasts(this);
@@ -1745,6 +1748,7 @@ export class Game {
     this.signs1.update(dt);
     this.signs2.update(dt);
     this.chase3.update(dt);
+    this.sovTalk.update(dt);
     this.sovereignForm.update(dt);
     this.sovereignMech.update(dt);
     this.breath.update(dt, this.dawnCold(), [...this.npcs, ...this.villagers].map((n) => n.rig.root), this.camera.position);
@@ -2835,6 +2839,8 @@ export class Game {
 
   private lightFire(by: 'you' | Npc, how: 'flint' | 'tech' = 'flint'): void {
     this.fireLit = true;
+    // A fire lit with the lighter is one Sovereign may put out (sovereign2.ts); one lit by hand he leaves.
+    if (how === 'tech') this.done.add(`tech:fire:${this.epoch}`); else this.done.delete(`tech:fire:${this.epoch}`);
     this.fuel = Math.max(this.fuel, 70);
     for (let i = 0; i < 40; i++) this.spark(this.world.firePos, i % 2 ? 0xff9a2a : 0xffe27a, 1);
     if (how === 'tech') this.sound.play('lighter', { vol: 0.7 });
@@ -4352,6 +4358,7 @@ export class Game {
     }
     this.addAwe(-2); // they watched you fumble and try again, like anyone
     this.teachByHand();
+    this.done.delete(`linked:${this.epoch}:${n.name}:${L.skill}`); // learned by hand now: theirs
     if (L.skill === 'shield') { n.drilled = clean ? 'clean' : 'hand'; this.addMight(clean ? 10 : 8); }
     this.ui.toast(`${this.learn(n, L.skill)}${bonus}`, 'big');
   }
@@ -4467,6 +4474,8 @@ export class Game {
     const key = `div:link:${this.epoch}:${skill}`;
     this.diverge(this.done.has(key) ? 'linkAgain' : 'link');
     this.done.add(key);
+    // Who had what through the link: the only skills Sovereign makes them forget (forgetSkill).
+    this.done.add(`linked:${this.epoch}:${n.name}:${skill}`);
     this.dependence += 12;
     this.addAwe(12);
     this.envy = Math.min(100, this.envy + 8);
@@ -8505,6 +8514,7 @@ export class Game {
   diverge(use: Use): void {
     const was = this.route;
     raise(this.div, DIV.GAIN[use]);
+    if (use !== 'selfish') this.sovereign.seen(this.epoch, this.day); // what brings Sovereign (sovereign.ts)
     this.routeMoved(was);
   }
 
@@ -8762,14 +8772,16 @@ export class Game {
   forgot: { n: Npc; skill: Skill } | null = null;
 
   /**
-   * Sovereign caught you (sovereign3.ts): divergence goes up, and the latest skill taught this epoch that someone still
-   * holds is forgotten. Teaching it again works as it did the first time, so this never blocks the epoch.
+   * Sovereign caught you (sovereign3.ts): the latest skill put in through the link this epoch that someone still holds
+   * is forgotten. One taught by hand is never taken. Teaching it again works as it did the first time, so this never blocks the epoch.
    */
   forgetSkill(): void {
     this.forgot = null;
     const pre = `taught:${this.epoch}:`;
     for (const k of [...this.done].reverse()) {
       if (!k.startsWith(pre)) continue;
+      // Only what went in through the link: a skill taught by hand is theirs, and he leaves it (PLAN.md section 4).
+      if (!this.done.has(`linked:${k.slice("taught:".length)}`)) continue;
       const cut = k.lastIndexOf(':'), name = k.slice(pre.length, cut), skill = k.slice(cut + 1) as Skill;
       const n = this.npcs.find((o) => o.name === name), role = SKILL_ROLE[skill];
       if (!n || (skill === 'fire' ? !n.knowsFire : !role || n.role !== role)) continue;

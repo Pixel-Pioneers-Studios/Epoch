@@ -13,6 +13,7 @@ ends on the summary.`,
       G.arrival = null; G.askT = 1e9;
       G.preds?.forEach((p) => G.predOff(p)); G.updatePredators = () => {};
       G.foes.update = () => {};
+      G.divergence = 50; G.sovereign.rec.marked = true; // Neutral, past the night he only talks (115 has the routes)
       for (let i = 0; i < 5 && G.talking(); i++) { pt.say('escape'); pt.step(0.5); }
       const nav = G.world.nav;
       // Open ground near the town with nobody about, so that nobody's company loses him.
@@ -30,6 +31,7 @@ ends on the summary.`,
       const smith = free[0], scribe = free[1];
       G.learn(smith, 'smelt');
       G.learn(scribe, 'write');
+      G.done.add(`linked:3:${smith.name}:smelt`); G.done.add(`linked:3:${scribe.name}:write`); // both put in through the link: what he can take
       window.__who = [smith.name, scribe.name];
       return { spot, smith: smith.name, scribe: scribe.name, roles: [smith.role, scribe.role], spared: G.done.has('sov3-spared') };
     });
@@ -39,7 +41,7 @@ ends on the summary.`,
     /* ------------------------------------------------ townspeople who see him */
     const saw = await t.page(async (pt) => {
       const G = pt.G, C = G.chase3, [x, z] = window.__spot, nav = G.world.nav;
-      G.day = 8; pt.setPhase(0.8); pt.teleport(x, z); pt.step(0.5);
+      G.sovereign.seen(3, 7); G.day = 8; pt.setPhase(0.8); pt.teleport(x, z); pt.step(0.5);
       // Someone out at night, 10 m from where he will stand, with nothing between.
       const n = G.npcs.find((o) => o.role === 'none' && !window.__who.includes(o.name)) ?? G.npcs[0];
       let at = null;
@@ -69,7 +71,7 @@ ends on the summary.`,
     /* ------------------------------------------------ the kill he passes up */
     const spare = await t.page(async (pt) => {
       const G = pt.G, C = G.chase3, [x, z] = window.__spot;
-      G.day = 2; pt.setPhase(0.8); pt.teleport(x, z);
+      G.sovereign.seen(3, 1); G.day = 2; pt.setPhase(0.8); pt.teleport(x, z);
       G.hp = 1; // any blow kills (it creeps back up as you breathe, but stays far under one blow)
       const saves0 = JSON.stringify(G.sovereign.save().saves), div0 = G.divergence;
       const ok = C.start();
@@ -107,7 +109,7 @@ ends on the summary.`,
     const caught = await t.page(async (pt) => {
       const G = pt.G, C = G.chase3, [x, z] = window.__spot, [smithN, scribeN] = window.__who;
       pt.step(20); C.end();
-      G.day = 4; pt.setPhase(0.8); pt.teleport(x, z);
+      G.sovereign.seen(3, 3); G.day = 4; pt.setPhase(0.8); pt.teleport(x, z);
       G.hp = 1;
       const div0 = G.divergence;
       const ok = C.start();
