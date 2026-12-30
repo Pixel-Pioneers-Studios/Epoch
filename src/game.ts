@@ -8906,6 +8906,8 @@ export class Game {
     const w = this.world, i = this.inv;
     const L = this.lesson;
     if (L) return { label: L.student.name, pos: L.student.pos };
+    // The one you saved off the black wolf walks you home: talking to them counted as meeting the tribe, but the tribe is still ahead.
+    if (this.days.hunt === 'lead' && this.days.victim) return { label: 'Tribe', pos: this.world.firePos };
     if (this.leaving && this.crossing) { const q = this.jetty!.spot(0, 8); return this.crossing.holds ? null : { label: 'Ship', pos: new THREE.Vector3(q.x, 0, q.z) }; }
     if (this.leaving) return { label: 'Pass', pos: new THREE.Vector3(passPoint('out', 4).x, 0, passPoint('out', 4).z) };
     const cur = this.objectives().find((o) => !o.done && !(this.feasted && this.done.has(o.id)));
