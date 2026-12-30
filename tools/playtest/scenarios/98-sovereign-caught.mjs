@@ -3,7 +3,7 @@ export default {
   about: `Epoch III at night. Expect: the first time his blow would kill you, he holds it: his arm stays up, still, his form
 breaks for a moment, and he lowers it and walks off, and nothing is counted. That happens once in the epoch. The next time
 he catches you it is the usual death, and the town also forgets the latest skill you taught this epoch (here, keeping
-records, the one the epoch's goals need), and divergence goes up. The death screen says so; when you wake, the one who
+records, the one the epoch's goals need), and divergence does not move (only seen technology moves it). The death screen says so; when you wake, the one who
 forgot comes to you empty-handed. You can teach it again, and the epoch can still be finished: the years pass and it
 ends on the summary.`,
   query: 'epoch=3',
@@ -127,7 +127,7 @@ ends on the summary.`,
     });
     t.note(caught);
     t.check('caught: the usual death', caught.ok && caught.took > 0 && caught.woke > 0, caught);
-    t.check('the latest skill taught this epoch is forgotten (records), the one before is kept, and divergence goes up', caught.forgot === setup.scribe && caught.skill === 'write' && caught.scribe === 'none' && caught.smith === 'smith' && caught.div === 4, caught);
+    t.check('the latest skill taught this epoch is forgotten (records), the one before is kept, and divergence does not move', caught.forgot === setup.scribe && caught.skill === 'write' && caught.scribe === 'none' && caught.smith === 'smith' && caught.div === 0, caught);
     t.check('the death screen says who forgot what', caught.text.includes(setup.scribe) && /forgot keeping records/.test(caught.text), caught.text);
     t.check('waking, you are told, and they come to you if they are out', caught.told.length === 1 && caught.left === null && (caught.inside || (caught.task === 'errand' && caught.look < 0.5)), caught);
     if (!caught.inside) await t.shot('forgot', 'Woken: the one who forgot comes to you with empty hands', { focus: caught.scribeAt, angle: 0.8, dist: 5, height: 1.8, aim: 1.2 });

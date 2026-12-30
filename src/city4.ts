@@ -276,7 +276,7 @@ export class City4 {
     g.house = HOUSE.saved;
     const lost = g.fired ? 0 : Math.ceil(g.archive / 2);
     g.archive -= lost;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 8);
+    if (!g.god) g.trust = Math.min(100, g.trust + 8);
     for (let i = 0; i < 30; i++) g.spark(s.front, 0xd8e4ea, 0);
     g.ui.toast(lost
       ? `Jar after jar, hand to hand, until it only smokes. The house stands. But the tablets were never baked, and half of them are <b>mud again</b>. ${name} tries to read one, and it comes apart in their fingers. <b>(−${lost} records)</b>`
@@ -288,9 +288,9 @@ export class City4 {
     const g = this.g, s = this.site!, name = this.scribe()?.name;
     this.letBurn = true;
     this.burnT = 0;
-    if (g.path === 'wanderer') g.trust = Math.max(0, g.trust - 6);
+    if (!g.god) g.trust = Math.max(0, g.trust - 6);
     for (const n of this.crew(s.pos)) if (n.errand) { n.errand.t = BURN_LET + 8; n.errand.fear = 0.5; if (n.role === 'scribe') n.errand.kneel = 1; }
-    g.ui.toast(`You stand across the path with your arms out, and nobody gets past you. ${name ? `${name} goes down on their knees. "That is <i>everything</i>. That is everyone we ever were!"` : 'They stare at you as if you had lit it yourself.'} You cannot explain a kiln to them now.${g.path === 'wanderer' ? ' <b>(−6 Trust)</b>' : ''}`, 'big');
+    g.ui.toast(`You stand across the path with your arms out, and nobody gets past you. ${name ? `${name} goes down on their knees. "That is <i>everything</i>. That is everyone we ever were!"` : 'They stare at you as if you had lit it yourself.'} You cannot explain a kiln to them now.${!g.god ? ' <b>(−6 Trust)</b>' : ''}`, 'big');
   }
 
   private collapse(): void {
@@ -304,8 +304,7 @@ export class City4 {
     const g = this.g, s = this.site!, name = this.scribe()?.name;
     g.house = HOUSE.raked;
     g.fired = true;
-    g.divergence += 4;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 18);
+    if (!g.god) g.trust = Math.min(100, g.trust + 18);
     else g.addAwe(8);
     for (let i = 0; i < 26; i++) g.spark(s.front, i % 2 ? 0xb4552e : 0x8a8278, 1);
     g.ui.toast(`You pull one out, knock the ash off, and hit it with a stone. <b>It rings.</b> The fire has baked every tablet as hard as a pot, and every mark is still sharp. ${g.archive ? `<b>All ${g.archive} records, for good.</b>` : ''} Across the sea, this is how most of them will be found, three thousand years from now.`, 'big');
@@ -320,8 +319,7 @@ export class City4 {
     const g = this.g, s = this.site!;
     g.inv.stick -= 3;
     g.fired = true;
-    g.divergence += 5;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 5);
+    if (!g.god) g.trust = Math.min(100, g.trust + 5);
     g.refreshHeld();
     for (let i = 0; i < 16; i++) g.spark(s.front, i % 2 ? 0xff7a2a : 0x77706a, 0);
     g.ui.toast('You stack the tablets like pots, bank the fire round them, and wait. They come out red and ringing. <b>Nothing will ever rub these out.</b> Water will not, and fire has already tried.', 'big');
@@ -418,8 +416,7 @@ export class City4 {
     g.well = 3;
     this.showWell(true);
     this.drawT = 4;
-    g.divergence += 3;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 8);
+    if (!g.god) g.trust = Math.min(100, g.trust + 8);
     else g.dependence += 2;
     g.refreshHeld();
     g.ui.toast('The first bucket comes up brown, the second grey, and the third clear and so cold it hurts. <b>The city has a well.</b> Let the rain stay away: the fields will drink from this.', 'big');
@@ -523,7 +520,7 @@ export class City4 {
       r.rig.root.rotation.y = r.face;
       const talking = g.guest === r;
       r.talk = (r.talk ?? 0) + ((talking ? 1 : 0) - (r.talk ?? 0)) * (1 - Math.exp(-dt * 5));
-      M.animateHuman(r.rig, r.walkT, moving ? 1 : 0, dt, 0, { talk: r.talk * 0.8, kneel: g.path === 'ascendant' ? r.talk : 0, squat: r.squat, tired: moving ? 0 : r.sit ? 0 : 0.5 });
+      M.animateHuman(r.rig, r.walkT, moving ? 1 : 0, dt, 0, { talk: r.talk * 0.8, kneel: g.god ? r.talk : 0, squat: r.squat, tired: moving ? 0 : r.sit ? 0 : 0.5 });
       if (g.refugees > REF.waiting && !to) {
         if (g.refugees === REF.in) this.settle(r, i);
         else if (r.pos.distanceTo(g.ppos) > 40) { r.rig.root.removeFromParent(); this.refugees.splice(i, 1); }
@@ -541,7 +538,7 @@ export class City4 {
   }
 
   private parley(): void {
-    const g = this.g, wand = g.path === 'wanderer';
+    const g = this.g, wand = !g.god;
     g.modal = true;
     g.guest = this.refugees[0] ?? null;
     const feed = 12, send = 6;
@@ -552,7 +549,6 @@ export class City4 {
           g.refugees = REF.in;
           g.food = Math.max(0, g.food - feed);
           g.envy = Math.min(100, g.envy + 10);
-          g.divergence += 3;
           g.addMight(-2);
           if (wand) g.trust = Math.min(100, g.trust + 6);
           else g.dependence += 3;
@@ -569,7 +565,6 @@ export class City4 {
           g.closeDialogue();
           g.refugees = REF.fed;
           g.granary -= send;
-          g.divergence += 1;
           if (wand) g.trust = Math.min(100, g.trust + 3);
           this.leave();
           g.ui.toast(`You have the jars brought out. ${LEADERS[0][0]} weighs one in his arms, and nods. "There is a river in the north, they say." <b>They go on along the shore, a little faster than they came.</b>`, 'big');
@@ -629,7 +624,7 @@ export class City4 {
   }
 
   offer(n: Npc): string {
-    return this.g.path === 'ascendant'
+    return this.g.god
       ? `${n.name} kneels, and lays a spear across your feet. "We have seen you fight. Every one of us has sworn it. <b>Stand in front of us when they come, and tell us where to die.</b>"`
       : `${n.name} has been sent by the others, and is trying to stand up straight. "Somebody has to shout, when it starts. Somebody we'd listen to. <b>We talked about it. We want it to be you.</b> You don't have to say where you learned it."`;
   }
@@ -637,8 +632,8 @@ export class City4 {
   accept(n: Npc): string {
     const g = this.g;
     g.command = 1;
-    if (g.path === 'ascendant') { g.addAwe(6); g.dependence += 6; }
-    return g.path === 'ascendant'
+    if (g.god) { g.addAwe(6); g.dependence += 6; }
+    return g.god
       ? `The shout goes along the wall from one to the next. They will fight harder for you than for their own children. <b>And if you fall, or leave, they will not know how to go on.</b> Orders in the fight: <b>1</b> hold, <b>2</b> advance, <b>3</b> fall back, <b>4</b> form on me.`
       : `"What do we call you?" You give the first name you think of. ${n.name} repeats it, to be sure of it. <b>You have an army, and a name that isn't yours.</b> Orders in the fight: <b>1</b> hold, <b>2</b> advance, <b>3</b> fall back, <b>4</b> form on me.`;
   }
@@ -646,7 +641,7 @@ export class City4 {
   refuse(n: Npc): string {
     this.g.command = 2;
     this.g.addMight(-6);
-    if (this.g.path === 'wanderer') this.g.trust = Math.min(100, this.g.trust + 4);
+    if (!this.g.god) this.g.trust = Math.min(100, this.g.trust + 4);
     return `"The line is yours. I'll stand in it." ${n.name} thinks about that for a while. "Then I suppose I'd better learn to shout."`;
   }
 
@@ -792,7 +787,7 @@ export class City4 {
       + row('The refugees', ['Never came', 'Still waiting at the breach', 'Taken in', 'Fed and sent on', 'Turned away'][g.refugees])
       + row('A well against the drought', g.well === 3 ? 'Yes' : 'No')
       + row('People who can read the new letters', String(g.letters))
-      + row('Might', `${Math.round(g.might)}${g.command === 1 ? (g.path === 'ascendant' ? ', their war god' : ', a captain under a borrowed name') : ''}`);
+      + row('Might', `${Math.round(g.might)}${g.command === 1 ? (g.god ? ', their war god' : ', a captain under a borrowed name') : ''}`);
   }
 }
 

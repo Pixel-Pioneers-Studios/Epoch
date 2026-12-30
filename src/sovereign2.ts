@@ -586,7 +586,7 @@ export class Signs2 {
   };
 
   private tell(t: Target2, n: Npc): string {
-    const you = this.g.path === 'ascendant' ? 'Fire-Giver' : 'Stranger';
+    const you = this.g.god ? 'Fire-Giver' : 'Stranger';
     switch (t) {
       case 'fire': return `${n.name} comes to you, ashen. "${you}. The fire is dead. Somebody pulled it out of the hearth and combed the ash in lines. Lines! Nobody will light it again in there. Not after his hands."`;
       case 'meat': return `${n.name} comes to you. "The meat rack. The pole is cut in two, clean as water. And the meat is dragged off over the grass, a strip, four steps, a strip. Like counting."`;

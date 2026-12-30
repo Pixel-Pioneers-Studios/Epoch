@@ -40,7 +40,7 @@ const flat = (v: THREE.Vector3) => v.clone().setY(0).normalize();
 const _ray = new THREE.Raycaster(), _side = new THREE.Vector3(), _hit = new THREE.Vector3();
 
 export function stageFinale(g: Game): Finale {
-  const f = g.world.firePos, wand = g.path === 'wanderer';
+  const f = g.world.firePos, wand = !g.god;
   const nav = g.world.nav;
   // Somewhere near `p` a person can stand.
   const open = (p: THREE.Vector3): THREE.Vector3 => {

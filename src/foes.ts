@@ -195,11 +195,11 @@ export class Foes {
     }
     const tail = hurt ? ` ${hurt === 1 ? 'One of yours is' : `${hurt} of yours are`} bleeding, and will mend.` : '';
     if (won) {
-      if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 10); else g.addAwe(3);
+      if (!g.god) g.trust = Math.min(100, g.trust + 10); else g.addAwe(3);
       g.addMight(6);
       g.ui.toast(`The last of them goes back over the ridge without looking round. <b>They got nothing.</b>${tail} For a long moment nobody says a word, and then everybody does.`, 'big');
     } else {
-      if (g.path === 'wanderer') g.trust = Math.max(0, g.trust - 5);
+      if (!g.god) g.trust = Math.max(0, g.trust - 5);
       g.ui.toast(`They have what they came for.${tail} <b>They will be back, now that they know the way.</b>`, 'big');
     }
   }

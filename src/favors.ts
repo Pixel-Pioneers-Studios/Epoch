@@ -37,7 +37,7 @@ interface Favor {
 }
 
 const TRUST = (g: Game, n: number): string => {
-  if (g.path === 'wanderer') { g.trust = Math.min(100, g.trust + n); return `+${n} Trust`; }
+  if (!g.god) { g.trust = Math.min(100, g.trust + n); return `+${n} Trust`; }
   g.addAwe(n / 2);
   return `Awe +${n / 2}`;
 };
@@ -70,7 +70,7 @@ const FAVORS: Record<PlaceId, Favor[]> = {
     label: 'Cut the green shoot',
     found: 'Burnt to the root, and the axe marks still in it. You nearly walk away. Then, low down on the side that faces the hills: <b>a shoot as long as your hand, and eleven grey-green leaves.</b> It cannot have been there a week.',
     back: (n) => [
-      { label: `Give ${n.name} the shoot, to plant inside the walls`, say: (m, g) => { g.divergence += 1; return `${m.name} counts the leaves, twice. They plant it by the fire, where everyone will have to walk round it, and stand there daring anybody to complain. "Forty years," they say, "and it will be a tree. Come back and see." <b>You can do that.</b> <b>(${TRUST(g, 10)})</b>`; } },
+      { label: `Give ${n.name} the shoot, to plant inside the walls`, say: (m, g) => { return `${m.name} counts the leaves, twice. They plant it by the fire, where everyone will have to walk round it, and stand there daring anybody to complain. "Forty years," they say, "and it will be a tree. Come back and see." <b>You can do that.</b> <b>(${TRUST(g, 10)})</b>`; } },
       { label: `Tell ${n.name} it is alive, and that you left it where it is`, say: (m, g) => `You left it, you say, and heaped the ash round it. ${m.name} breathes out. "Then it is still ours. The wall can go, the house can go. That is where it stands." <b>(${TRUST(g, 7)})</b>` },
     ],
   }],
@@ -142,7 +142,6 @@ const FAVORS: Record<PlaceId, Favor[]> = {
         disabled: (g) => (g.has('scribe') ? undefined : 'nobody here can write yet'),
         say: (m, g) => {
           g.archive += 1;
-          g.divergence += 2;
           return `The scribe paces it out, writes it down, and both neighbours press their seals into the clay. In your history two cities went to war over a boundary stone like this, and only wrote it down after. <b>This one is written first.</b> <b>(+1 record, ${TRUST(g, 10)})</b>`;
         },
       },

@@ -13,7 +13,7 @@ again; then the empire's road, ships and warehouses, and, only if they were taug
       G.npcs.forEach((n) => { if (n.role === 'teacher' || n.role === 'physician') n.role = 'none'; });
       const free = G.npcs.filter((n) => n.role === 'none');
       (set.roles ?? []).forEach((r, i) => { (free[i] ?? G.npcs[i]).role = r; });
-      G.path = set.path;
+      G.divergence = set.path === 'ascendant' ? 100 : 0;
       Object.assign(c, { sea: 2, ship: 4, ward: 1, led: 4, found: 1, shut: 1, vote: 1, broken: 1, ...set.city });
       c.plague.on = true;
       c.plague.dead.push(...(set.dead ?? []));

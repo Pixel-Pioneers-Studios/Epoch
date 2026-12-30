@@ -353,7 +353,7 @@ export class Days {
     g.bitten = g.npcs.indexOf(n);
     n.phase = 5;
     if (yours) {
-      if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 12);
+      if (!g.god) g.trust = Math.min(100, g.trust + 12);
       g.met = g.seen = true;
       g.ui.toast(`It lets go. <b>${n.name}</b> crawls back toward the cave, and faces look out of the dark at you. <b>(+12 Trust)</b> It will come again. The only thing it has never walked into is a fire.`, 'big');
     } else g.ui.toast(`They come out together, screaming, waving sticks, and the wolf lets go. <b>${n.name}</b> is alive. Tonight. <i>It has never walked into a fire.</i>`, 'big');
@@ -526,7 +526,7 @@ export class Days {
     }
     if (lit && g.everLit && !g.done.has('warmed') && n.task === 'errand' && n.pos.distanceTo(g.world.firePos) < 3) {
       g.done.add('warmed');
-      if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 6);
+      if (!g.god) g.trust = Math.min(100, g.trust + 6);
       g.ui.toast(`<b>${n.name}</b> holds both hands out to the fire, and little by little the shaking stops. <b>(+6 Trust)</b>`);
       this.healBy = g.day + 1;
     }
@@ -580,7 +580,7 @@ export class Days {
     p.state = 'flee';
     p.target = null;
     for (const o of g.npcs) if (o.task === 'errand' && o.errand?.look === p.pos) { o.errand.t = 1 + Math.random() * 2; o.errand.fear = 0; }
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 8);
+    if (!g.god) g.trust = Math.min(100, g.trust + 8);
     g.ui.toast(`${n ? `<b>${n.name}</b> walks to the edge of the light and throws a stick at it.` : 'Somebody shouts at it.'} The wolf turns round, and goes. Then somebody laughs. You don't think any of them has ever laughed at night before.`, 'big');
   }
 

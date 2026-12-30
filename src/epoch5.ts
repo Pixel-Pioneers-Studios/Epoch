@@ -40,7 +40,7 @@ export const TRADES5 = ['soldier', 'soldier', 'farmer', 'farmer', 'ironsmith', '
 const toCamp = (p: { x: number; z: number }): number => Math.atan2(-p.x, -p.z);
 
 export function line5(g: Game, n: Npc, pick: (a: string[]) => string): string {
-  const asc = g.path === 'ascendant', c = g.city5;
+  const asc = g.god, c = g.city5;
   if (c?.broken) return pick([
     '"I keep counting the people in the street. Not for any reason."', '"My neighbour\'s door is open again. I had forgotten what colour it is inside."',
     `${n.name} is sitting in the sun with both hands open on their knees.`, '"It is very quiet, for so many people."',
@@ -66,7 +66,7 @@ export function line5(g: Game, n: Npc, pick: (a: string[]) => string): string {
 }
 
 export function objectives5(g: Game): { id: string; text: string; done: boolean }[] {
-  const c = g.city5!, i = g.inv, wand = g.path === 'wanderer';
+  const c = g.city5!, i = g.inv, wand = !g.god;
   const gate = c.sea ? 'harbour' : 'country';
   const list = [{ id: 'meet', text: wand ? `Go in through the ${gate} gate and speak with someone` : `Go in through the ${gate} gate and let them see you`, done: g.met }];
   if (g.met && c.sea) list.push({ id: 'country', text: 'Go across the city to the country gate, and see what is burning', done: c.sea === SEA.seen });
@@ -581,7 +581,7 @@ export class City5 {
   /** How much of the crowd is with you before anybody has said a word. */
   opening(): number {
     const g = this.g;
-    return Math.max(4, Math.round(9 + (g.path === 'wanderer' ? g.trust * 0.16 : g.awe * 0.2) - this.taken() * 2.5 - this.suspicion * 0.1 + (g.granary >= 20 ? 5 : 0) + this.tries * 9));
+    return Math.max(4, Math.round(9 + (!g.god ? g.trust * 0.16 : g.awe * 0.2) - this.taken() * 2.5 - this.suspicion * 0.1 + (g.granary >= 20 ? 5 : 0) + this.tries * 9));
   }
 
   /** Three people get up, one after another, each with something they are afraid of. */
@@ -596,7 +596,7 @@ export class City5 {
 
   /** What each is afraid of, and what you have to say to it. An answer weighs what you have really done, and no more. */
   private fears(who: Npc[]): { text: string; say: { label: string; k: number; back: string; no?: string; then?: () => void }[] }[] {
-    const g = this.g, asc = g.path === 'ascendant', had = g.npcs.find((n) => this.plague.of(n).s === ILL.had) ?? null;
+    const g = this.g, asc = g.god, had = g.npcs.find((n) => this.plague.of(n).s === ILL.had) ?? null;
     const lived = this.plague.people().filter((p) => this.plague.of(p).s === ILL.had).length;
     const doctor = g.npcs.find((n) => n.role === 'physician')?.name ?? 'the physician';
     return [
@@ -652,12 +652,11 @@ export class City5 {
   }
 
   private count(sway: number): void {
-    const g = this.g, wand = g.path === 'wanderer';
+    const g = this.g, wand = !g.god;
     g.closeDialogue();
     if (sway >= CARRIED) {
       this.vote = 1;
       this.disperse();
-      g.divergence += 6;
       if (wand) { g.trust = Math.min(100, g.trust + 10); this.suspicion = Math.max(0, this.suspicion - 40); } else g.addAwe(6);
       g.ui.toast('The hands go up, and somebody counts them, and then counts them again. <b>The farm people stay. The well stays shut. The ward gets firewood, and turns are drawn for carrying.</b> Nobody cheers. They go down the hill talking, which they had stopped doing.', 'big');
       g.later(() => g.ui.toast('One of the guard is waiting for you at the bottom. "That is the inside settled. <b>They want to know about the outside.</b> At the country gate, when you can."'), 7000);
@@ -688,7 +687,6 @@ export class City5 {
       if (lead && g.command !== 1) g.ui.toast(g.siege!.city.accept(n), 'big');
       else if (!lead) g.command = g.command === 1 ? 1 : 2;
       this.war = WAR.sally;
-      g.divergence += 2;
       if (!lead) g.ui.toast('"At first light, then." They look younger than they did a moment ago. <b>Somebody finds you a shield.</b>', 'big');
     };
     g.ui.openDialogue(`${n.name}, at the country gate`, `From here you can see it: three farms burning, and men sitting in the shade beside them, in no hurry. "Every morning they come a little closer, and shout," ${n.name} says. "<b>We can stay in and let them.</b> Then whoever is still out there comes in tonight, and we are packed tighter than we are now. <b>Or we go out at first light</b>, while they are still finding their boots. There are ${fit.length || 'none'} of us fit to."`, [
@@ -705,9 +703,8 @@ export class City5 {
     this.farm = LATE;
     this.comeIn(this.lateOnes(LATE));
     this.plague.surge(8);
-    g.divergence += 4;
     g.food = Math.max(0, g.food - 6);
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 3);
+    if (!g.god) g.trust = Math.min(100, g.trust + 3);
     g.ui.toast('The bar goes across behind the last of them: an old man, his daughters, a boy with a goat kid down his shirt. <b>Nobody will die outside the wall tomorrow.</b> Inside it there is no room left to lie down in without touching somebody.', 'big');
   }
 
@@ -730,13 +727,12 @@ export class City5 {
 
   /** The field is decided. Losing costs lives and grain, and never the run. */
   private back(won: boolean, down: Npc[], killed: number): void {
-    const g = this.g, wand = g.path === 'wanderer';
+    const g = this.g, wand = !g.god;
     if (won) {
       this.war = WAR.won;
       this.plague.surge(3);
       const grain = Math.min(8, Math.max(0, g.grainCap() - g.granary));
       g.granary += grain;
-      g.divergence += 6;
       g.addMight(12);
       if (wand) g.trust = Math.min(100, g.trust + 8); else g.addAwe(6);
       g.ui.toast(`They are gone over the rise, and nobody chases them. ${killed} of them stay here. Behind you the gate opens, and people come out with buckets, for the fires, and then with sickles, for what is left <b>(+${grain} grain)</b>.${down.length ? ` ${down.map((n) => n.name).join(' and ')} will need carrying.` : ' All of yours are on their feet.'} <b>Tonight some of them can sleep outside the wall.</b>`, 'big');
@@ -759,8 +755,7 @@ export class City5 {
   private breaks(): void {
     const g = this.g;
     this.broken = 1;
-    g.divergence += 5;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 6);
+    if (!g.god) g.trust = Math.min(100, g.trust + 6);
     g.siege!.city.call(g.world.firePos, 6, 4.5, { t: 45 });
     g.ui.toast('A day goes by, and nobody new sits down against a wall. Then another. The pyre by the ward has gone out, and nobody lights it again. <b>People are standing in the street in the sun, with their doors open behind them, not doing anything.</b> It has gone.', 'big');
   }
@@ -769,7 +764,7 @@ export class City5 {
   feast(): void {
     const g = this.g, dead = this.plague.dead, more = this.taken() - (dead.length - this.fallen);
     g.feasted = true;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 12); else g.dependence += 4;
+    if (!g.god) g.trust = Math.min(100, g.trust + 12); else g.dependence += 4;
     for (const n of g.npcs) if (n.task === 'shelter') g.unshelter(n);
     const names = dead.length > 1 ? `${dead.slice(0, -1).join(', ')} and ${dead.at(-1)}` : dead[0];
     g.ui.toast(names || more > 0
@@ -881,8 +876,7 @@ export class City5 {
     const g = this.g;
     this.ship = SHIP.seen; this.shipT = 0;
     this.touch++;
-    g.divergence += 1;
-    g.ui.toast(`He is burning hot, and his eyes are red. He wants water, and when you give him some he cannot keep it. "Half of us," he says. "Before we saw land." ${g.path === 'ascendant' ? 'Behind you they are waiting for you to make him stand up.' : '"Come away from him," somebody calls to you. Nobody comes closer to say it.'}`, 'big');
+    g.ui.toast(`He is burning hot, and his eyes are red. He wants water, and when you give him some he cannot keep it. "Half of us," he says. "Before we saw land." ${g.god ? 'Behind you they are waiting for you to make him stand up.' : '"Come away from him," somebody calls to you. Nobody comes closer to say it.'}`, 'big');
   }
 
   private build(): void {
@@ -891,8 +885,7 @@ export class City5 {
     this.ward = 1;
     this.wardObj.visible = true;
     g.grow(this.wardObj);
-    g.divergence += 4;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 6); else g.dependence += 2;
+    if (!g.god) g.trust = Math.min(100, g.trust + 6); else g.dependence += 2;
     g.refreshHeld();
     g.ui.toast('Twelve beds, an arm\'s length and a half between them, with the wind going through. <b>Upwind of nobody.</b> Now bring the sick here. They will not come on their own.', 'big');
   }
@@ -909,7 +902,6 @@ export class City5 {
     this.shut = 1;
     this.lids[this.bad].visible = true;
     g.grow(this.lids[this.bad]);
-    g.divergence += 3;
     g.ui.toast(`You coil the rope over your shoulder and drag the cover across. A woman with an empty jar watches you do it. "And what do we drink?" <b>It is a fair question. The cistern at the fountain house is cracked, and open to the sky.</b>`, 'big');
   }
 
@@ -919,8 +911,7 @@ export class City5 {
     this.cistern = 1;
     this.cover.visible = true;
     g.grow(this.cover);
-    g.divergence += 3;
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 6); else g.dependence += 2;
+    if (!g.god) g.trust = Math.min(100, g.trust + 6); else g.dependence += 2;
     g.refreshHeld();
     g.ui.toast('Clay into every crack, and a lid that shuts. The first jar comes out so clean that people pass it round to look at. <b>Nobody has to drink from the ground any more.</b>', 'big');
   }

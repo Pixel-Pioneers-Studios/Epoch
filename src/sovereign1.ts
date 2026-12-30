@@ -370,7 +370,7 @@ export class Signs1 {
 
   /** What the one who finds it comes and tells you. */
   private tell(k: Trace, n: Npc): string {
-    const you = this.g.path === 'ascendant' ? 'Sky-one' : 'Stranger';
+    const you = this.g.god ? 'Sky-one' : 'Stranger';
     return k === 'ring'
       ? `${n.name} comes over to you. "${you}. Out on the slope, the grass is burnt in a ring. Round like the moon. No fire does that. It is where the sky-hole was."`
       : k === 'prints'

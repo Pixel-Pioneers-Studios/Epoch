@@ -18,8 +18,8 @@ still sailing in: you are on the quay, ashore, not in the sea and not back in Ep
     const fog = await toFog(t);
     t.check('it comes to early morning in the fog', Math.abs(fog.phase - 0.15) < 0.01 && fog.t < 40, fog);
     t.check('the new land takes over', await through(t));
-    const on = await t.page((pt) => { const G = pt.G; pt.step(18); return { stage: G.crossing.stage, left: +G.crossing.left.toFixed(0), aboard: G.crossing.aboard, dressed: G.dressed, path: G.path, phase: +G.phase.toFixed(2), day: G.day }; });
-    t.check('sailing in, in the coat, by daylight', on.stage === 'in' && on.aboard && on.dressed === 'coat' && on.path === 'ascendant' && on.phase < 0.35, on);
+    const on = await t.page((pt) => { const G = pt.G; pt.step(18); return { stage: G.crossing.stage, left: +G.crossing.left.toFixed(0), aboard: G.crossing.aboard, dressed: G.dressed, god: G.god, phase: +G.phase.toFixed(2), day: G.day }; });
+    t.check('sailing in, in the coat, by daylight', on.stage === 'in' && on.aboard && on.dressed === 'coat' && on.god && on.phase < 0.35, on);
     await t.shot('coat', 'Sailing in, in the coat, game camera');
     // As Continue does it: the save made when the page closes.
     const snap = await t.page((pt) => { const s = pt.G.snapshot(), q = pt.G.city5.quay; return { s: JSON.stringify(s), block: pt.G.saveBlock(false, true), off: +Math.hypot(s.player.x - q.x, s.player.z - q.z).toFixed(1) }; });

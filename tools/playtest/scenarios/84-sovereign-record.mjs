@@ -15,10 +15,12 @@ async function comeBack(t, session, local = {}) {
 async function played(t) {
   for (const t1 = Date.now(); (await t.page((pt) => pt.G.mode)) === 'title' && Date.now() - t1 < 15000;) await new Promise((r) => setTimeout(r, 100));
 }
+/** The route a save is on: its own Divergence state, or an old save's path (src/divergence.ts). */
+const routeOf = (s) => { const d = s.base?.div; if (d) return d.god ? 'god' : d.v > 0 ? 'neutral' : 'none'; return s.path === 'ascendant' ? 'god' : (s.stats?.divergence ?? s.base?.divergence ?? 0) > 0 ? 'neutral' : 'none'; };
 /** What a save says, as in 62-old-saves: the same summary for the file and for the game that loaded it. */
 const count = (l) => l.reduce((m, b) => ({ ...m, [b.k]: (m[b.k] ?? 0) + 1 }), {});
 const told = (s) => ({
-  epoch: s.epoch, land: s.base.place, path: s.path, day: s.day, roles: s.npcs.map((n) => n.role ?? n), stats: s.stats, flags: s.flags,
+  epoch: s.epoch, land: s.base.place, route: routeOf(s), day: s.day, roles: s.npcs.map((n) => n.role ?? n), stats: { ...s.stats, divergence: undefined }, flags: s.flags, // divergence now lives in base.div (route compared above)
   huts: s.huts.length, fields: s.fields.length, pots: s.pots, carts: s.carts, inv: s.inv, done: s.done, inherited: s.base.roles,
   progress: s.base.progress, town: count(s.base.layout ?? []),
 });

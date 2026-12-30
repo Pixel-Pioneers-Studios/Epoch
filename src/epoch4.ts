@@ -52,7 +52,7 @@ export const TRIBE4: [string, number, number, number, boolean][] = [
 ];
 
 export function line4(g: Game, n: Npc, pick: (a: string[]) => string): string {
-  const asc = g.path === 'ascendant', siege = g.siege!;
+  const asc = g.god, siege = g.siege!;
   if (siege.alarm) return pick(['"They are at the wall!"', '"Stay with us. Don\'t go anywhere."']);
   if (n.role === 'soldier') {
     return g.raided
@@ -82,7 +82,7 @@ export function line4(g: Game, n: Npc, pick: (a: string[]) => string): string {
 }
 
 export function objectives4(g: Game): { id: string; text: string; done: boolean }[] {
-  const i = g.inv, wand = g.path === 'wanderer', s = g.siege!;
+  const i = g.inv, wand = !g.god, s = g.siege!;
   const soldiers = s.soldiers().length;
   const smith = g.has('ironsmith');
   return [
@@ -111,7 +111,7 @@ export function legacy4(g: Game): { id: string; text: string; done: boolean }[] 
     ...(home && !home.done ? [home] : []),
     ...(g.refugees === REF.waiting ? [{ id: 'refugees', text: 'There are people sitting on the ground outside the breach. Go and speak to them', done: false }] : []),
     { id: 'well4', text: g.well === 2 ? `Line the well before it falls in: 3 sticks + 2 clay (${Math.min(g.inv.stick, 3)}/3, ${Math.min(g.inv.clay, 2)}/2)` : 'Dig a deep well where the ground is still green, by the hearth (digging stick)', done: g.well === 3 },
-    ...(scribe ? [{ id: 'signs', text: g.letters ? `Let the letters spread (${Math.min(g.letters, 5)}/5 can read)` : `Teach the scribe a script of twenty-two signs (${g.path === 'wanderer' ? `Trust ${TRUST_SIGNS}; ` : ''}1 clay)`, done: g.letters >= 5 }] : []),
+    ...(scribe ? [{ id: 'signs', text: g.letters ? `Let the letters spread (${Math.min(g.letters, 5)}/5 can read)` : `Teach the scribe a script of twenty-two signs (${!g.god ? `Trust ${TRUST_SIGNS}; ` : ''}1 clay)`, done: g.letters >= 5 }] : []),
     { id: 'soldiers4', text: `Keep a standing guard (${Math.min(soldiers, 4)}/4 soldiers)`, done: soldiers >= 4 },
     { id: 'heads', text: `Iron spearheads for the guard, forged at the bloomery (${Math.min(g.ironheads, 4)}/4)`, done: g.ironheads >= 4 },
     { id: 'store4', text: `Grain against the drought (${Math.min(g.granary, 20)}/20)`, done: g.granary >= 20 },
@@ -441,7 +441,6 @@ export class Siege {
         for (let i = 0; i < 24; i++) g.spark(this.site, i % 2 ? 0xff7a2a : 0xffd080, 1);
         if (!g.bloomed) {
           g.bloomed = true;
-          g.divergence += g.path === 'wanderer' ? 5 : 8;
           g.ui.toast('You break the arch open and drag out a spongy, glowing lump, half slag. It looks like a mistake. <b>It is iron</b>, and nobody had to sail to the end of the world for it. Now someone else has to learn this.', 'big');
         } else g.ui.toast('<b>+1 iron bloom</b>');
         g.refreshHeld();
@@ -984,7 +983,7 @@ export class Siege {
     const line = this.soldiers().filter((o) => o.task === 'battle');
     const i = line.indexOf(n);
     const { slot, face } = this.place(i, line.length);
-    const god = g.command === 1 && g.path === 'ascendant';
+    const god = g.command === 1 && g.god;
     // Nerve: steady while you are close, and back to steady between blows; a vision's drill needs you beside them.
     const near = g.ppos.distanceTo(n.pos) < 13 && !g.dead && !g.interior;
     if (god && (g.dead || g.ppos.distanceTo(n.pos) > 22)) { this.shake(n, dt * 9); if (n.task !== 'battle') return { guard: 0 }; }
@@ -1140,10 +1139,9 @@ export class Siege {
       if (n.task === 'down') { n.task = 'recover'; n.timer = 0; n.hp = 40; }
       else if (n.task === 'battle') { n.task = 'wander'; n.target = null; n.wait = 6 + Math.random() * 4; n.phase = 0; }
     }
-    g.divergence += 6;
     g.addMight(this.broke ? 4 : 10);
     this.city.afterRaid();
-    if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + (this.broke ? 8 : 16));
+    if (!g.god) g.trust = Math.min(100, g.trust + (this.broke ? 8 : 16));
     else g.addAwe(this.broke ? 2 : 6);
     g.refreshHeld();
     const hurt = s.wounded ? ` ${s.wounded === 1 ? 'One of them is' : `${s.wounded} of them are`} on the ground, hurt but breathing.` : '';
@@ -1159,7 +1157,7 @@ export class Siege {
     const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? 'Nobody';
     return g.lineLost
       ? `The names go round the fire, and everyone answers to theirs. ${who} eat${names.length === 1 ? 's' : ''} with the rest, and nobody says a word about the line. <b>Across the sea, whole cities had walls and kings and did not live through this. This one did.</b>`
-      : `The names go round the fire, and everyone answers to theirs. ${who} cannot get through a mouthful without someone asking to hold the shield. <b>Across the sea, whole cities are ash tonight. This one learned to stand in a line.</b>${g.path === 'ascendant' ? ' They thank you for it, and not each other.' : ''}`;
+      : `The names go round the fire, and everyone answers to theirs. ${who} cannot get through a mouthful without someone asking to hold the shield. <b>Across the sea, whole cities are ash tonight. This one learned to stand in a line.</b>${g.god ? ' They thank you for it, and not each other.' : ''}`;
   }
 }
 

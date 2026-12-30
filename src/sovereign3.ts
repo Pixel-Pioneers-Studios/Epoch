@@ -37,7 +37,7 @@ import { hard } from './foes';
  * Seen: anyone of the town who sees him out there stops, stares at him and backs off from him (`react`).
  *
  * Caught (the blow that kills you): the usual death, and the town forgets one skill you taught this epoch, the latest
- * one still held (`g.forgetSkill`), and divergence goes up. It can be taught again, so it never blocks the epoch.
+ * one still held (`g.forgetSkill`). It can be taught again, so it never blocks the epoch.
  *
  * Nothing traps you: a hut has a door and he cannot stand in it for ever, never during a lesson, a raid, a talk or the
  * arrival, and the night ends.

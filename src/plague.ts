@@ -311,10 +311,10 @@ export class Plague {
   private touched(): void {
     const g = this.g, c = this.c;
     c.touch++;
-    if (g.path === 'ascendant') g.addAwe(1);
+    if (g.god) g.addAwe(1);
     else { g.trust = Math.min(100, g.trust + 1); c.suspicion = Math.min(100, c.suspicion + 4); }
     if (c.touch === 4) {
-      g.ui.toast(g.path === 'ascendant'
+      g.ui.toast(g.god
         ? 'You have had your hands on four of them, and you are well. They have started bringing the sick out to lie where your shadow will fall.'
         : 'You have had your hands on four of them, and you are well. Two women at a door stop talking as you pass. <b>They have noticed.</b>', 'big');
     }

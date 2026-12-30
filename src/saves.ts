@@ -1,5 +1,6 @@
 import type { Snapshot } from './game';
 import { LOCALE } from './lang';
+import { ROUTE_NAME, divFromSave, route } from './divergence';
 import { ERAS, eraTitle, isEpoch } from './epochs';
 
 /** Save slots in localStorage: one autosave, one quicksave and three manual slots. */
@@ -15,7 +16,7 @@ export const PENDING_LOAD = 'epoch.pendingLoad';
 function valid(s: unknown): s is Snapshot {
   const x = s as Snapshot | null;
   return !!x && x.v === 2 && isEpoch(x.epoch)
-    && (x.path === 'wanderer' || x.path === 'ascendant') && Array.isArray(x.npcs) && typeof x.inv === 'object';
+    && (!!x.base?.div || x.path === 'wanderer' || x.path === 'ascendant') && Array.isArray(x.npcs) && typeof x.inv === 'object';
 }
 
 /**
@@ -32,7 +33,9 @@ export function mend(raw: unknown): Snapshot | null {
   const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
   const fix = <T>(what: string, ok: boolean, v: T): T | undefined => { if (ok) return undefined; torn.push(what); return v; };
   x.epoch = epoch;
-  if (x.path !== 'wanderer' && x.path !== 'ascendant') x.path = fix('your path', false, 'wanderer')!;
+  // The route is in base.div; saves from before it have a path at the top instead (src/divergence.ts reads either).
+  const routed = !!x.base && typeof x.base === 'object' && typeof x.base.div?.v === 'number';
+  if (!routed && x.path !== 'wanderer' && x.path !== 'ascendant') x.path = fix('your route', false, 'wanderer')!;
   if (x.v !== 2) x.v = 2;
   x.savedAt = num(x.savedAt, 0);
   x.playTime = num(x.playTime, 0);
@@ -61,6 +64,7 @@ export function mend(raw: unknown): Snapshot | null {
   }
   x.base.epoch = x.epoch;
   x.base.path ??= x.path;
+  x.base.div = divFromSave(x.base);
   if (!Array.isArray(x.base.progress)) x.base.progress = [];
   if (!Array.isArray(x.base.roles)) x.base.roles = [];
   x.torn = torn.length ? torn : undefined;
@@ -113,6 +117,6 @@ export function describe(s: Snapshot): { title: string; detail: string } {
     : when.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' });
   return {
     title: eraTitle(s.epoch),
-    detail: `Day ${s.day} · ${s.path === 'ascendant' ? 'Ascendant' : 'Wanderer'} · played ${time} · saved ${stamp}`,
+    detail: `Day ${s.day} · ${ROUTE_NAME[route(divFromSave({ ...s.base, path: s.base?.path ?? s.path }))]} · played ${time} · saved ${stamp}`,
   };
 }

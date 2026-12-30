@@ -24,7 +24,7 @@ Nobody stands about idle, nobody walks through a wall or the fire, and the camer
           const G = pt.G;
           G.met = G.contacted = G.seen = G.everLit = G.fireLit = G.fireBuilt = true;
           ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder'].forEach((r, i) => { if (G.npcs[i]) { G.npcs[i].role = r; G.npcs[i].knowsFire = true; } });
-          G.path = p;
+          G.divergence = p === 'ascendant' ? 100 : 0;
         } else pt.resume(e, p);
         const G = pt.G;
         // Epoch III's ending is about writing: two scribes, so there is a house of tablets (or a temple) to stage it at.

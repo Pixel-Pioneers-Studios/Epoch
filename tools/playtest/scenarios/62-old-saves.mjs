@@ -12,10 +12,12 @@ async function comeBack(t, session, local = {}) {
   await t.back();
 }
 
+/** The route a save is on: its own Divergence state, or an old save's path (src/divergence.ts). */
+const routeOf = (s) => { const d = s.base?.div; if (d) return d.god ? 'god' : d.v > 0 ? 'neutral' : 'none'; return s.path === 'ascendant' ? 'god' : (s.stats?.divergence ?? s.base?.divergence ?? 0) > 0 ? 'neutral' : 'none'; };
 /** What a save says, in the terms of the game: the same summary for the file and for the game that loaded it. */
 const count = (l) => l.reduce((m, b) => ({ ...m, [b.k]: (m[b.k] ?? 0) + 1 }), {});
 const told = (s) => ({
-  epoch: s.epoch, land: s.base.place, path: s.path, day: s.day, roles: s.npcs.map((n) => n.role ?? n), granary: s.stats.granary, might: s.stats.might, trust: s.stats.trust,
+  epoch: s.epoch, land: s.base.place, route: routeOf(s), day: s.day, roles: s.npcs.map((n) => n.role ?? n), granary: s.stats.granary, might: s.stats.might, trust: s.stats.trust,
   archive: s.stats.archive, well: s.stats.well, letters: s.stats.letters, huts: s.huts.length, fields: s.fields.length, sown: s.fields.filter((f) => f.sown).length, pots: s.pots, carts: s.carts,
   inv: s.inv, done: s.done, flags: s.flags, inherited: s.base.roles, town: count(s.base.layout ?? []),
 });
@@ -44,10 +46,10 @@ ones in the file, and the game has to go on from there. Then the checkpoint from
 
       if (!start) continue; // Epoch I has no checkpoint: a death there starts the story again
       await comeBack(t, { 'epoch.retry': 'continue' }, { 'epoch.save': JSON.stringify(start) });
-      const again = await t.page((pt) => { const s = pt.G.snapshot(); pt.step(3); return { mode: pt.G.mode, epoch: s.epoch, land: s.base.place, path: s.path, inherited: s.base.roles, people: s.npcs.length, town: s.base.layout }; });
+      const again = await t.page((pt) => { const s = pt.G.snapshot(); pt.step(3); return { mode: pt.G.mode, epoch: s.epoch, land: s.base.place, route: pt.G.route, inherited: s.base.roles, people: s.npcs.length, town: s.base.layout }; });
       const want = count(start.layout), have = count(again.town ?? []);
       t.check(`Epoch ${epoch}: the old checkpoint starts it again, in the same land and town`,
-        again.mode === 'play' && again.epoch === epoch && again.land === start.place && again.path === start.path && again.people > 0
+        again.mode === 'play' && again.epoch === epoch && again.land === start.place && again.route === routeOf({ base: start, path: start.path }) && again.people > 0
         && JSON.stringify(again.inherited) === JSON.stringify(start.roles) && Object.keys(want).every((k) => have[k] >= want[k]),
         { ...again, town: undefined, want, have });
     }

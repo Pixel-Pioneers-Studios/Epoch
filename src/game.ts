@@ -53,6 +53,8 @@ import { Spots, hearthRing, type Spot } from './spots';
 import { quality } from './quality';
 import { Interior, InteriorKind, Painting, buildCave, buildHall, buildHut, disposeInterior, animateInterior, clampInterior, INTERIOR_ORIGIN } from './interiors';
 
+import { DIV, ROUTE_NAME, divFromSave, newDiv, raise, lower, route as routeOf, setDiv, tick as tickDiv, type DivState, type Route as DivRoute, type Use } from './divergence';
+/** Old saves only: the two paths the route replaced (see src/divergence.ts). */
 export type Path = 'wanderer' | 'ascendant';
 export type Role = 'none' | 'firekeeper' | 'hunter' | 'hideworker' | 'builder' | 'farmer' | 'baker' | 'potter' | 'scribe' | 'smith' | 'wheelwright' | 'ironsmith' | 'soldier' | 'physician' | 'teacher';
 type Task = 'wander' | 'tend' | 'relight' | 'hunt' | 'feast' | 'watch' | 'practice' | 'farm' | 'assail' | 'flee' | 'shelter' | 'startle' | 'guard' | 'approach'
@@ -161,10 +163,6 @@ const THEFT_TIME = 45;  // seconds between grain going missing while nobody keep
 const SCRIBE_TIME = 30; // seconds for one scribe to fill a tablet
 const MAX_ARCHIVE = 24;
 const MAX_CARTS = 4;
-/** Awe at which they stop seeing a stranger and start seeing a god (the Ascendant's path). */
-const AWE_GOD = 50;
-/** ...and the point below which a god can become a person again. */
-const AWE_HUMAN = 30;
 /** Envy at which someone decides you have to go. */
 const ENVY_ATTACK = 60;
 const GRAVITY = 22;
@@ -200,7 +198,9 @@ export const SKILL_ROLE: Partial<Record<Skill, Role>> = {
 /** What a save remembers: enough to rebuild the valley at the start of an epoch. */
 export interface SaveData {
   epoch: EpochNo;
-  path: Path;
+  /** Old saves only; the route is read from `div` (src/divergence.ts). */
+  path?: Path;
+  div?: DivState;
   awe?: number;
   dressed?: 'coat' | 'hide';
   /** Lights left in the 2879 lighter you carry into this epoch (0: spent, or left behind in the pack). */
@@ -252,7 +252,8 @@ export interface Snapshot {
   savedAt: number;
   playTime: number;
   epoch: EpochNo;
-  path: Path;
+  /** Old saves only: the route is in base.div. */
+  path?: Path;
   /** The start-of-epoch checkpoint that rebuilds the valley before the rest is laid over it (Epochs II and III). */
   base: SaveData;
   player: { x: number; z: number; face: number; pitch: number; hp: number; dressed: 'coat' | 'hide' };
@@ -275,7 +276,7 @@ export interface Snapshot {
   torn?: string[];
 }
 /** Numbers a Snapshot keeps by name. */
-const SNAP_STATS = ['trust', 'awe', 'envy', 'divergence', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge', 'ironheads', 'lootLost',
+const SNAP_STATS = ['trust', 'awe', 'envy', 'dependence', 'food', 'campHides', 'fuel', 'granary', 'archive', 'stolen', 'rivalCd', 'lighterCharge', 'ironheads', 'lootLost',
   'might', 'edge', 'house', 'well', 'refugees', 'letters', 'command'] as const;
 const SNAP_FLAGS = ['met', 'seen', 'contacted', 'meatDelivered', 'cooked', 'feasted', 'hunted', 'fireBuilt', 'fireLit', 'everLit',
   'planted', 'harvested', 'baked', 'wrote', 'recorded', 'smelted', 'lighterOn', 'bloomBuilt', 'bloomed', 'armed', 'raided', 'fired', 'lineLost', 'litNight', 'fireSat'] as const;
@@ -712,7 +713,13 @@ export class Game {
   private fov = CAM_FOV;
   private sens = CAM_SENS;
   private invertY = false;
-  path: Path = 'wanderer';
+  /** Divergence and the route read from it (src/divergence.ts). */
+  div: DivState = newDiv();
+  get divergence(): number { return this.div.v; }
+  /** Sets it outright, for old saves, the doctor and scenarios; play moves it with diverge() and teachByHand(). */
+  set divergence(v: number) { const was = this.route; setDiv(this.div, v); this.routeMoved(was); }
+  get route(): DivRoute { return routeOf(this.div); }
+  get god(): boolean { return this.route === 'god'; }
 
   player: M.HumanRig;
   /** Your two looks: the 2879 coat, and the hide wrap packed to blend in. */
@@ -763,7 +770,7 @@ export class Game {
   hp = 100;
   hurtT = 99;
   dead = false;
-  /** How godlike they think you are. Crossing AWE_GOD puts you on the Ascendant's path. */
+  /** How godlike they think you are. Only a stat: it no longer decides the route. */
   awe = 0;
   /** How much someone resents that. High enough and they come for you. */
   envy = 0;
@@ -957,7 +964,6 @@ export class Game {
   private mammoths: Mammoth[] = [];
   private mammothsGone = false;
   trust = 10;
-  divergence = 0;
   dependence = 0;
 
   met = false;
@@ -1276,11 +1282,11 @@ export class Game {
   /* ============================================================ lifecycle */
 
   /**
-   * Nobody picks a path any more: you come through the gate as yourself, and what you do decides whether they
-   * see a stranger (the Wanderer) or a god (the Ascendant). `path` and `awe` are only passed when resuming.
+   * Nobody picks a route: you come through the gate as yourself, and the technology people see you use decides it
+   * (src/divergence.ts). `div` and `awe` are only passed when resuming.
    */
-  start(quiet = false, path: Path = 'wanderer', awe = 0): void {
-    this.path = path;
+  start(quiet = false, div: DivState = newDiv(), awe = 0): void {
+    this.div = { ...div };
     this.awe = awe;
     this.trust = 10;
     this.setRecord(); // a new game; a save sets its own record after this
@@ -1723,6 +1729,7 @@ export class Game {
     this.updateSpears(dt);
     this.updateDropped(dt);
     this.updateDanger(dt);
+    if (this.mode === 'play') tickDiv(this.div, dt);
     this.updatePredators(dt);
     this.finds.update(dt);
     this.favors.update();
@@ -1803,18 +1810,18 @@ export class Game {
     if (this.siege?.onNightfall()) return;
     if (this.fireLit) {
       // A night you saw the still man out past the fire, nobody feels the dark holds no terror: that waits for a night without him.
-      if (this.epoch === 1 && this.signs1.seenDay === this.day) { if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 5); return; }
+      if (this.epoch === 1 && this.signs1.seenDay === this.day) { if (!this.god) this.trust = Math.min(100, this.trust + 5); return; }
       if (!this.litNight && this.epoch === 1) this.ui.toast('Night falls, but the tribe gathers around the fire. For the first time, the dark holds no terror.');
       else if (this.epoch === 1 && this.day % 3 === 0) this.ui.toast(['Night falls. The tribe banks up the fire and settles in round it.', 'Dark comes down over the valley. Somebody tells a story by the fire, mostly with their arms.', 'Night. The fire cracks, and the little ones fall asleep against whoever is nearest.'][Math.floor(this.day / 3) % 3]);
       this.litNight = true;
-      if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 5);
+      if (!this.god) this.trust = Math.min(100, this.trust + 5);
     } else if (this.epoch > 1) {
       // Towns have their own fires, lamps and roofs: a cold hearth in the square is not a night in a cave.
     } else if (this.cloakedCount() >= 4) {
       this.ui.toast('No fire tonight, but wrapped in their new cloaks the tribe sleeps warm in the cave.');
     } else {
       this.ui.toast('Night falls. Without fire, the tribe huddles shivering in the cave.');
-      if (this.path === 'wanderer' && this.everLit) this.trust = Math.max(0, this.trust - 5);
+      if (!this.god && this.everLit) this.trust = Math.max(0, this.trust - 5);
     }
   }
 
@@ -2592,8 +2599,7 @@ export class Game {
         this.sowField(f);
         if (!this.planted) {
           this.ui.toast('You break the meadow open, drop the seeds into the furrows and cover them. <b>The first field.</b> Nobody here has ever planted anything on purpose.', 'big');
-          if (this.path === 'wanderer') this.divergence += 6;
-          else { this.divergence += 10; this.dependence += 5; }
+          if (this.god) this.dependence += 5;
         }
         this.planted = true;
         this.refreshHeld();
@@ -2640,8 +2646,8 @@ export class Game {
         if (!this.wrote) {
           this.wrote = true;
           this.ui.toast(`You count the jars and press a mark for each into the clay: ${this.granary || 'no'} jars, and a sign for the storehouse. <b>The first written record.</b> The clay remembers, even when people argue.`, 'big');
-          if (this.path === 'wanderer') { this.divergence += 6; this.trust = Math.min(100, this.trust + 10); }
-          else { this.divergence += 10; this.dependence += 6; }
+          if (!this.god) this.trust = Math.min(100, this.trust + 10);
+          else this.dependence += 6;
         }
         this.refreshHeld();
       },
@@ -2662,7 +2668,6 @@ export class Game {
         for (let i = 0; i < 24; i++) this.spark(this.kiln!.pos, i % 2 ? 0xff7a2a : 0x7affc0, 1);
         if (!this.smelted) {
           this.ui.toast('The kiln roars. When it cools, there is a red-gold lump in the ash where the green stone was. <b>Copper.</b> It bends instead of shattering, and it takes an edge.', 'big');
-          this.divergence += this.path === 'wanderer' ? 5 : 8;
         } else this.ui.toast('<b>+1 copper</b>');
         this.smelted = true;
         this.refreshHeld();
@@ -2839,14 +2844,13 @@ export class Game {
       this.inv.flint--;
       if (first) {
         this.trust = Math.min(100, this.trust + 30);
-        this.divergence += 8;
         this.addAwe(4);
         this.ui.toast('Sparks catch the dry grass… <b>FIRE.</b> The tribe cries out and backs away, then slowly creeps closer. They saw you do it with stones they could pick up themselves. (+30 Trust)', 'big');
         this.startleAtFire(false);
       }
     } else {
       this.lighterCharge = Math.max(0, this.lighterCharge - 1);
-      this.divergence += first ? 18 : 3;
+      if (this.witnessed(this.world.firePos)) this.diverge('lighter');
       this.dependence += first ? 15 : 3;
       this.addAwe(first ? 30 : 4);
       this.envy = Math.min(100, this.envy + (first ? 12 : 2));
@@ -3561,7 +3565,7 @@ export class Game {
   private askLine(n: Npc): string {
     const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
     if (this.epoch !== 1) return `${n.name} comes over to you. ${this.line(n)}`;
-    const asc = this.path === 'ascendant', you = asc ? 'Sky-one' : 'Stranger';
+    const asc = this.god, you = asc ? 'Sky-one' : 'Stranger';
     const now: string[] = [];
     if (this.isNight() && !this.fireLit && this.done.has('wolves')) now.push(`"${you}… you hear them? Wolves. Come in${here.shelter.kind === 'cave' ? ' the cave' : 'side'}. Outside, they eat you."`);
     if (this.done.has('cat') && !this.isNight()) now.push('"You go on the big grass? The cat with the long teeth is there. It takes our deer. It takes people too."');
@@ -3839,14 +3843,14 @@ export class Game {
 
   /** The first thing one of the first tribe says to you, if they have something of their own for it. */
   private greeting(n: Npc): string | null {
-    if (this.epoch !== 1 || this.path === 'ascendant' || this.everLit || this.isNight() || n.task === 'watch' || this.npcs[this.bitten] === n) return null;
+    if (this.epoch !== 1 || this.god || this.everLit || this.isNight() || n.task === 'watch' || this.npcs[this.bitten] === n) return null;
     const own = TRIBE_LINES[n.name];
     const a = [...(own?.stranger ?? []), ...(this.dressed === 'coat' ? own?.shining ?? [] : [])];
     return a.length ? (n.lastLine = a[Math.floor(Math.random() * a.length)]) : null;
   }
 
   private line(n: Npc): string {
-    const asc = this.path === 'ascendant';
+    const asc = this.god;
     // Never the same line twice running from the same person.
     const pick = (a: string[]) => {
       const fresh = a.length > 1 ? a.filter((x) => x !== n.lastLine) : a;
@@ -3897,7 +3901,7 @@ export class Game {
 
   /** Epoch II: a village that has forgotten the first tribe, but not what it learned. */
   private line2(n: Npc, pick: (a: string[]) => string): string {
-    const asc = this.path === 'ascendant';
+    const asc = this.god;
     if (n.role === 'farmer') return pick(['"Seeds go in, food comes up. I still don\'t understand it, but it works."', '"The deer eat my field when I sleep. I need a fence."', `${n.name} has dirt to the elbows and looks very pleased about it.`]);
     if (n.role === 'baker') return pick(['"Grind, wet, flip. Grind, wet, flip. My arms are like a bear\'s now."', '"Bring me grain. Everyone wants bread now."']);
     if (n.role === 'potter') return pick(['"A pot holds grain all winter. Mice can\'t get in."', `${n.name} turns a coil of clay in their hands, humming.`]);
@@ -3914,7 +3918,7 @@ export class Game {
 
   /** Epoch III: a town that has grown too big to remember who owes what. */
   private line3(n: Npc, pick: (a: string[]) => string): string {
-    const asc = this.path === 'ascendant';
+    const asc = this.god;
     const scribe = this.npcs.some((o) => o.role === 'scribe');
     if (n.role === 'scribe') return pick(['"Wedge, wedge, circle. Ten and two. The clay never forgets."', '"People bring me arguments now. I bring them the tablet."', `${n.name} has clay under every fingernail and looks very serious about it.`]);
     if (n.role === 'smith') return pick(['"Green stone in, red metal out. I still don\'t know why."', '"A copper blade stays sharp a whole season. Flint? A week."']);
@@ -3980,6 +3984,7 @@ export class Game {
       this.renderDialogue(n, text);
     };
     const flare = (text: string) => () => {
+      this.diverge('flare'); // in a conversation: someone is always watching
       this.addAwe(20);
       this.envy = Math.min(100, this.envy + 5);
       this.dependence += 3;
@@ -4006,7 +4011,7 @@ export class Game {
       opts = hi.say.map((o) => ({
         label: o.label, fn: o.flare ? flare(o.back) : () => { this.envy = Math.min(100, this.envy + (o.envy ?? 0)); humble(o.back, o.trust, o.awe)(); },
       }));
-    } else if (this.path === 'ascendant') {
+    } else if (this.god) {
       text = `${n.name} sees you and goes pale. "${this.epoch === 2 ? 'The Fire-Giver' : 'The one from the old songs'}…" They drop to their knees, and the people behind them do the same.`;
       opts = [
         { label: 'Let them kneel <small>(the old story is true)</small>', fn: () => { this.addAwe(8); this.envy = Math.min(100, this.envy + 10); this.renderDialogue(n, `They stay on their knees until you tell them to rise. <b>(Awe +8)</b>`); } },
@@ -4027,7 +4032,7 @@ export class Game {
 
   private renderDialogue(n: Npc, text: string): void {
     this.sound.play('mumble', { at: n.pos, vol: 0.9, carry: 4, rate: this.voice(n) });
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const opts: DialogueOption[] = [{ label: 'Talk', fn: () => this.renderDialogue(n, this.line(n)) }];
 
     if (wand) {
@@ -4330,17 +4335,16 @@ export class Game {
     n.target = null;
     const clean = L.misses === 0;
     let bonus = '';
-    if (this.path === 'wanderer') {
+    if (!this.god) {
       const t = clean ? 8 : 4;
       this.trust = Math.min(100, this.trust + t);
-      this.divergence += 4;
       bonus = clean ? ` A perfect lesson. (+${t} Trust)` : ` (+${t} Trust)`;
     } else {
-      this.divergence += 6;
       this.dependence += 3;
       bonus = ' They learned it with their own hands, not from a vision.';
     }
     this.addAwe(-2); // they watched you fumble and try again, like anyone
+    this.teachByHand();
     if (L.skill === 'shield') { n.drilled = clean ? 'clean' : 'hand'; this.addMight(clean ? 10 : 8); }
     this.ui.toast(`${this.learn(n, L.skill)}${bonus}`, 'big');
   }
@@ -4452,7 +4456,10 @@ export class Game {
 
   private bestow(n: Npc, skill: Skill): void {
     if (skill !== 'fire') this.takeItems(SKILLS[skill].needs);
-    this.divergence += 10;
+    // The first time a skill goes in through the link this epoch counts in full; the same skill to someone else, a little.
+    const key = `div:link:${this.epoch}:${skill}`;
+    this.diverge(this.done.has(key) ? 'linkAgain' : 'link');
+    this.done.add(key);
     this.dependence += 12;
     this.addAwe(12);
     this.envy = Math.min(100, this.envy + 8);
@@ -4495,7 +4502,7 @@ export class Game {
     this.food = Math.max(0, this.food - dt * 0.09);
     if (this.food <= 0 && this.hungryDay !== this.day) {
       this.hungryDay = this.day;
-      if (this.path === 'wanderer') this.trust = Math.max(0, this.trust - 4);
+      if (!this.god) this.trust = Math.max(0, this.trust - 4);
       this.ui.toast('The tribe is starving. Hunt, and cook what you catch.');
     }
   }
@@ -4720,13 +4727,13 @@ export class Game {
     const NAME: Record<string, string> = { stick: 'sticks', grass: 'dry grass', ore: 'copper ore', bogiron: 'bog ore' };
     const short = Object.entries(def.needs).filter(([k, n]) => (i[k] ?? 0) < n!).map(([k, n]) => `${NAME[k] ?? k} ${i[k] ?? 0}/${n}`);
     if (short.length) return ` <small>· next: get ${short.join(', ')}${where ? ` ${where}` : ''}</small>`;
-    if (this.path === 'wanderer' && this.trust < def.trust) return ` <small>· next: earn Trust (${Math.floor(this.trust)}/${def.trust}): offer gifts, share food, help out</small>`;
+    if (!this.god && this.trust < def.trust) return ` <small>· next: earn Trust (${Math.floor(this.trust)}/${def.trust}): offer gifts, share food, help out</small>`;
     const L = this.lesson;
     if (L) return ` <small>· finish teaching ${L.student.name} first</small>`;
     // The first one free, not the nearest: the panel lights up whenever its text changes, so it should not change as you walk.
     const who = this.npcs.find((n) => free(n));
     return who
-      ? ` <small>· next: talk to ${who.name} (E), who has no job yet, and choose “${this.path === 'wanderer' ? 'Teach' : 'Show them'}: ${def.name}”</small>`
+      ? ` <small>· next: talk to ${who.name} (E), who has no job yet, and choose “${!this.god ? 'Teach' : 'Show them'}: ${def.name}”</small>`
       : ' <small>· everyone is busy: a hunter or someone with no job can learn this</small>';
   }
 
@@ -4754,7 +4761,7 @@ export class Game {
         this.stolen += lost;
         const a = this.npcs[Math.floor(Math.random() * this.npcs.length)];
         const b = this.npcs.find((n) => n !== a && Math.random() < 0.5) ?? this.npcs.find((n) => n !== a)!;
-        if (this.path === 'wanderer') this.trust = Math.max(0, this.trust - 1);
+        if (!this.god) this.trust = Math.max(0, this.trust - 1);
         this.ui.toast(this.quiet.theft++ === 0
           ? `<b>${lost} grain has vanished from the storehouse.</b> ${a.name} blames ${b.name}. ${b.name} blames the storekeeper. Nobody can prove anything. <i>If only someone had counted.</i>`
           : `Grain is missing from the store again (−${lost}). ${a.name} and ${b.name} are shouting about it.`);
@@ -4855,7 +4862,7 @@ export class Game {
   private readRecord(): void {
     this.feasted = true;
     const scribe = this.npcs.find((n) => n.role === 'scribe')!;
-    if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 20);
+    if (!this.god) this.trust = Math.min(100, this.trust + 20);
     else this.dependence += 4;
     this.ui.toast(`${scribe.name} holds up the tablet and reads it out, family by family, jar by jar. There is a long silence. Then ${this.npcs.find((n) => n !== scribe)!.name} laughs, and everyone starts talking at once. <b>For the first time, the town's memory is written down, not argued about.</b>`, 'big');
     this.later(() => this.ui.toast(`Keep teaching: copper from the green stone in the ${compassWords(this.world.oreArea)} hills, wheels, more scribes. Once they can manage without you, rest on the furs in the <b>${here.shelter.name}</b> to let the years pass.`), 6500);
@@ -4865,7 +4872,7 @@ export class Game {
   /** Epoch IV's "feast": after the raid, everyone to the fire. */
   private countTheLiving(): void {
     this.feasted = true;
-    if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 15);
+    if (!this.god) this.trust = Math.min(100, this.trust + 15);
     else this.dependence += 4;
     for (const n of this.npcs) if (n.task === 'shelter') this.unshelter(n);
     this.ui.toast(this.siege!.hearth(), 'big');
@@ -4973,7 +4980,7 @@ export class Game {
       M.setHeld(this.player, null);
       M.animateHuman(this.player, 0, 0, 1, 0);
       const keeper = (this.npcs.find((n) => n.role === 'firekeeper') ?? this.npcs[0]).name;
-      const wand = this.path === 'wanderer';
+      const wand = !this.god;
       const shelter = this.npcs.some((n) => n.role === 'builder');
       if (this.epoch === 5) this.skipLines = this.city5!.skipLines(wand);
       else if (this.epoch === 4) this.skipLines = this.siege!.city.skipLines(wand);
@@ -5546,7 +5553,7 @@ export class Game {
     const c = this.city5;
     if (c) { // painted in the city's own manner, newest last
       const p: Painting[] = ['ships', 'huts', 'fire', 'fields'];
-      if (this.path === 'ascendant') p.splice(2, 1, 'god');
+      if (this.god) p.splice(2, 1, 'god');
       if (c.ward) p.push('nurse');
       if (c.cistern) p.push('water');
       if (c.vote) p.push('vote');
@@ -5554,7 +5561,7 @@ export class Game {
       return p.slice(-6);
     }
     if (this.epoch >= 3) { // a town's own story: no tents, hide cloaks or cave hands on a brick wall. What Epoch III learned is history by IV.
-      const p: Painting[] = ['fields', this.path === 'ascendant' ? 'god' : 'pots', 'fire'];
+      const p: Painting[] = ['fields', this.god ? 'god' : 'pots', 'fire'];
       if (this.epoch > 3 || this.wrote) p.push('tablets');
       if (this.epoch > 3 || this.smelted) p.push('copper');
       return p;
@@ -5564,7 +5571,7 @@ export class Game {
     if (this.epoch === 2 && this.pots) p.push('pots');
     if (this.everLit) p.push('fire');
     if (this.meatDelivered || this.npcs.some((n) => n.role === 'hunter')) p.push('hunt');
-    if (this.path === 'ascendant') p.push('god');
+    if (this.god) p.push('god');
     if (this.huts.length) p.push('huts');
     if (this.cloakedCount() >= 2) p.push('cloaks');
     return p;
@@ -5621,7 +5628,7 @@ export class Game {
       shields: 'Four shields in a row, and four crests, and no faces.',
     });
     const p = this.paintings();
-    this.ui.toast(p.map((k) => say[k]).join(' ') + (this.path === 'wanderer' ? ' <i>You are not in any of them. Good.</i>' : ''), 'big');
+    this.ui.toast(p.map((k) => say[k]).join(' ') + (!this.god ? ' <i>You are not in any of them. Good.</i>' : ''), 'big');
   }
 
   /* ---------------------------------------------------------- huts & the settlement */
@@ -6073,7 +6080,7 @@ export class Game {
   private addMonument(): void {
     for (const [r, s] of [[8, 1], [6.5, 0.8], [5, 0.62]]) {
       const sp = this.hutSpot(14, 44, r);
-      if (sp) return this.placeMonument(sp[0], sp[1], r, s, this.path === 'ascendant');
+      if (sp) return this.placeMonument(sp[0], sp[1], r, s, this.god);
     }
   }
 
@@ -6221,7 +6228,7 @@ export class Game {
       this.sound.motif('meal');
       this.later(() => { if (!this.dead && !this.talking()) { M.setHeld(this.player, 'cooked'); this.oneShot('eat', 1.8); this.later(() => this.refreshHeld(), 1850); } }, 1100);
     }
-    if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + (first ? 20 : 4));
+    if (!this.god) this.trust = Math.min(100, this.trust + (first ? 20 : 4));
     this.refreshHeld();
     if (first && this.epoch >= 2) {
       this.ui.toast('The village tears the bread and passes it hand to hand. Food that came from seeds they chose to plant. <b>Nobody here will ever need to wander after the herds again.</b>', 'big');
@@ -6290,7 +6297,7 @@ export class Game {
 
     const knows = this.npcs.filter((n) => n.knowsFire).length;
     const hunters = this.npcs.filter((n) => n.role === 'hunter').length;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const row = (k: string, v: string) => `<div class="sum-row"><span>${k}</span><b>${v}</b></div>`;
     const next = document.getElementById('next-epoch') as HTMLButtonElement;
     this.progressHist[this.epoch - 1] = this.progress();
@@ -6302,7 +6309,7 @@ export class Game {
       : `You lived through ${num(YEAR_FROM - YEAR_TO)} years as a living legend. The story of the Fire-Giver outlived that tribe by a hundred thousand years. <b>In Epoch II, humanity already knows your name, and looks to you for answers.</b>`;
     document.getElementById('summary-body')!.innerHTML = `
       <p class="sum-lead">Habitual fire use reached in <b>c. 800,000 BCE</b>, about <b>400,000 years ahead</b> of the original timeline.</p>
-      ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('Route', ROUTE_NAME[this.route])}
       ${row('How they saw you', this.dressed === 'coat' ? 'In the 2879 coat' : 'In a hide wrap')}
       ${row('Days taken', String(this.day))}
       ${row(`Found in ${here.name.replace('The ', 'the ')}`, `${this.finds.count().found} / ${this.finds.count().of}`)}
@@ -6314,9 +6321,7 @@ export class Game {
       ${row('Divergence', String(Math.round(this.divergence)))}
       ${row('Humanity progress', `${this.progress()}`)}
       <p class="sum-epilogue">${epilogue}</p>
-      <p class="sum-note">${this.divergence > 40
-        ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
-        : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
+      <p class="sum-note">${this.routeNote()}</p>`;
     this.beginFinale();
   }
 
@@ -6328,7 +6333,7 @@ export class Game {
   }
 
   private endEpoch2(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const farmers = this.npcs.filter((n) => n.role === 'farmer').length;
     const has = (r: Role) => this.npcs.some((n) => n.role === r);
     const span = num(ERAS[2].from - ERAS[2].to);
@@ -6340,7 +6345,7 @@ export class Game {
       : `You lived through another ${span} years as the god of the harvest. <b>Priests now speak for you, and they keep the granary keys.</b>`;
     document.getElementById('summary-body')!.innerHTML = `
       <p class="sum-lead">Farming took hold in <b>c. 10,000 BCE</b>, on the hills where the wild grain already grew.</p>
-      ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('Route', ROUTE_NAME[this.route])}
       ${row('Days taken', String(this.day))}
       ${row(`Found in ${here.name.replace('The ', 'the ')}`, `${this.finds.count().found} / ${this.finds.count().of}`)}
       ${row('Farmers trained', String(farmers))}
@@ -6352,9 +6357,7 @@ export class Game {
       ${row('Progress this epoch', `${Math.round(this.progress())}`)}
       ${row('Humanity progress (both epochs)', `${this.overallProgress()}`)}
       <p class="sum-epilogue">${epilogue}</p>
-      <p class="sum-note">${this.divergence > 60
-        ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
-        : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
+      <p class="sum-note">${this.routeNote()}</p>`;
     this.beginFinale();
   }
 
@@ -6364,7 +6367,7 @@ export class Game {
   }
 
   private endEpoch3(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const scribes = this.npcs.filter((n) => n.role === 'scribe').length;
     const span = num(ERAS[3].from - ERAS[3].to);
     document.getElementById('sum-kicker')!.textContent = 'Epoch III complete';
@@ -6375,7 +6378,7 @@ export class Game {
       : `You lived through another ${span} years at the top of the temple steps. <b>Every tablet in the city begins with your name. The priests who write them decide what you said.</b>`;
     document.getElementById('summary-body')!.innerHTML = `
       <p class="sum-lead">Writing began in <b>c. 3,500 BCE</b>, as a way to stop arguing about grain. It never stopped being useful.</p>
-      ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('Route', ROUTE_NAME[this.route])}
       ${row('Days taken', String(this.day))}
       ${row(`Found in ${here.name.replace('The ', 'the ')}`, `${this.finds.count().found} / ${this.finds.count().of}`)}
       ${row('Scribes trained', String(scribes))}
@@ -6388,14 +6391,12 @@ export class Game {
       ${row('Progress this epoch', `${Math.round(this.progress())}`)}
       ${row('Humanity progress (all epochs)', `${this.overallProgress()}`)}
       <p class="sum-epilogue">${epilogue}</p>
-      <p class="sum-note">${this.divergence > 80
-        ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
-        : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
+      <p class="sum-note">${this.routeNote()}</p>`;
     this.beginFinale();
   }
 
   private endEpoch4(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const soldiers = this.siege!.soldiers().length;
     const span = num(ERAS[4].from - ERAS[4].to);
     document.getElementById('sum-kicker')!.textContent = 'Epoch IV complete';
@@ -6406,7 +6407,7 @@ export class Game {
       : `You lived through another ${span} years in a temple, being asked about the weather. They carved the raid into its wall, with you twice as tall as everyone else. <b>The soldiers who stood in the breach are very small, and at the edge.</b>`;
     document.getElementById('summary-body')!.innerHTML = `
       <p class="sum-lead">Within about fifty years of <b>1177 BCE</b>, most of the great cities of the Bronze Age had been burned or abandoned. Iron needs no tin, and no trade with anyone.</p>
-      ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('Route', ROUTE_NAME[this.route])}
       ${row('Days taken', String(this.day))}
       ${row(`Found in ${here.name.replace('The ', 'the ')}`, `${this.finds.count().found} / ${this.finds.count().of}`)}
       ${row('Ironsmith', this.has('ironsmith') ? 'Yes' : 'No')}
@@ -6419,14 +6420,12 @@ export class Game {
       ${row('Progress this epoch', `${Math.round(this.progress())}`)}
       ${row('Humanity progress (all epochs)', `${this.overallProgress()}`)}
       <p class="sum-epilogue">${epilogue}</p>
-      <p class="sum-note">${this.divergence > 100
-        ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
-        : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
+      <p class="sum-note">${this.routeNote()}</p>`;
     this.beginFinale();
   }
 
   private endEpoch5(row: (k: string, v: string) => string, next: HTMLButtonElement): void {
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const span = num(ERAS[5].from - ERAS[5].to);
     document.getElementById('sum-kicker')!.textContent = 'Epoch V complete';
     document.getElementById('sum-title')!.textContent = 'The Plague Inside the Walls';
@@ -6436,7 +6435,7 @@ export class Game {
       : `You lived through another ${span} years as the god of getting well. They bring you little clay hands and feet, one for each that healed. <b>The city is a rich port in somebody else's empire now, and both sides of its next war have sent to ask which of them you favour.</b>`;
     document.getElementById('summary-body')!.innerHTML = `
       <p class="sum-lead">The plague of <b>430 BCE</b> killed perhaps one in four of the people behind that wall, and came back twice. In the history you remember, nobody there ever found out what helped.</p>
-      ${row('Path', wand ? 'The Wanderer' : 'The Ascendant')}
+      ${row('Route', ROUTE_NAME[this.route])}
       ${row('Days taken', String(this.day))}
       ${row(`Found in ${here.name.replace('The ', 'the ')}`, `${this.finds.count().found} / ${this.finds.count().of}`)}
       ${this.city5!.summaryRows(row)}
@@ -6446,9 +6445,7 @@ export class Game {
       ${row('Progress this epoch', `${Math.round(this.progress())}`)}
       ${row('Humanity progress (all epochs)', `${this.overallProgress()}`)}
       <p class="sum-epilogue">${epilogue}</p>
-      <p class="sum-note">${this.divergence > 120
-        ? 'History has drifted far from what you remember. Your knowledge of what comes next is becoming unreliable.'
-        : 'History still mostly follows the path you remember. Your foresight remains sharp.'}</p>`;
+      <p class="sum-note">${this.routeNote()}</p>`;
     this.beginFinale();
   }
 
@@ -6484,7 +6481,7 @@ export class Game {
    */
   private migrate(to: LaterEpoch): boolean {
     const data: SaveData = {
-      epoch: to, path: this.path, divergence: this.divergence, dependence: this.dependence + (this.path === 'ascendant' ? 5 : 0),
+      epoch: to, div: { ...this.div }, divergence: this.divergence, dependence: this.dependence + (this.god ? 5 : 0),
       progress: [...this.progressHist], roles: this.npcs.map((n) => n.role), awe: this.awe * 0.85, dressed: this.dressed,
       lighter: this.lighterOn ? this.lighterCharge : 0, place: LAND_OF[to], might: this.might * 0.85, edge: this.edge, playTime: this.playTime,
       past4: to === 5 ? { letters: this.letters, well: this.well, refugees: this.refugees, fired: this.fired, lineLost: this.lineLost, might: this.might } : undefined,
@@ -6691,7 +6688,7 @@ export class Game {
 
   private save(): void {
     const data: SaveData = {
-      epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
+      epoch: this.epoch, div: { ...this.div }, divergence: this.divergence, dependence: this.dependence,
       progress: this.progressHist, roles: this.inherited, awe: this.awe, dressed: this.dressed, place: here.id, might: this.might, edge: this.edge, playTime: this.playTime,
       lighter: this.lighterOn ? this.lighterCharge : 0, layout: this.layout.slice(0, this.layoutStart), past4: this.past4,
       sovereign: this.sovereign.save(),
@@ -6789,9 +6786,9 @@ export class Game {
     const num = (k: string) => (this as unknown as Record<string, number>)[k];
     const flag = (k: string) => (this as unknown as Record<string, boolean>)[k];
     return {
-      v: 2, savedAt: Date.now(), playTime: this.playTime, epoch: this.epoch, path: this.path,
+      v: 2, savedAt: Date.now(), playTime: this.playTime, epoch: this.epoch,
       base: {
-        epoch: this.epoch, path: this.path, divergence: this.divergence, dependence: this.dependence,
+        epoch: this.epoch, div: { ...this.div }, divergence: this.divergence, dependence: this.dependence,
         progress: [...this.progressHist], roles: [...this.inherited], awe: this.awe, dressed: this.dressed, place: here.id,
         lighter: this.lighterOn ? this.lighterCharge : 0, layout: [...this.layout], past4: this.past4,
         sovereign: this.sovereign.save(),
@@ -6839,10 +6836,12 @@ export class Game {
 
   /** Rebuild the valley from a full save. Only on a fresh Game, still at the title. */
   loadSnapshot(s: Snapshot): void {
-    if (s.epoch === 1) this.start(true, s.path, s.stats.awe ?? 0);
-    else this.resume(s.epoch, s.path, s.base, true);
+    // Old snapshots keep their path at the top, not in base.
+    const div = divFromSave({ ...s.base, path: s.base?.path ?? s.path, divergence: s.base?.div ? undefined : s.stats.divergence ?? s.base?.divergence });
+    if (s.epoch === 1) this.start(true, div, s.stats.awe ?? 0);
+    else this.resume(s.epoch, div, { ...s.base, div }, true);
     const before = new Set(this.npcs.map((n) => n.role));
-    this.path = s.path;
+    this.div = { ...div };
     const rec = this as unknown as Record<string, number | boolean>;
     for (const k of SNAP_STATS) if (typeof s.stats[k] === 'number') rec[k] = s.stats[k];
     for (const k of SNAP_FLAGS) if (typeof s.flags[k] === 'boolean') rec[k] = s.flags[k];
@@ -7007,13 +7006,14 @@ export class Game {
    * and by the ?epoch= dev shortcut (without one, a typical run is faked). A save that recorded its layout gets
    * exactly that town back, with whatever has been built since the epoch began.
    */
-  resume(epoch: LaterEpoch, path: Path, save?: SaveData, quiet = false): void {
-    for (const _ of this.resuming(epoch, path, save, quiet)) { /* all at once */ }
+  resume(epoch: LaterEpoch, div: DivState | number = 0, save?: SaveData, quiet = false): void {
+    for (const _ of this.resuming(epoch, div, save, quiet)) { /* all at once */ }
   }
 
   /** The same an epoch at a time, for a game made ready between the frames of another. */
-  *resuming(epoch: LaterEpoch, path: Path, save?: SaveData, quiet = false): Generator<boolean | void> {
-    this.start(true, path, save?.awe ?? (path === 'ascendant' ? 65 : 10));
+  *resuming(epoch: LaterEpoch, from: DivState | number = 0, save?: SaveData, quiet = false): Generator<boolean | void> {
+    const div = save ? divFromSave(save) : typeof from === 'number' ? newDiv(from) : from;
+    this.start(true, div, save?.awe ?? (div.god ? 65 : 10));
     if (save?.dressed) this.setDressed(save.dressed);
     const typical1: Role[] = ['firekeeper', 'hunter', 'hunter', 'hideworker', 'builder', 'none'];
     const typical2: Role[] = ['farmer', 'farmer', 'baker', 'potter', 'builder', 'firekeeper', 'hunter', 'none'];
@@ -7040,11 +7040,10 @@ export class Game {
       this.clearCartYard();
     }
     if (save) {
-      this.path = save.path;
-      this.awe = save.awe ?? (save.path === 'ascendant' ? 65 : 10);
+      this.div = divFromSave(save);
+      this.awe = save.awe ?? (this.div.god ? 65 : 10);
       this.lighterCharge = save.lighter ?? LIGHTER_MAX;
       this.lighterOn = this.lighterCharge > 0;
-      this.divergence = save.divergence;
       this.dependence = save.dependence;
       this.progressHist = [...save.progress];
       this.might = save.might ?? this.might;
@@ -7058,7 +7057,7 @@ export class Game {
   static loadSave(): (SaveData & { epoch: LaterEpoch }) | null {
     try {
       const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as (SaveData & { epoch: LaterEpoch }) | null;
-      return s && isLater(s.epoch) && (s.path === 'wanderer' || s.path === 'ascendant') ? s : null;
+      return s && isLater(s.epoch) && (s.div || s.path === 'wanderer' || s.path === 'ascendant') ? s : null;
     } catch { return null; }
   }
 
@@ -7128,7 +7127,7 @@ export class Game {
     this.fire.logs.visible = true;
     this.world.fireCollider = { x: this.world.firePos.x, z: this.world.firePos.z, r: 0.9 };
     this.fuel = 100;
-    if (this.path === 'wanderer') this.trust = 15;
+    if (!this.god) this.trust = 15;
     else this.dependence += 5;
     // The story of you outlives everyone who saw you, a little faded; the grudges do not.
     this.addAwe(-this.awe * 0.15);
@@ -7182,7 +7181,7 @@ export class Game {
     const m = this.world.meadow, md = Math.hypot(m.x, m.z) || 1;
     this.arrive((m.x / md) * 25, (m.z / md) * 25);
     if (quiet) return;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     this.epochCard('<b>Epoch II — The First Harvest</b><br>c. 10,000 BCE. The ice has gone, and the people with it, north to the hills. The camp you knew is a village now, and nobody in it has ever seen you.');
     this.later(() => this.ui.toast(wand
       ? 'The herds are thinning. Wild grain grows thick at the edge of the meadow. They pick it as they pass, and never think to plant it.'
@@ -7235,7 +7234,7 @@ export class Game {
     this.onPage(() => { document.getElementById('craft-help')!.textContent = say('craft'); });
     this.arrive(-5, 21);
     if (quiet) return;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     this.epochCard('<b>Epoch III — Marks in Clay</b><br>c. 3,500 BCE. The village has come down off the hills to the great rivers, and is a town of mud brick now, ringed by fields. There is more grain than anyone can remember, and that is the problem.');
     this.later(() => this.ui.toast(wand
       ? 'Everyone says they gave more to the storehouse than they did. Nobody can prove it. The town is starting to turn on itself.'
@@ -7268,7 +7267,7 @@ export class Game {
     const b = this.siege.breach, o = this.siege.out;
     this.arrive(b.x + o.x * 13, b.z + o.z * 13);
     if (quiet) return;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     this.epochCard('<b>Epoch IV — The Sea Raiders</b><br>c. 1177 BCE. The traders went west until the road ran into the sea. Their town is a walled city now, and the ground has shaken a hole in the wall. It has barely rained in three years, and the ships that brought the tin have stopped coming.');
     this.later(() => this.ui.toast(wand
       ? 'You remember this century. Along the whole coast, the great cities burn, one after another, and people forget how to write. Nobody ever agreed on who did it. They came in ships.'
@@ -7294,7 +7293,7 @@ export class Game {
     const at = this.city5.outside(16);
     this.arrive(at.x, at.z);
     if (quiet) return;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     this.epochCard('<b>Epoch V — The Plague Inside the Walls</b><br>430 BCE. The city rules the sea, and an army it cannot beat on land is burning its farms. So the whole country has moved inside the wall to wait.');
     this.later(() => this.outOfPass(() => this.ui.toast(wand
       ? 'You remember this summer. A ship is on its way here from the south, and nobody aboard feels well. No wall was ever built that keeps out what it is carrying.'
@@ -7311,7 +7310,7 @@ export class Game {
     if (this.epoch === 3) return this.objectives3();
     if (this.epoch === 2) return this.objectives2();
     const i = this.inv;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const hunters = this.npcs.some((n) => n.role === 'hunter');
     const lighter = this.lighterOn && this.lighterCharge > 0;
     return [
@@ -7334,7 +7333,7 @@ export class Game {
 
   private objectives2(): { id: string; text: string; done: boolean }[] {
     const i = this.inv;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const farmer = this.npcs.some((n) => n.role === 'farmer');
     const tools = i.digstick > 0 || this.planted;
     return [
@@ -7354,7 +7353,7 @@ export class Game {
 
   private objectives3(): { id: string; text: string; done: boolean }[] {
     const i = this.inv;
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     const stylus = i.stylus > 0 || this.wrote;
     return [
       { id: 'meet', text: wand ? 'Walk into the town and speak with someone' : 'Walk into the town and let them see you', done: this.met },
@@ -7500,16 +7499,16 @@ export class Game {
     if (sp.textContent !== spring) sp.textContent = spring;
     document.getElementById('crouch-tag')!.classList.toggle('hidden', !this.crouching);
     this.ui.setClock(eraTitle(this.epoch), ERAS[this.epoch].year, this.day, this.isNight());
-    const wand = this.path === 'wanderer';
+    const wand = !this.god;
     this.ui.setStats([
       { id: 'hp', pin: this.hp < 99.5, label: this.hp < 35 ? 'Health (badly hurt)' : 'Health', value: this.hp, color: '#d65a5a', hint: 'You will not age, but you can be killed. Wounds heal slowly if you stay out of trouble.' },
       wand
         ? { label: 'Trust', value: this.trust, color: '#e0b04a', hint: 'How much the tribe trusts you. Needed to teach.' }
         : { label: 'Dependence', value: this.dependence, color: '#c06cff', hint: 'How much the tribe relies on you instead of themselves.' },
-      { id: 'awe', label: wand ? 'Awe' : 'Awe (a god to them)', value: this.awe, color: '#d39bff', hint: `How godlike they think you are. At ${AWE_GOD} they start to worship you (the Ascendant's path); it falls when you live as one of them. Your coat, your 2879 tools and visions all raise it.` },
+      { id: 'awe', label: wand ? 'Awe' : 'Awe (a god to them)', value: this.awe, color: '#d39bff', hint: 'How godlike they think you are. It falls when you live as one of them. Your coat, your 2879 tools and visions all raise it.' },
       ...(this.envy > 5 ? [{ id: 'envy', pin: !!this.rival || this.envy > ENVY_ATTACK * 0.8, label: this.rival ? 'Envy (someone wants you gone)' : 'Envy', value: this.envy, color: '#ff6a4a', hint: `Resentment of your power. Worship feeds it. At ${ENVY_ATTACK}, someone will try to kill you.` }] : []),
       ...(this.epoch >= 4 && this.might > 0 ? [{ id: 'might', label: this.command === 1 ? 'Might (you command)' : 'Might', value: this.might, color: '#d8894a', hint: `How far they see you as a fighter. Fighting, drilling and forging raise it; talking people down lowers it. At ${MIGHT_COMMAND}, the guard asks you to lead it.` }] : []),
-      { label: 'Divergence', value: this.divergence, color: '#5ff3ff', hint: 'How far history has drifted from what you remember.' },
+      { id: 'divergence', label: `Divergence · ${ROUTE_NAME[this.route]}`, value: this.divergence, color: '#5ff3ff', hint: `How far you have strayed from your mission: to teach by hand and leave them able to stand without you. Every use of 2879 technology someone sees raises it; teaching by hand lowers it a little. 0 is the No-technology route, ${DIV.GOD} is God, between is Neutral.` },
       { label: 'Progress', value: this.progress(), color: '#7ad36b', hint: 'How far humanity has advanced this epoch.' },
       ...(this.met ? [{ id: 'food', pin: this.food < 25 && !fight, label: this.food < 15 ? 'Food (hungry!)' : 'Food', value: this.food, color: '#d9a35b', hint: 'Tribe food stores. Hunt and cook to fill them; trained hunters hunt on their own when it runs low.' }] : []),
       ...(this.fireBuilt ? [{ id: 'fire', pin: !fight && this.fuel < 30 && (this.everLit || this.fireLit), label: this.fireLit ? 'Fire' : 'Fire (out)', value: this.fuel, color: '#ff8a3d', hint: 'Fuel left in the fire.' }] : []),
@@ -7885,7 +7884,7 @@ export class Game {
     }
     if (!this.hunted) {
       this.ui.toast('The deer drops. A clean kill. <b>Butcher it (hold E)</b> for the meat and the hide.', 'big');
-      if (this.met && this.path === 'wanderer') this.trust = Math.min(100, this.trust + 6);
+      if (this.met && !this.god) this.trust = Math.min(100, this.trust + 6);
     }
     this.hunted = true;
   }
@@ -8468,7 +8467,7 @@ export class Game {
     }
     if (seen) {
       this.addAwe(p.kind === 'cat' ? 5 : 2);
-      if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + (p.kind === 'cat' ? 6 : 3));
+      if (!this.god) this.trust = Math.min(100, this.trust + (p.kind === 'cat' ? 6 : 3));
     }
   }
 
@@ -8483,18 +8482,52 @@ export class Game {
 
   /* ============================================================ awe, envy, danger */
 
-  /** Awe moves you between the paths: past AWE_GOD they kneel; below AWE_HUMAN a god becomes a person again. */
+  /** Awe is a stat only: how godlike they think you are. The route comes from Divergence. */
   addAwe(d: number): void {
     this.awe = Math.max(0, Math.min(100, this.awe + d));
-    if (this.path === 'wanderer' && this.awe >= AWE_GOD) {
-      this.path = 'ascendant';
+  }
+
+  /* ============================================================ divergence and the route (src/divergence.ts) */
+
+  /** Someone other than you is near enough to see something done at `at`. */
+  witnessed(at: THREE.Vector3 = this.ppos, r = 30): boolean {
+    return this.npcs.some((n) => n.hp > 0 && n.pos.distanceTo(at) < r);
+  }
+
+  /** A seen use of 2879 technology (or, later, a selfish act) raises Divergence. The only way it goes up in play. */
+  diverge(use: Use): void {
+    const was = this.route;
+    raise(this.div, DIV.GAIN[use]);
+    this.routeMoved(was);
+  }
+
+  /** A lesson taught by hand: Divergence comes down a little, never to 0 once it has left it, slower the longer God has held. */
+  teachByHand(): void {
+    const was = this.route;
+    lower(this.div, DIV.HAND);
+    this.routeMoved(was);
+  }
+
+  /** Says so when the route changes into or out of God (leaving No technology is quiet: nobody tells you). */
+  private routeMoved(was: DivRoute): void {
+    const now = this.route;
+    if (now === was || this.mode !== 'play') return;
+    if (now === 'god') {
       this.envy = Math.min(100, this.envy + 10);
-      this.ui.toast('Something has changed in how they look at you. They kneel when you pass and go quiet when you speak. <b>To them, you are a god now.</b> <i>(The Ascendant\'s path: no Trust needed to teach, but they will lean on you, and not everyone will love you for it.)</i>', 'big');
-    } else if (this.path === 'ascendant' && this.awe < AWE_HUMAN) {
-      this.path = 'wanderer';
+      this.ui.toast('Something has changed in how they look at you. They kneel when you pass and go quiet when you speak. <b>To them, you are a god now.</b> <i>(The God route: no Trust needed to teach, but they will lean on you, and not everyone will love you for it.)</i>', 'big');
+    } else if (was === 'god') {
       this.trust = Math.max(this.trust, 30);
-      this.ui.toast('They have stopped kneeling. <b>To them you are a person again</b>: strange, clever, but one of them. <i>(The Wanderer\'s path.)</i>', 'big');
+      this.ui.toast('They have stopped kneeling. <b>To them you are a person again</b>: strange, clever, but one of them. <i>(The Neutral route.)</i>', 'big');
     }
+  }
+
+  /** The line under an epoch's summary: what they have seen of you. */
+  private routeNote(): string {
+    return this.route === 'none'
+      ? 'Nobody has seen anything from 2879. To them you are a stranger who teaches with his hands.'
+      : this.route === 'neutral'
+        ? 'People have seen things they cannot explain, and the stories follow you from place to place.'
+        : 'They no longer ask how you do it. They only ask you.';
   }
 
   private updateDanger(dt: number): void {
@@ -8508,7 +8541,7 @@ export class Game {
     vg.style.opacity = String(this.dead ? 0.85 : Math.max(Math.max(0, 1 - this.hurtT / 0.6) * 0.8, (1 - this.hp / 100) * 0.55));
     if (!this.met) return;
     // Being worshipped breeds envy; living as one of them lets it fade.
-    if (this.path === 'ascendant') this.envy = Math.min(100, this.envy + dt * (0.03 + this.awe * 0.0006));
+    if (this.god) this.envy = Math.min(100, this.envy + dt * (0.03 + this.awe * 0.0006));
     else this.envy = Math.max(0, this.envy - dt * 0.03);
     // The coat keeps drawing stares, and stares turn into stories.
     if (this.dressed === 'coat' && this.awe < 45 && this.npcs.some((n) => n.pos.distanceTo(this.ppos) < 8)) {
@@ -8607,7 +8640,7 @@ export class Game {
     this.rivalCd = 200;
     this.addAwe(4);
     this.addMight(6);
-    if (this.path === 'wanderer') this.trust = Math.max(0, this.trust - 4);
+    if (!this.god) this.trust = Math.max(0, this.trust - 4);
     this.ui.toast(`${n.name} drops the ${RIVAL_WEAPON[this.epoch].the} and runs. The others saw all of it. They will remember that you could not be killed, and that you did not kill.`, 'big');
   }
 
@@ -8626,7 +8659,7 @@ export class Game {
       this.envy = Math.max(0, this.envy - 35);
       this.rivalCd = 180;
       this.addMight(-6);
-      if (this.path === 'wanderer') this.trust = Math.min(100, this.trust + 6);
+      if (!this.god) this.trust = Math.min(100, this.trust + 6);
       this.ui.toast(`You open your hands and speak low. ${n.name} lowers the ${RIVAL_WEAPON[this.epoch].the}. "${this.epoch === 1 ? 'Sky-one eats. Sky-one never dies. We are afraid.' : 'They say you will rule us forever.'}" They walk away, shaking. <b>(Envy −35)</b>`, 'big');
     } else {
       r.wind = 0.3;
@@ -8726,7 +8759,6 @@ export class Game {
    * holds is forgotten. Teaching it again works as it did the first time, so this never blocks the epoch.
    */
   forgetSkill(): void {
-    this.divergence += 4;
     this.forgot = null;
     const pre = `taught:${this.epoch}:`;
     for (const k of [...this.done].reverse()) {

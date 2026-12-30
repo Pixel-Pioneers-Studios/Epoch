@@ -6,7 +6,7 @@ export async function leave(t, { iron, path, dressed }) {
   return t.page((pt, o) => {
     const G = pt.G;
     pt.step(1);
-    G.path = o.path; G.setDressed(o.dressed); G.met = G.raided = true; G.foes.clear();
+    G.divergence = o.path === 'ascendant' ? 100 : 0; G.setDressed(o.dressed); G.met = G.raided = true; G.foes.clear();
     const smith = G.npcs.find((n) => n.role === 'ironsmith');
     if (o.iron && !smith) G.npcs.find((n) => n.role === 'none' || n.role === 'smith' || n.role === 'baker').role = 'ironsmith';
     if (!o.iron && smith) smith.role = 'none';

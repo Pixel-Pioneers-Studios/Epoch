@@ -193,7 +193,7 @@ export interface Greeting { text: string; say: { label: string; back: string; tr
 
 /** The same, to somebody who has just come up from the harbour. */
 function greetQuay(g: Game, n: Npc, coat: boolean, guard: boolean): Greeting {
-  if (g.path === 'ascendant') {
+  if (g.god) {
     return {
       text: coat
         ? `${n.name} has been counting heads off the ship, and stops counting. ${guard ? 'The butt of the spear comes down on the stone.' : 'They put down what they are carrying.'} "There is a coat like that on the temple," they say, not to you. "In gold. The old people always said that you went away over the sea. <b>They never said which way you would come back.</b>"`
@@ -219,7 +219,7 @@ function greetQuay(g: Game, n: Npc, coat: boolean, guard: boolean): Greeting {
 export function greet5(g: Game, n: Npc): Greeting {
   const coat = g.dressed === 'coat', guard = n.role === 'soldier';
   if (g.city5?.sea) return greetQuay(g, n, coat, guard);
-  if (g.path === 'ascendant') {
+  if (g.god) {
     return {
       text: coat
         ? `${n.name} has been counting carts, and stops counting. ${guard ? 'The point of the spear goes down until it touches the road.' : 'They put down what they are carrying.'} "There is a coat like that on the temple," they say, not to you. "In gold. We thought the man who made it was guessing."`

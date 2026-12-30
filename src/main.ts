@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { num } from './lang';
 import { Game, RETRY_RECORD } from './game';
+import { ROUTE_NAME, divFromSave, route } from './divergence';
 import { World } from './world';
 import { LATER_FILES, laterModels, loadCharacters } from './models';
 import { Menu } from './menu';
@@ -94,7 +95,7 @@ document.getElementById('next-epoch')!.onclick = () => withLater(() => game.next
 // An old start-of-epoch checkpoint (saved by every build before full saves): still offered when there is no full save.
 const save = Game.loadSave();
 const legacy = save ? {
-  label: `Epoch ${ERAS[save.epoch].roman} (${save.path === 'wanderer' ? 'Wanderer' : 'Ascendant'}), from its start`,
+  label: `Epoch ${ERAS[save.epoch].roman} (${ROUTE_NAME[route(divFromSave(save))]}), from its start`,
   go: () => {
     if ((save.place ?? 'valley') === here.id) { hideTitle(); fromStart(); return; }
     sessionStorage.setItem('epoch.retry', 'continue');
@@ -105,7 +106,7 @@ const legacy = save ? {
 
 /** The start of the epoch you had got to, again. Where the way in is over the sea, that is the quay. */
 function fromStart(told = false): void {
-  game.resume(save!.epoch, save!.path, save!);
+  game.resume(save!.epoch, 0, save!);
   if (here.bySea && !told) game.arriveBySea();
 }
 
@@ -222,7 +223,7 @@ async function moveOn(): Promise<void> {
       const g = made.g = new Game(document.getElementById('app')!, game.sound, game.screen, { outdoor, world });
       g.hold();
       yield true;
-      yield* g.resuming(save.epoch, save.path, save); // its title comes up where the canyon opens out: the new age begins there
+      yield* g.resuming(save.epoch, 0, save); // its title comes up where the canyon opens out: the new age begins there
     })());
     next = made.g!;
     built = true;
@@ -287,13 +288,13 @@ if (!pending && retry === 'continue' && save) {
   }
 }
 
-// ?epoch=2 and up (optionally &path=ascendant) skips straight there with a typical earlier run. In development that
+// ?epoch=2 and up (optionally &div=0..100, or the old &path=ascendant for 100) skips straight there with a typical earlier run. In development that
 // includes an epoch still being built, which the story does not lead to yet.
 const q = new URLSearchParams(location.search);
 const jump = Number(q.get('epoch'));
 if (isLater(jump) && (jump <= LAST_EPOCH || import.meta.env.DEV)) {
   hideTitle();
-  game.resume(jump, q.get('path') === 'ascendant' ? 'ascendant' : 'wanderer');
+  game.resume(jump, q.get('path') === 'ascendant' ? 100 : Number(q.get('div')) || 0);
 }
 
 

@@ -44,7 +44,7 @@ const put = (o: THREE.Object3D, x: number, z: number, turn = 0, y = 0): THREE.Ob
 const salve = (n: number) => (g: Game) => { g.inv.salve += n; return `+${n} salve`; };
 const edge = (g: Game) => { g.edge++; return 'every blow of yours bites deeper'; };
 const both = (...f: ((g: Game) => string)[]) => (g: Game) => f.map((k) => k(g)).join(', ');
-const esteem = (n: number) => (g: Game) => { if (g.path === 'wanderer') { g.trust = Math.min(100, g.trust + n); return `+${n} trust, once you have told them`; } g.addAwe(n / 2); return 'a story for them to kneel to'; };
+const esteem = (n: number) => (g: Game) => { if (!g.god) { g.trust = Math.min(100, g.trust + n); return `+${n} trust, once you have told them`; } g.addAwe(n / 2); return 'a story for them to kneel to'; };
 
 /** Black glass breaks sharper than any flint. */
 const glass = (rng: () => number) => {
@@ -536,7 +536,7 @@ export class Finds {
         const f = s.find;
         cand(d - (f.solid ?? 0), 2.8, () => ({
           id: key, label: f.label, hold: 1.6, act: 'gather',
-          action: () => { g.done.add(key); const got = f.gain(g); g.divergence += 0.5; g.sound.play('chime', { vol: 0.7 }); g.ui.toast(`${f.take} <b>(${got})</b>`, 'big'); g.refreshHeld(); },
+          action: () => { g.done.add(key); const got = f.gain(g); g.sound.play('chime', { vol: 0.7 }); g.ui.toast(`${f.take} <b>(${got})</b>`, 'big'); g.refreshHeld(); },
         }), key);
       } else if (g.done.has(`won:${s.camp!.id}`)) {
         cand(d - 0.7, 2.6, () => ({

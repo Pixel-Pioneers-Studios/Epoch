@@ -241,8 +241,8 @@ export class Beasts {
     if (!('task' in who)) this.sign = { who, act: 'orate', look: g.ppos, t: 3 };
     else if (who.task === 'wander' && who !== g.dialogueNpc) { who.errand = { to: who.pos.clone(), look: g.ppos, t: 3, act: 'orate' }; who.task = 'errand'; }
     const name = 'name' in who ? who.name : a.kind === 'ox' ? 'The driver' : 'The herder';
-    if (g.path === 'wanderer') g.trust = Math.max(0, g.trust - 3);
-    g.ui.toast(`${name} shouts at you, both arms out. <b>Nobody here hits the animals.</b>${g.path === 'wanderer' ? ' <b>Trust -3</b>' : ''}`);
+    if (!g.god) g.trust = Math.max(0, g.trust - 3);
+    g.ui.toast(`${name} shouts at you, both arms out. <b>Nobody here hits the animals.</b>${!g.god ? ' <b>Trust -3</b>' : ''}`);
   }
 
   /** Everything that would hurt somebody, wherever it is. */
@@ -553,8 +553,8 @@ export class Beasts {
     if (flat(o.pos, centre) < 9 && (o.pushed > 0 || flat(o.pos, g.ppos) < 12) && this.strayDay === g.day) {
       o.stray = null; o.target = null;
       if (who) this.sign = { who, act: 'heart', look: g.ppos, t: 4.5 };
-      if (g.path === 'wanderer') g.trust = Math.min(100, g.trust + 4); else g.addAwe(2);
-      g.ui.toast(`The stray trots in among the others as if it had never been gone. The herder laughs, and touches a hand to their heart.${g.path === 'wanderer' ? ' <b>Trust +4</b>' : ''}`);
+      if (!g.god) g.trust = Math.min(100, g.trust + 4); else g.addAwe(2);
+      g.ui.toast(`The stray trots in among the others as if it had never been gone. The herder laughs, and touches a hand to their heart.${!g.god ? ' <b>Trust +4</b>' : ''}`);
     }
   }
 

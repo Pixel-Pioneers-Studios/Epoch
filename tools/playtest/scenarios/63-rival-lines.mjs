@@ -9,7 +9,7 @@ in Epoch I. Then they come at you with a stone (Epoch I) or a blade, and drop it
     for (const epoch of [1, 2, 3, 4]) {
       const made = await t.page((pt, epoch) => {
         if (epoch === 1) pt.newGame(); else pt.resume(epoch, 'ascendant');
-        const G = pt.G; G.path = 'ascendant'; G.askT = 1e9; G.foes?.clear?.();
+        const G = pt.G; G.divergence = 100; G.askT = 1e9; G.foes?.clear?.();
         pt.setPhase(0.3);
         // Past first contact and any kneeling on arrival, so that they are about their day.
         G.met = G.contacted = G.seen = G.everLit = G.fireLit = G.fireBuilt = true;

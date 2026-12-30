@@ -173,9 +173,11 @@ export class Playtest {
   tutorial(on: boolean): void { settings.tutorial = on; if (on) this.G.tutor.reset(); }
 
   /** Jump to the start of a later epoch, as `?epoch=` does. */
-  resume(epoch: LaterEpoch, path: 'wanderer' | 'ascendant' = 'wanderer'): void {
+  /** `div`: Divergence to start at (0..100), or 'god' / the old 'ascendant' for 100, 'wanderer' for 0. */
+  resume(epoch: LaterEpoch, div: number | 'god' | 'neutral' | 'none' | 'wanderer' | 'ascendant' = 0): void {
     document.getElementById('title')?.classList.add('hidden');
-    this.game.resume(epoch, path);
+    const path = div;
+    this.game.resume(epoch, typeof div === 'number' ? div : div === 'god' || div === 'ascendant' ? 100 : div === 'neutral' ? 40 : 0);
     // You are put down in another land: that is no teleport.
     this.prevPos.clear();
     this.step(1);
