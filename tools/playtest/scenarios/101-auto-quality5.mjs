@@ -5,6 +5,8 @@ export default {
 quality as the game's loop does. Expect: it steps down at least once (shadows, then effects), what is drawn changes with it (the sun's
 shadow map, the effects), and frames get faster than they were at full quality. Then, unthrottled and turned off and on, it is back at full.`,
   query: 'epoch=5',
+  // Times real frames: run while the other shards wait (see run.mjs).
+  alone: true,
   async run(t) {
     await t.page((pt) => { pt.step(3); const f = pt.G.world.firePos; pt.teleport(f.x + 4, f.z + 14, Math.atan2(-4, -14)); pt.step(2); });
     await t.cdp('Emulation.setCPUThrottlingRate', { rate: 6 });

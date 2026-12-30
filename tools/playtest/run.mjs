@@ -7,6 +7,7 @@
  *   npm run playtest -- --list           list them
  *   npm run playtest -- --headed         watch it in a real window
  *   npm run playtest -- --shard=1/3      a third of them, to run beside --shard=2/3 and --shard=3/3
+ *                                        (a scenario marked `alone: true`, one that times real frames, runs while the others wait)
  *
  * Output: playtest-out/<time>/report.md (+ report.json and the images it links), and playtest-out/latest -> it.
  * The report is written for a judge (the `playtester` agent, or you) to read with the pictures: the checks catch
@@ -16,7 +17,7 @@
  * Node's built-in WebSocket. The game itself is stepped by src/playtest.ts (`?playtest`), not in real time.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readdirSync, statSync, rmSync, symlinkSync, mkdtempSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, rmSync, symlinkSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { tmpdir, freemem } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -299,12 +300,59 @@ async function runScenario(sc) {
 
 /* ------------------------------------------------------------------ run and report */
 
+// Shards run side by side on one machine. A scenario that times real frames (marked `alone`) measures the other shards
+// as much as the game, so while one runs the other shards wait between scenarios, and it waits for theirs to finish.
+// Each runner says it is busy with a file of its own; the quiet lock is a folder, so only one runner can take it.
+const QUIET = join(ROOT, 'playtest-out', '.quiet');
+const BUSY = join(ROOT, 'playtest-out', `.busy-${process.pid}`);
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const ownerOf = (dir) => { try { return +readFileSync(join(dir, 'pid'), 'utf8'); } catch { return 0; } };
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const othersBusy = () => readdirSync(join(ROOT, 'playtest-out')).some((f) => {
+  const pid = +(f.match(/^\.busy-(\d+)$/)?.[1] ?? 0);
+  return pid && pid !== process.pid && alive(pid);
+});
+/** Waits for a quiet lock someone else holds to go (or its runner to have died: then it is cleared). */
+const quietGone = async () => {
+  for (;;) {
+    if (!existsSync(QUIET)) return;
+    const pid = ownerOf(QUIET);
+    // A lock left by a runner that died, or one just made whose pid is not written yet (wait for it).
+    if (pid && !alive(pid)) { rmSync(QUIET, { recursive: true, force: true }); return; }
+    await nap(500);
+  }
+};
+const startScenario = async (sc) => {
+  if (sc.alone) {
+    for (;;) {
+      await quietGone();
+      try { mkdirSync(QUIET); writeFileSync(join(QUIET, 'pid'), String(process.pid)); break; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
+    while (othersBusy()) await nap(500);
+    return;
+  }
+  // Busy first, then look for the lock: a runner taking the lock in between then sees this one busy and waits.
+  for (;;) {
+    writeFileSync(BUSY, '');
+    if (!existsSync(QUIET) || ownerOf(QUIET) === process.pid) return;
+    rmSync(BUSY, { force: true });
+    await quietGone();
+  }
+};
+const endScenario = () => {
+  rmSync(BUSY, { force: true });
+  if (ownerOf(QUIET) === process.pid) rmSync(QUIET, { recursive: true, force: true });
+};
+process.on('exit', endScenario);
+
 const results = [];
 try {
   for (const sc of run) {
+    await startScenario(sc);
     process.stdout.write(`▶ ${sc.file} … `);
     // Still reported, as an error, so that what was not run is not taken for what passed.
     const r = await runScenario(sc).catch((e) => ({ name: sc.name ?? sc.file, file: sc.file, about: sc.about, checks: [], images: [], notes: [], error: String(e), console: [], watch: { issues: [], toasts: [], log: [], msPerFrame: {} }, seconds: 0 }));
+    endScenario();
     results.push(r);
     const failed = r.checks.filter((c) => !c.pass).length;
     const issues = r.watch?.issues?.length ?? 0;

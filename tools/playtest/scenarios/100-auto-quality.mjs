@@ -1,6 +1,8 @@
 /** Automatic quality (src/quality.ts) on a machine with room to spare, and its rules on made-up frame times. */
 const stat = (a) => { const s = [...a].sort((x, y) => x - y); return { med: s[s.length >> 1], p95: s[Math.floor(s.length * 0.95)], mean: +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(1) }; };
 export default {
+  // Times real frames: run while the other shards wait (see run.mjs).
+  alone: true,
   about: `Automatic quality is the default. Expect: playtests never feed it, so every picture is drawn at full quality; in Epoch I with
 no CPU throttle, ten seconds of real frames fed to it as the game's loop does leave it at full quality; on made-up frame times it
 steps down after about 4 s of slow frames, back up only after a minute with room to spare, and once a step up has to be taken back it
