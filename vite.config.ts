@@ -19,6 +19,17 @@ const models = Object.fromEntries(readdirSync(dir).filter((f) => f.endsWith('.gl
 export default defineConfig({
   base: '/Epoch/',
   plugins: [languages(), {
+    // The CrazyGames build (EPOCH_CRAZY=1) names no other host, not even in the share-card meta tag.
+    name: 'crazy-html',
+    transformIndexHtml: (html) => process.env.EPOCH_CRAZY === '1' ? html.replace(/^.*og:image.*\n/m, '') : html,
+    // Nor does the changelog in its About sheet: lines that name itch.io or GitHub are left out of the bundle.
+    enforce: 'pre',
+    load(id) {
+      if (process.env.EPOCH_CRAZY !== '1' || !id.endsWith('CHANGELOG.md?raw')) return;
+      const md = readFileSync(id.slice(0, -4), 'utf8').split('\n').filter((l) => !/itch|github/i.test(l)).join('\n');
+      return `export default ${JSON.stringify(md)};`;
+    },
+  }, {
     name: 'packed-models',
     configureServer(server) {
       if (process.env.EPOCH_PACKED !== '1') return;
@@ -32,5 +43,9 @@ export default defineConfig({
     writeBundle(o) { for (const f of Object.keys(models)) copyFileSync(new URL(f, dir), `${o.dir}/models/${f}`); },
   }],
   // EPOCH_ITCH=1 (npm run build:itch) is the build for itch.io: the same game, plus a link to its page there.
-  define: { __MODELS__: JSON.stringify(models), __ITCH__: JSON.stringify(process.env.EPOCH_ITCH === '1') },
+  // EPOCH_CRAZY=1 (npm run build:crazygames) is the build for CrazyGames: no links off the site, no 9-10 px text.
+  define: {
+    __MODELS__: JSON.stringify(models), __ITCH__: JSON.stringify(process.env.EPOCH_ITCH === '1'),
+    __CRAZY__: JSON.stringify(process.env.EPOCH_CRAZY === '1'),
+  },
 });

@@ -12,6 +12,13 @@ import CHANGELOG from '../CHANGELOG.md?raw';
 const ISSUES = 'https://github.com/Pixel-Pioneers-Studios/Epoch/issues/new';
 /** True in the build for itch.io (vite.config.ts), whose title links to the game's page there, for a rating or a comment. */
 declare const __ITCH__: boolean;
+declare const __CRAZY__: boolean;
+// CrazyGames wants text of at least 11 px in its smallest (800x450) frame, so its build raises the few smaller labels.
+if (__CRAZY__) {
+  const s = document.createElement('style');
+  s.textContent = '.slot small, #compass span small, .menu-btn small, .menu-hint kbd, .slot-name, .changelog h4, .settings h4 { font-size: 11px !important; }';
+  document.head.appendChild(s);
+}
 const ITCH_PAGE = 'https://wronglysod.itch.io/epoch';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -91,7 +98,9 @@ export class Menu {
     $('pause-settings').onclick = () => this.settingsSheet();
     $('pause-controls').onclick = () => this.controlsSheet();
     $('pause-about').onclick = () => this.aboutSheet();
-    $('pause-feedback').onclick = $('death-feedback').onclick = () => this.feedback();
+    // CrazyGames allows no links off the site, so its build has no GitHub feedback buttons.
+    if (__CRAZY__) $('pause-feedback').style.display = $('death-feedback').style.display = 'none';
+    else $('pause-feedback').onclick = $('death-feedback').onclick = () => this.feedback();
     $('pause-quit').onclick = () => this.confirm('Quit to the title screen?',
       settings.autosave ? 'Your progress is autosaved as you leave.' : 'Autosave is off: anything since your last save is lost.',
       'Quit', () => { this.game.autosave(false, true); this.reload(); });
@@ -370,7 +379,7 @@ export class Menu {
       title: `Feedback: ${where}`,
       body: `**What happened, or what confused you?**\n\n\n**What did you expect?**\n\n\n---\n${where}, ${Math.round(g.playTime / 60)} min played, difficulty ${settings.difficulty}`,
     });
-    window.open(`${ISSUES}?${q}`, '_blank', 'noopener');
+    if (!__CRAZY__) window.open(`${ISSUES}?${q}`, '_blank', 'noopener');
   }
 
   /** What Epoch is, and every change to it, newest first (CHANGELOG.md). */

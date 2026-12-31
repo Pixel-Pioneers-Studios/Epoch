@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-itch
+dist-crazygames
 release
 __pycache__
 playtest-out

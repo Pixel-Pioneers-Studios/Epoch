@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "playtest": "node tools/playtest/run.mjs",
     "dialogue": "node tools/dialogue/draft.mjs",
-    "build:itch": "node tools/itch/build.mjs"
+    "build:itch": "node tools/itch/build.mjs",
+    "build:crazygames": "node tools/crazygames/build.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
