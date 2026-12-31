@@ -2,17 +2,27 @@
 
 What changed in Epoch, newest first.
 
-## 2026-12-30
+## 0.3.0, 2026-12-30
 
-### Changed
-- The game's models download about a third of the size (44 MB to 14 MB; the itch build zip from 28.6 MB to 12.1 MB), so it opens sooner on a slow connection. They look the same.
+The third build on itch.io (pushed 2026-12-30), from everything below since 0.2.0 (2026-12-29).
 
 ### Added
+- Divergence now sets your route. It starts at 0, where the route is No technology, and only goes up when people see you use something from 2879: the lighter at the fire with someone near, the flare of the wrist link when you meet someone, or a skill put in through the link. Teaching by hand brings it down again, though never back to 0. At 100 the route is God, and it holds there for a while once you reach it; anywhere between is Neutral. The bar in the corner and the summary after each epoch name the route, and you're told when you become a god and when you're a person again. This replaces the Wanderer and Ascendant paths; an old Ascendant save loads as God.
+- Epoch I's pack holds a palm-sized kit from 2879: med patches, a stun bolt and a cutter. Take it or leave it in the pack. With it on your belt, F offers the quick way beside the hand way on E: a patch on a bite, on someone down in a fight or on someone sick in the plague; a bolt on a wolf, sabre-tooth or raider; the cutter on sticks, flint and ore. Each is quicker, and people see it. Anyone who saw a use won't learn that craft from you for the rest of the epoch, and a seen use raises Divergence. In Epoch III's chase the bolt and the cutter each drive the man in the dark off once.
+- The still man talks. On No technology he comes up behind you once a night in each of Epochs I to III, when you are alone in the dark, and asks about the people: why they feed the elders, why nobody takes more than their share of the grain, how a town that argues all day still fires the kiln together. The night after the first time anyone sees you use 2879 technology, on any route, he comes once more and tells you that from now on he comes for what you give them.
+- On No technology, with the kit on you, he tests you. When a patch would save someone near you, he stands at the edge of sight and watches your hands. Use it and you leave the route. Hold back and he leaves, and at your next talk he tells you he was watching.
+- On God, the longer you stay at 100 the more Oren takes for himself, one step at a time: the best cut at the fire, the elder's place by it (after that the talk menu reads colder: "Let them speak", "Send them off"), a stun bolt for someone who stands in his way and says so, and in the plague he keeps the patches for himself.
 - Sovereign has a theme of his own, in three forms: a sparse hint whenever he is about, his whole two-minute theme once each time he speaks to you or spares you, and a ticking chase while he hunts you. Unlike the tribe's music it keeps exact time and uses notes outside their scale. Once you have seen the flicker of him, the camp tune sometimes bends toward his motif. OST.md lists the tracks planned next.
 - Epoch I has a score: four themes that are one piece in four moods. Day in camp is a bone flute over knocked sticks, night at the fire is the tribe humming over a slow skin drum, the hunt rises with the chase and falls away when it ends, and the years build up as the settlement grows. They change on the beat, never cut, and leave long silences.
 - At night, with the first fire lit, the tribe sits round it: on the ground, on their heels, or with their hands out to the flames. They look up when you walk in from the dark or a wolf howls, then turn back to the fire.
 
+### Changed
+- How often the man in the dark comes depends on your route. On No technology he never comes to fight. On Neutral he waits a day after a seen use, then comes every three, two or one days as Divergence rises; on God he comes every night. In Epoch II he spoils only what came from 2879 technology (meat from a spear given through the link, a fire lit with the lighter), and in Epoch III he only hunts you after seen uses. Neither starts before his marked talk.
+- After Epoch I the game says "the people", not "the tribe". The arrival note says the link in your arm was built to last until 2879, and the intro no longer says you live through every year in between.
+- The game's models download about a third of the size (44 MB to 14 MB; the itch build zip from 28.6 MB to 12.1 MB), so it opens sooner on a slow connection. They look the same.
+
 ### Fixed
+- Epoch III: when the man in the dark catches you, the town now really does forget the last skill you put in through the link. Before, it forgot nothing.
 - In Safari and other WebKit browsers, the pale patch of light on the cave floor by the mouth no longer has red, green and blue specks in it.
 - In Safari and other WebKit browsers, breath at dawn, snowflakes, the time gate's glow, firelight glows and smoke in the cutscenes no longer have red, green, blue or magenta specks in their soft edges.
 - After the first wolf, while the person you saved walks you home, the compass points to the tribe, not to sticks for a fire.
